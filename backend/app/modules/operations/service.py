@@ -57,6 +57,17 @@ DUPLICATE_PROBES_ALERT = 20
 def find_problems(db: Session, settings: Settings, checks: dict[str, Any]) -> list[Problem]:
     """What needs a person now. `checks` are the component checks of /health/ready."""
     problems: list[Problem] = []
+    # The emergency switch of OPERATIONS_RUNBOOK.md section 3 (two-step sign-in broken for
+    # everyone): allowed, so the site can start, but never forgotten (D-166).
+    if settings.app_env == "production" and not settings.admin_mfa_required:
+        problems.append(
+            Problem(
+                "ADMIN_TWO_STEP_OFF",
+                1,
+                "Two-step sign-in for admins is switched off (REQUIRE_ADMIN_MFA=false). "
+                "Switch it back on as soon as the problem that needed it is fixed.",
+            )
+        )
     if checks.get("storage") == "error":
         problems.append(
             Problem(

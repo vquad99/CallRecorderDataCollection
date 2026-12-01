@@ -14,6 +14,7 @@ from __future__ import annotations
 import socket
 import struct
 import threading
+import time
 import uuid
 import zlib
 from datetime import UTC, datetime, timedelta
@@ -321,10 +322,9 @@ def tight_app(migrated_db: str, outbox: Path) -> FastAPI:
 def test_made_up_session_cookies_get_no_more_requests_than_none(
     tight_app: FastAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from app.core import ratelimit
-
-    frozen = (int(ratelimit.time.time()) // 60) * 60 + 1
-    monkeypatch.setattr(ratelimit.time, "time", lambda: float(frozen))
+    # The limiter reads the clock through the time module: one minute held still for the test.
+    frozen = (int(time.time()) // 60) * 60 + 1
+    monkeypatch.setattr(time, "time", lambda: float(frozen))
     with TestClient(tight_app) as client:
         client.get("/api/v1/auth/csrf")
         token = client.cookies.get("csrf_token")

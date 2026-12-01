@@ -285,9 +285,9 @@ class Settings(BaseSettings):
                 raise ValueError("PUBLIC_APP_URL must use https in production")
             if self.cookie_secure is False:
                 raise ValueError("COOKIE_SECURE cannot be false in production")
-            # Two settings that would quietly weaken the live site are refused (D-163).
-            if self.require_admin_mfa is False:
-                raise ValueError("REQUIRE_ADMIN_MFA cannot be false in production")
+            # Debug logs would quietly put request details in the logs (D-163). Two-step sign-in
+            # may still be switched off in an emergency (OPERATIONS_RUNBOOK.md section 3): the
+            # self-check then reports ADMIN_TWO_STEP_OFF until it is back on (D-166).
             if self.log_level == "DEBUG":
                 raise ValueError(
                     "LOG_LEVEL=DEBUG is not allowed in production: libraries then log request "

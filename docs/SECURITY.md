@@ -360,7 +360,7 @@ fixed:
 | No redirect built from the Host header; requests from other sites refused | `main.py`, `auth/deps.py` | same |
 | A Project Admin adds a member only with the email the picker found | `projects/service.py` `add_member` | same |
 | A password change gives the session a new cookie | `auth/service.py`, `auth/router.py` | same |
-| Production refuses `REQUIRE_ADMIN_MFA=false` and `LOG_LEVEL=DEBUG` | `core/config.py` | same |
+| Production refuses `LOG_LEVEL=DEBUG`; admin two-step switched off (the emergency switch) is reported as `ADMIN_TWO_STEP_OFF` until it is back on (D-166) | `core/config.py`, `operations/service.py` | same |
 | "." and ".." never reach an API path; a task link's project is used only if it is an id | `frontend/src/api/client.ts` | src/api/paths.test.ts |
 | Packages: react-router 8.5.3, typescript-eslint 8.74.0, cross-spawn 7.1 | `frontend/package-lock.json` | `npm audit`: 0 |
 

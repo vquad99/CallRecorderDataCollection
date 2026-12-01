@@ -359,17 +359,17 @@ def run_storage_check(settings: Settings, fetch: Any = None) -> int:
     stream a file in parts as an export bundle goes, then delete all of it. For the first boot on
     AWS (S3 through the server's role) or after any storage change. 0 when every step passed."""
     import hashlib
-    import urllib.error
-    import urllib.request
+
+    from botocore.awsrequest import AWSRequest
+    from botocore.httpsession import URLLib3Session
 
     from app.core.storage import STREAM_TRANSFER
 
     def get(url: str) -> tuple[int, bytes]:
-        try:
-            with urllib.request.urlopen(url, timeout=30) as answer:  # noqa: S310 (the bucket's own link)
-                return int(answer.status), bytes(answer.read())
-        except urllib.error.HTTPError as exc:
-            return int(exc.code), b""
+        # The signed link opened as a browser would, through boto3's own HTTP client (certificates
+        # checked); outside calls to the phone provider stay in app/adapters (TA-TEL-01).
+        answer = URLLib3Session(timeout=30).send(AWSRequest(method="GET", url=url).prepare())
+        return int(answer.status_code), bytes(answer.content)
 
     fetch = fetch or get
     storage = _storage(settings)

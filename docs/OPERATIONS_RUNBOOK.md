@@ -140,7 +140,8 @@ the old one), deploy, run `python -m app.cli rotate-keys`, then remove the old o
   ended`). After a suspected takeover, also run `python -m app.cli reset-mfa <email>`:
   otherwise an authenticator the intruder added stays (D-155).
 - Two-step sign-in itself is broken for everyone: set `REQUIRE_ADMIN_MFA=false` on `ccp-api`
-  (it restarts), fix, and set it back to `true`.
+  (it restarts), fix, and set it back to `true`. While it is off, System status and the alert
+  emails say `ADMIN_TWO_STEP_OFF` (D-166).
 
 ## 4. Incidents: what to do when something is wrong
 
@@ -158,6 +159,7 @@ when all is clear.
 | N phone calls wait for a person (`CALLS_NEED_PERSON`) | The provider listed several calls or none, or the file could not be fetched | **Phone calls** page > Show: Needs a person. Open the task: pick the right call, or **Look for the recording again** |
 | N exports failed (`EXPORTS_FAILED`) | A stored file did not match its checksum, or storage was down | Project > Export: the reason is under the export's name. A checksum mismatch means a stored file is damaged: `python -m app.cli verify-assets` |
 | N phone numbers belong to people in other projects (`DUPLICATE_PROBING`) | Someone added (or tried to add) many participants whose phone numbers are already in projects they cannot see: possibly testing numbers (D-160) | Audit log, action `participant.duplicate_refused`: it names who. Each person is stopped after 20 a day (429 `DUPLICATE_LIMIT`). If it is real work, a Super Admin links those people to the project |
+| Two-step sign-in for admins is switched off (`ADMIN_TWO_STEP_OFF`) | `REQUIRE_ADMIN_MFA=false` on the live site: the emergency switch of section 3 | Fix what needed it, then set `REQUIRE_ADMIN_MFA=true` on `ccp-api`; the alert clears at the next check |
 
 Other situations:
 

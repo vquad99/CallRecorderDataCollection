@@ -206,7 +206,10 @@ def _endpoints(p1: str, p2: str, other_user: str, n: int) -> list[tuple[str, str
         (
             "POST",
             f"/api/v1/projects/{p1}/members",
-            {"user_id": other_user},
+            {
+                "user_id": other_user,
+                "email": "other@example.org",
+            },  # the email the picker found (D-163)
             Perm.PROJECTS_MEMBERS,
             "member",
         ),

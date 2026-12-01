@@ -33,6 +33,7 @@ from app.core.config import ConfigError, load_settings
 from app.core.errors import AppError, register_exception_handlers
 from app.core.logging import JsonFormatter
 from app.modules.auth.models import User
+from app.modules.operations.service import find_problems
 from app.modules.participants import speakers
 from app.modules.participants.models import Participant
 from app.modules.projects.models import ProjectAudioRule
@@ -137,9 +138,12 @@ def test_a_provider_file_longer_than_the_limit_is_refused_before_it_fills_the_di
     assert (heard.sample_rate, heard.channels) == (8000, 1)
 
 
-def test_two_settings_that_weaken_the_live_site_are_refused(
-    monkeypatch: pytest.MonkeyPatch,
+def test_debug_logs_are_refused_and_two_step_off_is_allowed_but_reported(
+    monkeypatch: pytest.MonkeyPatch, db: Any
 ) -> None:
+    """D-163 refuses DEBUG logs in production. Two-step sign-in may still be switched off in an
+    emergency (OPERATIONS_RUNBOOK.md section 3): the site starts, and the self-check reports it
+    until it is back on (D-166)."""
     _set(
         monkeypatch,
         **{
@@ -156,9 +160,11 @@ def test_two_settings_that_weaken_the_live_site_are_refused(
         },
     )
     assert load_settings().admin_mfa_required is True
+    assert "ADMIN_TWO_STEP_OFF" not in {p.code for p in find_problems(db, load_settings(), {})}
     _set(monkeypatch, REQUIRE_ADMIN_MFA="false")
-    with pytest.raises(ConfigError, match="REQUIRE_ADMIN_MFA"):
-        load_settings()
+    switched_off = load_settings()
+    assert switched_off.admin_mfa_required is False
+    assert "ADMIN_TWO_STEP_OFF" in {p.code for p in find_problems(db, switched_off, {})}
     _set(monkeypatch, REQUIRE_ADMIN_MFA="true", LOG_LEVEL="DEBUG")
     with pytest.raises(ConfigError, match="LOG_LEVEL"):
         load_settings()
