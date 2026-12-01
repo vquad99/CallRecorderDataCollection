@@ -31,6 +31,9 @@ from app.modules.projects import delivery, targets
 from app.modules.projects.moderation import DEFAULT_DEVICE_FIELDS, DEFAULT_RECORDING_REMINDERS
 from app.modules.recordings.models import ASSET_KINDS
 
+# The longest a task may be left with one moderator before it is taken back (D-168): 30 days.
+MAX_TASK_HOLD_HOURS = 720
+DEFAULT_TASK_HOLD_HOURS = 48
 PROJECT_STATUSES = ("DRAFT", "ACTIVE", "PAUSED", "COMPLETED", "ARCHIVED")
 RECORDING_MODES = ("TELEPHONY", "FACE_TO_FACE")
 PHONE_POLICIES = ("ADMINS_ONLY", "ASSIGNED_MODERATOR")
@@ -76,6 +79,10 @@ class Project(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint(
             "max_conversations_per_speaker IS NULL OR max_conversations_per_speaker >= 1",
             name="max_conversations_range",
+        ),
+        CheckConstraint(
+            f"task_hold_hours IS NULL OR task_hold_hours BETWEEN 1 AND {MAX_TASK_HOLD_HOURS}",
+            name="task_hold_hours_range",
         ),
         CheckConstraint(_in("consent_mode", CONSENT_MODES), name="consent_mode_allowed"),
         CheckConstraint(
@@ -153,6 +160,10 @@ class Project(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # project (empty = no limit), and each pair of speakers only once.
     max_conversations_per_speaker: Mapped[int | None] = mapped_column(Integer, server_default="3")
     unique_pairs: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    # A task given to a moderator and not recorded after this many hours is taken back, to be given
+    # to someone else (D-168, tasks/service.take_back_overdue). Empty = never. A project made
+    # before the rule has it empty until someone sets it.
+    task_hold_hours: Mapped[int | None] = mapped_column(Integer)
     # Speaker rules (D-145, participants/speakers.py): the ages this project takes, and the speaker
     # details a person needs before a task (keys of speakers.FIELDS, in its order).
     speaker_min_age: Mapped[int] = mapped_column(

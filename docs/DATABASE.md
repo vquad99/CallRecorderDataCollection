@@ -1,6 +1,6 @@
 # Database design
 
-Status: proposed in Phase 0; built since through migrations 0001 to 0040
+Status: proposed in Phase 0; built since through migrations 0001 to 0042
 (`backend/app/db/migrations/versions/`). Each later change has its own section below, with its
 migration and decision. PostgreSQL + Alembic (DB-003).
 
@@ -176,14 +176,16 @@ The bundle itself is an object in storage under `exports/{project_id}/{job_id}-{
 its size and SHA-256. A bundle is removed from storage when it expires (`EXPORT_BUNDLE_HOURS`,
 default 24) or when a person removes it; the row stays as the record of what was exported.
 
-## Operation alerts (migration 0022, D-109)
+## Operation alerts (migration 0022, D-109; 0041, D-167)
 
 | Table | Key columns | Constraints / indexes | On delete |
 |---|---|---|---|
-| operation_alerts | code (one row per kind of problem), active, count, summary, first_seen_at, last_seen_at, last_emailed_at, resolved_at | unique code | - |
+| operation_alerts | code (one row per kind of problem), active, count, summary, first_seen_at, last_seen_at, last_emailed_at, emailed_count (0041: the count the last email told, lowered when the count falls), resolved_at | unique code | - |
 
 A row stays after the problem is gone (`active` false, `resolved_at` set): the record of when it
-was seen. No personal data: counts and fixed sentences only.
+was seen. No personal data: counts and fixed sentences only. When the self-check last looked is
+one `system_settings` row, key `operations.checked_at` (an ISO time in `value_text`; not shown on
+the Settings page).
 
 
 ## Payment rates (migration 0030, D-137)
@@ -343,3 +345,12 @@ The layout a job was asked in is kept in its `filters` (`layout`; a job from bef
 (participant_b_id), so a participant's tasks (`participant_a_id = X OR participant_b_id = X`) are
 found through an index on each side: the pairing rules, the consent checks, a participant's
 details and the New task search all ask this. Nothing else changes. Going back to 0039 drops both.
+
+## Tasks taken back after a time (migration 0042, D-168)
+
+`projects.task_hold_hours` (integer, 1 to 720, empty = never; check
+`ck_projects_task_hold_hours_range`): a task given to a moderator and not recorded after this many
+hours is taken back (its moderator's assignment ends and it is DRAFT again). No default in the
+database: projects that were there stay empty, and the application gives a new project 48. Nothing
+else changes; the time a moderator has had a task is the active assignment's `created_at`. Going
+back to 0041 drops the column.

@@ -1,0 +1,20 @@
+# The weekly check of the stored files (verify-assets, D-132): every file the database knows is in
+# the S3 bucket with the right size and SHA-256 label, and a few are downloaded and hashed again.
+# Output: journalctl -u ccp-verify; summary in /var/log/ccp/operations.log ("FAILED" raises the
+# CloudWatch alarm).
+[Unit]
+Description=Conversation Collection: weekly check of the stored files
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=ccp
+Group=ccp
+SupplementaryGroups=docker
+Environment=OPS_LOG=/var/log/ccp/operations.log
+Environment=DEEP=5
+ExecStart=/bin/bash /opt/ccp/deploy/aws/verify_assets.sh
+TimeoutStartSec=3h
+Nice=10

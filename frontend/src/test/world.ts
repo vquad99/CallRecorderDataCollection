@@ -30,6 +30,7 @@ export const PROJECT = {
   qc_final_approval: false,
   max_conversations_per_speaker: 3,
   unique_pairs: true,
+  task_hold_hours: null,
   consent_mode: "ONLINE",
   // The project's speaker rules (D-145), as a new project starts.
   speaker_min_age: 20,
@@ -383,6 +384,7 @@ export const TASK = {
   },
   can_assign: true,
   can_reassign: true,
+  can_take_back: false,
   is_moderator: true,
   consent_missing: [],
   // D-147: asked as the project asks them; nothing missing until the session starts.

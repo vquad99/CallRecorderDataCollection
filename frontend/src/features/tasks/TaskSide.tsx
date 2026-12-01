@@ -90,6 +90,43 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** Change the moderator (with a reason): closed under the summary until it is needed. */
+/** Take the task back from its moderator (D-168): it is unassigned again, to be given to someone
+ * else. For people who assign tasks, while nothing is recorded yet. */
+function TakeBack({ task, onChange }: { task: work.TaskDetail; onChange: OnTaskChange }) {
+  const [reason, setReason] = useState("");
+  const { busy, error, run } = useAction();
+  return (
+    <details className="side-more">
+      <summary>Take back from moderator</summary>
+      <form
+        className="assign-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run(async () => {
+            onChange(await work.unassignModerator(task.id, reason), "Task taken back.");
+            setReason("");
+          });
+        }}
+      >
+        <p className="field__hint">
+          {task.moderator_name ?? "The moderator"} loses this task at once. It becomes unassigned
+          and can be given to someone else.
+        </p>
+        <TextField
+          label="Reason for taking it back"
+          required
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+        />
+        <ErrorNotice error={error} />
+        <Button type="submit" variant="secondary" busy={busy !== null} disabled={!reason.trim()}>
+          Take task back
+        </Button>
+      </form>
+    </details>
+  );
+}
+
 function Reassign({ task, onChange }: { task: work.TaskDetail; onChange: OnTaskChange }) {
   return (
     <details className="side-more">
@@ -232,6 +269,9 @@ export function TaskSummary({
         ) : null}
       </dl>
       {task.can_reassign && task.moderator_id ? <Reassign task={task} onChange={onChange} /> : null}
+      {task.can_take_back && task.moderator_id ? (
+        <TakeBack task={task} onChange={onChange} />
+      ) : null}
     </SideCard>
   );
 }

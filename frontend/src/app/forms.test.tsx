@@ -437,6 +437,18 @@ const FORMS: Record<string, FormSpec> = {
     body: { user_id: "u4", reason: "Mona is away" },
     kept: "Reason for reassigning",
   },
+  "take task back": {
+    source: "src/features/tasks/TaskSide.tsx",
+    url: "/tasks/t1",
+    ready: /Task T000001/,
+    fill: [type("Reason for taking it back", "On leave")],
+    submit: "Take task back",
+    write: "POST /api/v1/tasks/t1/unassign",
+    reply: [200, TASK],
+    body: { reason: "On leave" },
+    kept: "Reason for taking it back",
+    handlers: { "GET /api/v1/tasks/t1": () => [200, { ...TASK, can_take_back: true }] },
+  },
   "assign qc executive": {
     source: "src/features/tasks/AudioQcPanel.tsx",
     url: "/tasks/t1",

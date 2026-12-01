@@ -114,6 +114,9 @@ export interface ProjectRules {
   max_conversations_per_speaker: number | null;
   /** The same two speakers never share a second task (D-143). */
   unique_pairs: boolean;
+  /** A task not recorded after this many hours with one moderator is taken back; null = never
+   * (D-168). */
+  task_hold_hours: number | null;
   /** Consent online, or a scanned signed form uploaded by staff (D-144). */
   consent_mode: ConsentMode;
   /** A QC pass approves the task, with no admin review (D-138). */
@@ -196,6 +199,7 @@ export const projectRules = (p: Project): ProjectRules => ({
   required_speaker_details: p.required_speaker_details,
   max_conversations_per_speaker: p.max_conversations_per_speaker,
   unique_pairs: p.unique_pairs,
+  task_hold_hours: p.task_hold_hours,
   consent_mode: p.consent_mode,
   qc_final_approval: p.qc_final_approval,
   qc_checklist: p.qc_checklist,
@@ -289,7 +293,11 @@ export const createProject = (body: ProjectSettings & Partial<ProjectRules> & { 
 /** `expected_updated_at`: the project's `updated_at` as it was read; the server answers 409
  * PROJECT_CHANGED when someone saved it since. Left out, the save is not checked. */
 export const updateProject = (id: string, body: ProjectFields & { expected_updated_at?: string }) =>
-  apiRequest<Project>(base(id), { method: "PATCH", body });
+  apiRequest<Project>(base(id), {
+    method: "PATCH",
+    // The server keeps a rule that is left out: "never" is sent as 0 (D-168).
+    body: { ...body, task_hold_hours: body.task_hold_hours ?? 0 },
+  });
 
 /** A value as text with every object's keys in order, so two copies compare equal whatever order
  * their keys came in. */

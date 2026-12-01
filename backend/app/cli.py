@@ -322,6 +322,39 @@ def run_recovery(settings: Settings) -> int:
     return count
 
 
+def run_alert_test(settings: Settings) -> int:
+    """One test message to ALERT_EMAIL through the app's own email sender, the way the alerts go
+    (D-167, TM-SEC-04): proof that a person is told when something is wrong. 1 when no address
+    is set or a message could not be sent."""
+    from app.core.email import EmailSendError, build_sender
+    from app.modules.operations import service as operations
+
+    to = operations.recipients(settings)
+    if not to:
+        print(
+            "alert-test: ALERT_EMAIL is empty: nobody is told by email when something is wrong. "
+            "Set it on the API (comma-separated addresses) and run this again."
+        )
+        return 1
+    try:
+        sender = build_sender(settings)
+    except EmailSendError as exc:
+        print(f"alert-test: email is not set up: {exc}")
+        return 1
+    sent = operations.send_test(settings, sender, to)
+    if sent < len(to):
+        print(
+            f"alert-test: sent to {sent} of {len(to)} address(es); the rest could not be sent "
+            "(log line operation_alert_email_failed). Alerts would not reach them either."
+        )
+        return 1
+    print(
+        f"alert-test: sent to {sent} address(es). Each should receive "
+        '"[Conversation Collection] Test alert"; look in spam too.'
+    )
+    return 0
+
+
 def _storage_and_db(settings: Settings) -> tuple[Any, Any, Any]:
     from app.core.storage import build_storage
 
@@ -588,6 +621,9 @@ def main(argv: list[str] | None = None) -> int:
         "recover-recordings",
         help="process again every recording left half-done by a stopped process",
     )
+    sub.add_parser(
+        "alert-test", help="send one test message to ALERT_EMAIL the way alerts are sent"
+    )
     verify = sub.add_parser(
         "verify-assets", help="check every stored file's presence, size and checksum label"
     )
@@ -650,6 +686,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"retention: {run_retention(settings)} file(s) deleted")
         elif args.command == "recover-recordings":
             print(f"recover-recordings: {run_recovery(settings)} recording(s) handed to processing")
+        elif args.command == "alert-test":
+            return run_alert_test(settings)
         elif args.command == "verify-assets":
             return run_verify_assets(settings, args.deep)
         elif args.command == "storage-check":

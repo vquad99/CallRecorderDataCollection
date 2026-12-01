@@ -148,17 +148,29 @@ the old one), deploy, run `python -m app.cli rotate-keys`, then remove the old o
 ## 4. Incidents: what to do when something is wrong
 
 The platform looks at itself every minute. What it finds is on **System status > Needs
-attention**, and it emails the addresses in `ALERT_EMAIL` (set on `ccp-api`; unset: no email):
-once when something new is wrong, again every 24 hours while anything is still wrong, and once
-when all is clear.
+attention**, with the time of its last look, and it emails the addresses in `ALERT_EMAIL` (set on
+`ccp-api`; unset: no email): once when something new is wrong, again when there is more of
+something already told (at most once an hour, D-167), again every 24 hours while anything is
+still wrong, and once when all is clear.
+
+To prove the emails arrive (after setting or changing `ALERT_EMAIL`, after an email-service
+change, after the move to AWS): `python -m app.cli alert-test` in the `ccp-api` Shell sends one
+"Test alert" to every address the way alerts go, and says plainly when `ALERT_EMAIL` is empty.
+
+If the last look on System status is old (the part **self-check** says "Stopped: no look for over
+5 minutes", and `/health/ready` answers 503 with `"self_check": "stale"`), nothing is watching the
+platform and no phone-call recording is being fetched: read the `ccp-api` logs for
+`recovery_step_failed` (it names the step) or `operation_check_failed`, then restart `ccp-api`.
 
 | What it says | Likely cause | What to do |
 |---|---|---|
 | File storage does not answer (`STORAGE_UNREACHABLE`) | Wasabi is down, or the keys were changed | Check Wasabi's status page and the keys on `ccp-api`. Nothing can be recorded, played or exported until it answers again |
 | The work queue (Redis) does not answer (`REDIS_UNREACHABLE`) | `ccp-redis` is down or full | Render dashboard > `ccp-redis`. Uploads wait and are processed when it is back (the API sends them again every minute) |
-| N recordings could not be processed (`RECORDINGS_FAILED`) | A damaged upload, or the worker ran out of memory or disk | The recorder page says **Processing failed**. The moderator records the conversation again (there is no button to process the same upload again). Many at once: look at the `ccp-worker` logs |
+| N recordings could not be processed in the last 24 hours (`RECORDINGS_FAILED`) | A damaged upload, or the worker ran out of memory or disk | The recorder page says **Processing failed**. The moderator records the conversation again (there is no button to process the same upload again). Many at once: look at the `ccp-worker` logs. It clears by itself 24 hours after the last failure; a new failure is emailed within the hour |
 | N recordings have waited for processing (`RECORDINGS_STUCK`) | The worker is not running | Render dashboard > `ccp-worker`: is it live? Restart it. `python -m app.cli recover-recordings` sends everything waiting again |
+| The recordings of N closed phone calls have been due to be fetched for over 15 minutes (`CALLS_WAITING`) | The worker is not running (or not taking work), so nothing fetches call recordings. 15 minutes is `PROCESSING_STALE_MINUTES` | Render dashboard > `ccp-worker`: is it live? Restart it. The API sends the calls again every minute; the alert clears once they are fetched |
 | N phone calls wait for a person (`CALLS_NEED_PERSON`) | The provider listed several calls or none, or the file could not be fetched | **Phone calls** page > Show: Needs a person. Open the task: pick the right call, or **Look for the recording again** |
+| N exports asked for over 60 minutes ago are not ready yet (`EXPORTS_WAITING`) | No worker takes exports (stopped, or `EXPORTS_QUEUE` names a queue no worker serves), or an export keeps stopping part-way. 60 minutes is `EXPORT_STALE_MINUTES` | Project > Export: is it still waiting, or being made? Render: is `ccp-worker` live (it also makes exports)? A very large export may just be slow; the alert clears when it is ready |
 | N exports failed (`EXPORTS_FAILED`) | A stored file did not match its checksum, or storage was down | Project > Export: the reason is under the export's name. A checksum mismatch means a stored file is damaged: `python -m app.cli verify-assets` |
 | N phone numbers belong to people in other projects (`DUPLICATE_PROBING`) | Someone added (or tried to add) many participants whose phone numbers are already in projects they cannot see: possibly testing numbers (D-160) | Audit log, action `participant.duplicate_refused`: it names who. Each person is stopped after 20 a day (429 `DUPLICATE_LIMIT`). If it is real work, a Super Admin links those people to the project |
 | Two-step sign-in for admins is switched off (`ADMIN_TWO_STEP_OFF`) | `REQUIRE_ADMIN_MFA=false` on the live site: the emergency switch of section 3 | Fix what needed it, then set `REQUIRE_ADMIN_MFA=true` on `ccp-api`; the alert clears at the next check |

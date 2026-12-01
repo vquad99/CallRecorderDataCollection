@@ -15,8 +15,8 @@ VERIFIED. Correct this file when you walk through it.
 | Web (nginx: the app, `/api` to the API), API, worker, exports worker, Redis, Caddy (HTTPS) | Docker containers on one EC2 server `ccp-server`: t3.medium (2 CPUs, 4 GB), Ubuntu 24.04 LTS, 40 GB encrypted disk, a fixed public address (Elastic IP) | us: `deploy/aws/` |
 | Database | RDS PostgreSQL 16 `ccp-db`: db.t4g.small, 20 GB encrypted (grows to 100 GB), automated backups 7 days, not public, reachable only from the server | AWS: patches, backups, disk |
 | Files (recordings, originals, exports, the app's own database dumps) | S3 bucket `ccp-recordings-<account id>`: private, encrypted, versioning; the server reaches it with its own role, no keys | AWS |
-| Logs | CloudWatch Logs: `/ccp/app` (containers), `/ccp/operations` (deploys, backups); 30 days | AWS |
-| Alarms | CloudWatch alarms emailed to one address | AWS |
+| Logs | CloudWatch Logs: `/ccp/app` (containers), `/ccp/operations` (deploys, backups, the weekly file check); 30 days | AWS |
+| Alarms | CloudWatch alarms and RDS's own events, emailed to one address (10.4) | AWS |
 | Shell on the server | Session Manager (browser or AWS CLI); no SSH port open | AWS |
 | In front of the site | Cloudflare (proxy, hides the server, Origin Certificate) | Cloudflare (free plan) |
 | Deploys | A timer on the server checks GitHub every minute and deploys new pushes to `main` | us: `deploy/aws/deploy.sh` |
@@ -65,9 +65,9 @@ Simplest: for the set-up day, your IAM user (with MFA) gets `AdministratorAccess
 afterwards. Narrower, and enough for this set-up and later changes, these AWS managed policies:
 
 - `AmazonEC2FullAccess` (server, address, security groups)
-- `AmazonRDSFullAccess` (database)
+- `AmazonRDSFullAccess` (database, its event emails)
 - `AmazonS3FullAccess` (bucket)
-- `CloudWatchFullAccessV2` (log groups, alarms, the failure filter)
+- `CloudWatchFullAccessV2` (log groups, alarms, the log filters)
 - `AmazonSNSFullAccess` (alarm emails)
 - `IAMFullAccess` (the server's role, the admin group; also the RDS service role on first use)
 - `AmazonSSMReadOnlyAccess` (the Ubuntu image number Terraform looks up)
@@ -110,7 +110,7 @@ On your computer, from the repository:
 cd infra/aws
 cp terraform.tfvars.example terraform.tfvars   # alarm_email, admin_iam_users
 terraform init
-terraform plan -out ccp.tfplan                 # read it: about 65 to add (30 are Cloudflare rules)
+terraform plan -out ccp.tfplan                 # read it: about 70 to add (30 are Cloudflare rules)
 terraform apply ccp.tfplan                     # about 10 minutes (the database is the slow part)
 terraform output
 ```
@@ -118,6 +118,10 @@ terraform output
 Keep `infra/aws/terraform.tfstate` private and backed up: it holds the database password
 (infra/aws/README.md, "State"). AWS emails `alarm_email` a confirmation link: click it, or no
 alarm arrives.
+
+Right after the apply, two alarms show ALARM because no figures exist yet: `ccp-server-disk-80`
+turns OK a few minutes after step 5 starts the CloudWatch agent, and `ccp-backup-missing` the
+morning after the first deploy (the first nightly dump).
 
 ## 5. First boot and the deploy key
 
@@ -130,7 +134,8 @@ deploy key), in about five minutes.
 3. GitHub > the repository > Settings > Deploy keys > **Add deploy key**: title `aws-server`, paste
    the key, **Allow write access OFF**.
 4. `sudo ccp-bootstrap`. It ends with `bootstrap: done`. The code is now in `/opt/ccp`, and the
-   timers are installed (they do nothing until the first deploy in step 7).
+   timers are installed: deploy on push, daily backup, weekly check of the stored files (they do
+   nothing until the first deploy in step 7).
 
 `sudo cat /var/log/ccp-bootstrap.log` shows what the first boot did.
 
@@ -154,10 +159,19 @@ Fill it in; every line says where its value comes from:
 
 - From `terraform output -raw env_lines` (on your computer): `DB_HOST`, `STORAGE_BUCKET`,
   `STORAGE_ENDPOINT_URL`, `STORAGE_REGION`, `AWS_LOG_GROUP`, `AWS_REGION`.
-  `POSTGRES_PASSWORD` = `terraform output -raw db_password`.
+  `POSTGRES_PASSWORD` = `terraform output -raw db_password` (the RDS master user `ccp`).
+- Leave `APP_DATABASE_ROLE=ccp_app` and the empty `APP_ROLE_PASSWORD` as they are. The API and
+  the workers sign in to RDS as `ccp_app`, never as the master user (D-160, DEPLOYMENT.md): it
+  reads and writes rows, cannot change tables, and can only add to the audit log. The first deploy
+  writes a random `APP_ROLE_PASSWORD` into `.env` and creates the role; every deploy grants it the
+  new tables. The master password is used only by migrations, backups and the database copy, and
+  is kept out of the running containers.
 - From Render (`ccp-api` > Environment): `SECRET_KEY`, `DATA_ENCRYPTION_KEY` (both must be the
-  same as on Render), `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `EMAIL_FROM`, `ALERT_EMAIL`,
-  the four `TXCONTACT_*` logins.
+  same as on Render), `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `EMAIL_FROM`, the four
+  `TXCONTACT_*` logins.
+- `ALERT_EMAIL`: who gets the app's own alerts (D-109). It must not stay empty, and Render's may be
+  unset (it was on 2026-11-14): put the operator's address now, the client's named people at
+  handover. Step 7 proves it.
 - `TLS=/certs/origin.pem /certs/origin.key`, then paste the Origin Certificate from 3.3:
   `nano certs/origin.pem` (the certificate), `nano certs/origin.key` (the private key),
   `chmod 600 certs/*`.
@@ -173,15 +187,25 @@ As `ccp`, in `/opt/ccp`:
 deploy/aws/deploy.sh
 ```
 
-The first build takes 5 to 10 minutes. It ends with `deploy: <commit> is live`. Then:
+The first build takes 5 to 10 minutes. On the way it says `deploy: made a password for the app's
+database role ccp_app` and `prepare-deploy: app database role ccp_app created`, and it ends with
+`deploy: <commit> is live`. Then:
 
 ```sh
 curl -sk --resolve dubdesk.live:443:127.0.0.1 https://dubdesk.live/api/v1/version
 curl -sk --resolve dubdesk.live:443:127.0.0.1 https://dubdesk.live/health/ready
 ```
 
-The second must say `"status":"ready"` (database, Redis and file storage all answer). Then a
-round trip through the S3 bucket, the way the app uses it, through the server's role (D-165):
+The second must say `"status":"ready"` (database, Redis and file storage all answer). Then check
+who the app signs in to the database as:
+
+```sh
+deploy/aws/compose.sh run --rm -T pgtools psql -X -c "SELECT usename, count(*) FROM pg_stat_activity WHERE datname = current_database() GROUP BY 1"
+```
+
+Expected: `ccp_app` with several connections (the API and the workers) and `ccp` with one (this
+check itself; RDS's own `rdsadmin` may show too). Then a round trip through the S3 bucket, the
+way the app uses it, through the server's role (D-165):
 
 ```sh
 deploy/aws/compose.sh exec -T api python -m app.cli storage-check
@@ -190,8 +214,20 @@ deploy/aws/compose.sh exec -T api python -m app.cli storage-check
 Every step must say `ok`: reach the bucket, store a file and read it back, open a signed link
 (and see a tampered one refused), stream a file in parts as an export bundle goes, list, delete.
 A `FAILED` names the step; an `AccessDenied` means the role's policy (infra/aws/storage.tf).
-Nobody can sign in yet: the database is empty until the move. From now on the timer deploys every push to
-`main` by itself (section 10.1).
+
+Then prove that both alert routes reach a person (section 10.4):
+
+```sh
+deploy/aws/compose.sh exec -T api python -m app.cli alert-test        # an email to ALERT_EMAIL
+echo "$(date -u +%FT%TZ) drill: FAILED (alarm test)" >> /var/log/ccp/operations.log
+```
+
+The first sends one alert email through the app's own mail (Resend): it must arrive. The second
+must bring the `ccp-deploy-or-backup-failed` alarm email from AWS within 5 minutes (the alarm
+goes back to OK by itself).
+
+Nobody can sign in yet: the database is empty until the move. From now on the timer deploys every
+push to `main` by itself (section 10.1).
 
 ## 8. The move from Render
 
@@ -237,8 +273,9 @@ deploy/aws/copy_database.sh                      # type COPY when asked
 
 It stops the app on AWS, empties the RDS database, copies Render's with `pg_dump | pg_restore`
 (over TLS), then compares every table on both sides: the number of rows and a checksum of all its
-rows. It must end with `copy: all N tables match (rows and checksums)`. If not: run it again; the
-copy replaces everything each time.
+rows. It must say `copy: all N tables match (rows and checksums)`. If not: run it again; the
+copy replaces everything each time. Last it runs the migrate step, which gives `ccp_app` its
+rights on the copied tables, and ends with `copy: done`.
 
 ### 8.4 Copy the last files
 
@@ -284,7 +321,7 @@ The change works within a minute or two.
    `no-reply@dubdesk.live`.
 9. **Audit log**: your sign-in shows your own public address (not a 172.x or Cloudflare address).
 10. CloudWatch: log group `/ccp/app` has the streams `api`, `worker`, `web`, `caddy`; every alarm
-    is OK (the disk alarm must not stay "Insufficient data" after 10 minutes).
+    is OK (`ccp-backup-missing` only after the first nightly dump on AWS).
 11. `sudo systemctl start ccp-deploy.timer` (automatic deploys again). After the next push to
     `main`: `journalctl -u ccp-deploy -n 50` shows it deployed.
 
@@ -365,10 +402,27 @@ deploys again at the next push, so a revert pushed to `main` is the lasting fix.
 
 ### 10.4 Alarms
 
-Emailed to `alarm_email`: server status check failed; CPU above 85% for 15 minutes; disk above
-80% (`docker system df`; old images and build cache go after each deploy); database free space
-under 2 GB (it grows by itself to 100 GB); a deploy or the backup FAILED. The app's own alerts
-(storage, Redis, stuck recordings, calls waiting) still go to `ALERT_EMAIL`.
+Emailed by AWS to `alarm_email` (infra/aws/monitoring.tf), each when it starts and again when it
+ends (the FAILED alarm only when it starts):
+
+| Alarm | What it means | What to do |
+|---|---|---|
+| `ccp-server-status-check` | The server failed an EC2 status check for 3 minutes | EC2 console > `ccp-server` > Status and alarms. Instance check failed: Reboot. System check failed: Stop, then Start (new hardware; the disk and the Elastic IP stay). Everything starts again by itself |
+| `ccp-server-cpu-high` | CPU above 85% for 15 minutes | `docker stats --no-stream` shows which container. A build that hangs: `journalctl -u ccp-deploy -n 100`. Busy for days: a larger `instance_type` (Terraform) |
+| `ccp-server-memory-90` | Memory more than 90% used for 10 minutes | `docker stats --no-stream`. Redis growing means the queue is not emptied: `deploy/aws/compose.sh ps`, then `deploy/aws/compose.sh restart worker exports-worker`. Stays high: a larger `instance_type` |
+| `ccp-server-disk-80` | Disk more than 80% full, **or no disk figures for 5 minutes**: the CloudWatch agent stopped, and with it the memory figures and the operations log (so the two alarms below go quiet too) | `df -h /`, `docker system df`, `docker builder prune -f` (old images and build cache also go after each deploy). Agent: `sudo systemctl status amazon-cloudwatch-agent`, then `sudo systemctl restart amazon-cloudwatch-agent` |
+| `ccp-db-free-storage-low` | Database disk under 2 GB free | It grows by itself up to 100 GB (`db_max_storage_gb`); near that, raise it in `terraform.tfvars` and apply |
+| `ccp-deploy-or-backup-failed` | A `FAILED` line in `/var/log/ccp/operations.log`: a deploy, the daily backup, or the weekly file check (10.5) | `tail -n 20 /var/log/ccp/operations.log` says which. Deploy: `journalctl -u ccp-deploy -n 100` (the running version was kept or put back). Backup: `journalctl -u ccp-backup -n 50`, then `sudo systemctl start ccp-backup`. File check: `journalctl -u ccp-verify` lists the files; OPERATIONS_RUNBOOK.md 3.2 (S3 keeps a deleted or overwritten file 30 days, 10.5) |
+| `ccp-backup-missing` | No `backup: ... stored` line for 26 hours: the timer did not run, the dump was stopped by its 2-hour limit, or the CloudWatch agent stopped | `systemctl list-timers ccp-backup`, `journalctl -u ccp-backup -n 50`, then `sudo systemctl start ccp-backup` and wait for `stored` (a dump by hand with `deploy/aws/backup.sh` writes no line to the operations log, so it does not end the alarm) |
+| RDS events (not an alarm) | RDS's own notices about `ccp-db`: restarted or stopped, failed, storage low, maintenance | Maintenance: nothing to do. Failure: RDS console > `ccp-db` > Logs & events, and `/health/ready`; restore (10.5) only if the database does not come back |
+
+The app's own alerts (storage or Redis unreachable, recordings stuck or failed, calls waiting,
+exports failed; D-109) go to `ALERT_EMAIL` through the app's own mail (Resend), not through AWS.
+`ALERT_EMAIL` must be set (`env.example` leaves it empty): prove it with
+`deploy/aws/compose.sh exec -T api python -m app.cli alert-test` after the first deploy and after
+any change to the mail settings. Both routes reach one person today. At handover change both to
+the client's named people: `ALERT_EMAIL` in `.env` (then `deploy/aws/deploy.sh`) and
+`alarm_email` in `terraform.tfvars` (then `terraform apply`; the new address clicks AWS's link).
 
 ### 10.5 Backups and restore
 
@@ -379,7 +433,12 @@ under 2 GB (it grows by itself to 100 GB); a deploy or the backup FAILED. The ap
   stored by the app in the bucket under `staging/backups/db/` with its SHA-256, 30 days kept. A
   second copy that outlives the RDS instance. List: `deploy/aws/backup.sh list`. Restore:
   `deploy/aws/backup.sh restore backups/db/ccp-<time>.dump` (checks the checksum, stops the app,
-  replaces the database, migrates, starts the app).
+  replaces the database, migrates, starts the app). Every stored dump writes `backup: ... stored`
+  to the operations log; 26 hours without one raise `ccp-backup-missing` (10.4).
+- **Weekly file check** (`ccp-verify.timer`, Mondays 04:00 India time): `verify-assets` checks
+  that every file the database knows is in the bucket with the right size and SHA-256 label, and
+  downloads 5 to hash them again. A problem writes `verify-assets: FAILED` (the alarm in 10.4);
+  `journalctl -u ccp-verify` lists the files. By hand: `deploy/aws/verify_assets.sh`.
 - **Files**: S3 keeps a deleted or overwritten file for 30 days (versioning); bring one back in
   the S3 console (Show versions). After a restore of the database, recordings stored after the
   backup have files but no rows: `python -m app.cli storage-orphans` lists them.
@@ -394,8 +453,15 @@ are rebuilt with every deploy.
 ### 10.7 Secrets
 
 All in `/opt/ccp/deploy/aws/.env` (section 6). To change one: edit `.env`, then
-`deploy/aws/deploy.sh` (only the containers whose settings changed restart). The database
-password: change it in RDS (Modify) and in `.env` together.
+`deploy/aws/deploy.sh` (only the containers whose settings changed restart). The master password
+(`POSTGRES_PASSWORD`): change it in RDS (Modify) and in `.env` together. The app role's password
+(`APP_ROLE_PASSWORD`, letters and digits): put a new one in `.env`, run
+`deploy/aws/compose.sh run --rm -T migrate` (it sets the new password in the database), then
+`deploy/aws/deploy.sh`.
+
+The way back to the master user, only if the app cannot work as `ccp_app`: empty both
+`APP_DATABASE_ROLE` and `APP_ROLE_PASSWORD` in `.env`, then `deploy/aws/deploy.sh`. Every deploy
+then writes `the app runs as the database master user` to the operations log.
 
 ## 11. Making it cheaper later
 
@@ -411,8 +477,11 @@ password: change it in RDS (Modify) and in `.env` together.
 
 ## 12. What is not tested
 
-Everything in AWS: Terraform has never been applied; the first boot, the deploy timer, the
-CloudWatch agent's figures (the disk alarm depends on them), container logs to CloudWatch, the
-database copy from Render, the file copy from Wasabi, the Origin Certificate behind Cloudflare,
-the restore. What is tested: the configuration's syntax (`terraform validate`), the scripts'
-syntax, and on every push CI builds and starts this set-up with a stand-in database behind HTTPS.
+Everything in AWS: Terraform has never been applied; the first boot, the timers (deploy, backup,
+weekly file check), the CloudWatch agent's figures (the disk and memory alarms depend on them),
+the backup-missing alarm and its log filter, RDS's event emails, container logs to CloudWatch,
+the app's role created by the RDS master user, the database copy from Render, the file copy from
+Wasabi, the Origin Certificate behind Cloudflare, the restore, `alert-test` through the real mail.
+What is tested: the configuration's syntax (`terraform validate`), the scripts' syntax, and on
+every push CI builds and starts this set-up with a stand-in database behind HTTPS, with the API
+and the workers signed in as `ccp_app`.

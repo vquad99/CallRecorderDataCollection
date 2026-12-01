@@ -25,6 +25,7 @@ from app.modules.projects.models import (
     DEFAULT_REQUIRED_SPEAKER_DETAILS,
     DEFAULT_SPEAKER_MAX_AGE,
     DEFAULT_SPEAKER_MIN_AGE,
+    DEFAULT_TASK_HOLD_HOURS,
     Project,
     ProjectAudioRule,
     ProjectLanguage,
@@ -165,6 +166,9 @@ class ProjectInput:
     # each pair of speakers only once. They apply to tasks made from now on.
     max_conversations_per_speaker: int | None = 3
     unique_pairs: bool = True
+    # Hours a task may stay with one moderator before it is taken back (D-168). None keeps the
+    # project's own (a new project gets DEFAULT_TASK_HOLD_HOURS); 0 = never.
+    task_hold_hours: int | None = None
     # ONLINE or UPLOAD (D-144): how participants give consent. Changing it changes nothing
     # already stored; an uploaded form counts only while the project is UPLOAD.
     consent_mode: str = "ONLINE"
@@ -231,6 +235,8 @@ _KEPT_WHEN_LEFT_OUT: dict[str, Callable[[Any], object]] = {
     "speaker_id_style": _one_of(delivery.SPEAKER_ID_STYLES),
     "conversation_id_style": _one_of(delivery.CONVERSATION_ID_STYLES),
     "audio_name_pattern": delivery.clean_audio_name_pattern,
+    # 0 is "never", stored as empty (D-168).
+    "task_hold_hours": lambda hours: hours or None,
 }
 # Long settings an audit entry carries only when they changed.
 _AUDITED_WHEN_CHANGED = (
@@ -313,6 +319,7 @@ def _snapshot(p: Project) -> dict[str, object]:
         "qc_final_approval": p.qc_final_approval,
         "max_conversations_per_speaker": p.max_conversations_per_speaker,
         "unique_pairs": p.unique_pairs,
+        "task_hold_hours": p.task_hold_hours,
         "consent_mode": p.consent_mode,
         "speaker_min_age": p.speaker_min_age,
         "speaker_max_age": p.speaker_max_age,
@@ -387,6 +394,7 @@ def create_project(
         "speaker_id_style": delivery.DEFAULT_SPEAKER_ID_STYLE,
         "conversation_id_style": delivery.DEFAULT_CONVERSATION_ID_STYLE,
         "audio_name_pattern": delivery.DEFAULT_AUDIO_NAME_PATTERN,
+        "task_hold_hours": DEFAULT_TASK_HOLD_HOURS,
         **_values(data),
     }
     for name in _NULLABLE_WITH_DEFAULT:

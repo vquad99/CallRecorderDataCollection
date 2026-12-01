@@ -1,6 +1,7 @@
 import { apiRequest } from "./client";
 
-export type CheckState = "ok" | "error" | "not_configured";
+/** `stale` and `starting` belong to `self_check`: whether the platform still looks at itself. */
+export type CheckState = "ok" | "error" | "not_configured" | "stale" | "starting";
 
 export interface Readiness {
   status: "ready" | "not_ready";
@@ -19,6 +20,8 @@ export interface OperationAlerts {
   email_configured: boolean;
   recipients: number;
   active: { code: string; summary: string; count: number; since: string }[];
+  /** When the platform last looked at itself; null before its first look (D-167). */
+  checked_at?: string | null;
 }
 
 export interface SystemStatus extends Readiness {

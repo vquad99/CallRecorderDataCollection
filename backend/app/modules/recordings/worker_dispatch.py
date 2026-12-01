@@ -18,6 +18,7 @@ from __future__ import annotations
 import logging
 import threading
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -64,12 +65,55 @@ def dispatch_processing(app: FastAPI, recording_id: uuid.UUID, background: Backg
 
 
 def recover(app: FastAPI) -> int:
-    """Hand every stalled recording to processing again; returns how many were found."""
+    """Hand every stalled recording to processing again, then the sweep's other steps; returns
+    how many stalled recordings were found. Each step is on its own: one that fails is logged
+    (`recovery_step_failed`) and the next still runs, so a step that keeps failing cannot stop
+    the self-check at the end (D-167)."""
     if app.state.storage is None:
         return 0
+    _step(app, "work_dir", _clean_work_dir)
+    stalled: int = _step(app, "stalled_recordings", _resend_stalled) or 0
+    for name, run in (
+        ("pending_audio_checks", check_pending_audio),
+        ("call_recordings", fetch_call_recordings),
+        ("exports", sweep_exports),
+        ("retention", apply_retention_when_due),
+        ("effective_speech", fill_effective_speech),
+        ("held_tasks", take_back_held_tasks),
+    ):
+        _step(app, name, run)
+    check_operations(app)  # never raises; notes this process's look
+    return stalled
+
+
+def _step(app: FastAPI, name: str, run: Callable[[FastAPI], Any]) -> Any:
+    try:
+        return run(app)
+    except Exception:
+        logger.exception("recovery_step_failed", extra={"step": name})
+        return None
+
+
+def take_back_held_tasks(app: FastAPI) -> int:
+    """Tasks left with one moderator longer than their project allows go back to be given to
+    someone else (D-168, tasks.service.take_back_overdue). Every process runs the sweep: each task
+    is locked and looked at again there, so it is taken back once."""
+    from app.modules.tasks import service as tasks
+
+    with app.state.session_factory() as db:
+        taken = tasks.take_back_overdue(db)
+    if taken:
+        logger.info("tasks_taken_back", extra={"count": taken})
+    return taken
+
+
+def _clean_work_dir(app: FastAPI) -> None:
     removed = service.clean_work_dir(app.state.settings)
     if removed:
         logger.info("work_dir_cleaned", extra={"removed": removed})
+
+
+def _resend_stalled(app: FastAPI) -> int:
     with app.state.session_factory() as db:
         stalled = service.stalled_recordings(db, app.state.settings)
     celery: Any = getattr(app.state, "celery", None)
@@ -81,12 +125,6 @@ def recover(app: FastAPI) -> int:
             run_inline(app, recording_id)
     if stalled:
         logger.info("recovery_dispatched", extra={"count": len(stalled)})
-    check_pending_audio(app)
-    fetch_call_recordings(app)
-    sweep_exports(app)
-    apply_retention_when_due(app)
-    fill_effective_speech(app)
-    check_operations(app)
     return len(stalled)
 
 
@@ -215,7 +253,9 @@ def sweep_exports(app: FastAPI) -> int:
 
 def check_operations(app: FastAPI) -> str | None:
     """Look for things that need a person, keep them for the status page and email the people
-    who run the platform when there is something new to say (D-109)."""
+    who run the platform when there is something new to say (D-109). A look that ends without an
+    error is noted for this process (`operations_checked_at`): /health/ready judges the self-check
+    only after this process's first look (D-167)."""
     from app.api.health import readiness
     from app.modules.operations import service as operations
 
@@ -223,10 +263,12 @@ def check_operations(app: FastAPI) -> str | None:
         checks, _ = readiness(app)
         with app.state.session_factory() as db:
             problems = operations.find_problems(db, app.state.settings, checks["checks"])
-            return operations.review(db, app.state.settings, app.state.email_sender, problems)
+            sent = operations.review(db, app.state.settings, app.state.email_sender, problems)
     except Exception:
         logger.exception("operation_check_failed")
         return None
+    app.state.operations_checked_at = datetime.now(UTC)
+    return sent
 
 
 def check_pending_audio(app: FastAPI) -> int:

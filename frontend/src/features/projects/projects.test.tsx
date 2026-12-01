@@ -162,6 +162,7 @@ describe("project detail", () => {
         qc_final_approval: true,
         max_conversations_per_speaker: 3,
         unique_pairs: true,
+        task_hold_hours: 0, // D-168: never (empty) goes as 0; the server keeps a rule left out
         consent_mode: "ONLINE",
         speaker_min_age: 20,
         speaker_max_age: 60,
@@ -230,6 +231,10 @@ describe("project detail", () => {
     const once = screen.getByRole("checkbox", { name: "Each pair of speakers only once" });
     expect(limit).toHaveValue(3);
     expect(once).toBeChecked();
+    // D-168: empty (never) on a project made before the rule; set here to 48 hours.
+    const hold = screen.getByRole("spinbutton", { name: "Take a task back after (hours)" });
+    expect(hold).toHaveValue(null);
+    await userEvent.type(hold, "48");
 
     await userEvent.clear(youngest);
     await userEvent.type(youngest, "18");
@@ -254,14 +259,20 @@ describe("project detail", () => {
       ),
       max_conversations_per_speaker: 5,
       unique_pairs: false,
+      task_hold_hours: 48,
       consent_mode: "ONLINE", // the other sections go back as they are
       qc_final_approval: false,
     });
-    // Empty means no limit.
+    // Empty means no limit; an empty take-back time means never, sent as 0 (the server keeps a
+    // rule that is left out, D-168).
     await userEvent.clear(limit);
+    await userEvent.clear(hold);
     await userEvent.click(screen.getByRole("button", { name: "Save rules" }));
     await waitFor(() => expect(patches()).toHaveLength(2));
-    expect(patches()[1]?.body).toMatchObject({ max_conversations_per_speaker: null });
+    expect(patches()[1]?.body).toMatchObject({
+      max_conversations_per_speaker: null,
+      task_hold_hours: 0,
+    });
 
     // Consent, on its own page: it starts from what was just saved.
     await userEvent.click(within(menu).getByRole("link", { name: "Consent" }));

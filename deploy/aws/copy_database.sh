@@ -6,8 +6,9 @@
 #   deploy/aws/copy_database.sh                      copy, then compare
 #   deploy/aws/copy_database.sh compare              compare only
 # Render refuses outside connections until this server's Elastic IP is on ccp-db's allow list
-# (remove it again afterwards). Replaces everything in the RDS database. Stops the app containers
-# and holds the deploy lock, so no automatic deploy starts them during the copy.
+# (remove it again afterwards). Replaces everything in the RDS database, then runs the migrate step
+# (the app role's grants on the new tables). Stops the app containers and holds the deploy lock, so
+# no automatic deploy starts them during the copy.
 set -euo pipefail
 
 AWS_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -59,4 +60,7 @@ compose run --rm -T -e RENDER_DB_URL pgtools sh -c 'set -eo pipefail
   pg_dump --dbname="$RENDER_DB_URL" --format=custom --no-owner --no-privileges \
     | pg_restore --dbname="$PGDATABASE" --no-owner --no-privileges --exit-on-error'
 compare
-echo "copy: done. Next: deploy/aws/deploy.sh (migrations, then the app starts on the copied data)."
+# The copied tables are new: the app's database role gets its rights on them again (D-160).
+echo "copy: migrations and the app role's grants (prepare-deploy)"
+compose run --rm -T migrate
+echo "copy: done. Next: deploy/aws/deploy.sh (the app starts on the copied data)."

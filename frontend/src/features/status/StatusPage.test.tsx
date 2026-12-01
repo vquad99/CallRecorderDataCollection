@@ -76,6 +76,32 @@ describe("StatusPage", () => {
     expect(screen.getByText(/emails 2 addresses when something new is wrong/)).toBeInTheDocument();
   });
 
+  it("says when the platform last looked, and when its self-check has stopped (D-167)", async () => {
+    const answer = (selfCheck: string, checkedAt: string | null) =>
+      vi.fn(() =>
+        Promise.resolve(
+          json(200, {
+            status: selfCheck === "stale" ? "not_ready" : "ready",
+            checks: { database: "ok", self_check: selfCheck },
+            version,
+            alerts: { email_configured: true, recipients: 1, active: [], checked_at: checkedAt },
+          }),
+        ),
+      );
+    vi.stubGlobal("fetch", answer("stale", "2026-11-14T10:00:00Z"));
+    const first = render(<StatusPage />);
+    expect(await screen.findByText("Not ready")).toBeInTheDocument();
+    expect(screen.getByRole("rowheader", { name: "self-check" })).toBeInTheDocument();
+    expect(screen.getByText("Stopped: no look for over 5 minutes")).toBeInTheDocument();
+    expect(screen.getByText("Last look: 14 Nov 2026, 3:30 pm IST.")).toBeInTheDocument();
+    first.unmount();
+
+    vi.stubGlobal("fetch", answer("starting", null));
+    render(<StatusPage />);
+    expect(await screen.findByText("Starting")).toBeInTheDocument();
+    expect(screen.getByText("The platform has not looked at itself yet.")).toBeInTheDocument();
+  });
+
   it("shows an error with retry when the server cannot be reached", async () => {
     const fetchMock = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
     vi.stubGlobal("fetch", fetchMock);

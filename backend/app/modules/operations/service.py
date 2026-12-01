@@ -4,15 +4,19 @@ With every recovery sweep (each web process, every RECOVERY_INTERVAL_SECONDS) th
 for things that need a person:
 
 - STORAGE_UNREACHABLE, REDIS_UNREACHABLE: a part it depends on does not answer;
-- RECORDINGS_FAILED: recordings whose processing failed;
+- RECORDINGS_FAILED: recordings whose processing failed in the last day;
 - RECORDINGS_STUCK: uploads waiting for processing far longer than recovery should allow;
 - CALLS_NEED_PERSON: phone calls whose recording a person must pick or fetch again;
+- CALLS_WAITING, EXPORTS_WAITING: work nothing has taken up (the worker is not running);
 - EXPORTS_FAILED: exports that failed in the last day.
 
 What it finds is kept in `operation_alerts` and shown on the Super Admin's System status page.
 When ALERT_EMAIL is set, one email names everything that is wrong: when something new appears,
-then again every ALERT_REPEAT_HOURS while anything is still wrong, and once more when all is
-clear. Several web processes run the sweep; a database lock lets one of them do this at a time.
+when there is more of something already told (at most once an hour), then again every
+ALERT_REPEAT_HOURS while anything is still wrong, and once more when all is clear. Several web
+processes run the sweep; a database lock lets one of them do this at a time, and the one that does
+notes the time (`last_checked`): the System status page shows it, and /health/ready is not ready
+when it is old (D-167).
 """
 
 from __future__ import annotations
@@ -31,12 +35,18 @@ from app.modules.audit.models import AuditLog
 from app.modules.exports.models import ExportJob
 from app.modules.operations.models import OperationAlert
 from app.modules.recordings.models import Recording
+from app.modules.settings.models import SystemSetting
 from app.modules.telephony.models import Call
 
 logger = logging.getLogger("app.operations")
 
 LOCK_KEY = 0x0CC9A1E7  # one process reviews at a time (pg_try_advisory_xact_lock)
 STUCK_FACTOR = 4  # times PROCESSING_STALE_MINUTES before waiting uploads count as stuck
+# More of a problem already told is emailed again, but not more often than this: a count that
+# rises every minute (DUPLICATE_PROBING, a worker failing every upload) is one email an hour.
+MORE_EVERY = timedelta(hours=1)
+# When the self-check last looked (a system_settings row; not a setting anyone edits).
+CHECKED_KEY = "operations.checked_at"
 
 
 @dataclass(frozen=True)
@@ -85,8 +95,15 @@ def find_problems(db: Session, settings: Settings, checks: dict[str, Any]) -> li
             )
         )
     now = datetime.now(UTC)
+    # In the last day only, like failed exports: a FAILED recording stays FAILED (the moderator
+    # records again), so counting them all would keep this on for ever (D-167). updated_at is
+    # when processing last failed.
     failed = int(
-        db.scalar(select(func.count()).select_from(Recording).where(Recording.state == "FAILED"))
+        db.scalar(
+            select(func.count())
+            .select_from(Recording)
+            .where(Recording.state == "FAILED", Recording.updated_at >= now - timedelta(days=1))
+        )
         or 0
     )
     if failed:
@@ -94,7 +111,8 @@ def find_problems(db: Session, settings: Settings, checks: dict[str, Any]) -> li
             Problem(
                 "RECORDINGS_FAILED",
                 failed,
-                f"{_plural(failed, 'recording', 'recordings')} could not be processed.",
+                f"{_plural(failed, 'recording', 'recordings')} could not be processed in the "
+                "last 24 hours.",
             )
         )
     waiting_since = now - timedelta(minutes=settings.processing_stale_minutes * STUCK_FACTOR)
@@ -133,6 +151,56 @@ def find_problems(db: Session, settings: Settings, checks: dict[str, Any]) -> li
                 calls,
                 f"{_plural(calls, 'phone call waits', 'phone calls wait')} for a person to pick "
                 "or fetch the recording.",
+            )
+        )
+    # Work nothing takes up (D-167): the sweep sends a call due for a look every minute and a
+    # worker claims it at once (its next look moves on by the lease), so one due for longer than
+    # PROCESSING_STALE_MINUTES (after which the code treats a recording's processing as abandoned
+    # by a stopped process) means nothing is fetching recordings.
+    fetch_minutes = settings.processing_stale_minutes
+    unfetched = int(
+        db.scalar(
+            select(func.count())
+            .select_from(Call)
+            .where(
+                Call.state == "WAITING_FOR_RECORDING",
+                Call.next_fetch_at < now - timedelta(minutes=fetch_minutes),
+            )
+        )
+        or 0
+    )
+    if unfetched:
+        problems.append(
+            Problem(
+                "CALLS_WAITING",
+                unfetched,
+                f"The recordings of {_plural(unfetched, 'closed phone call', 'closed phone calls')}"
+                f" have been due to be fetched for over {fetch_minutes} minutes: nothing is "
+                "fetching them.",
+            )
+        )
+    # An export still not ready EXPORT_STALE_MINUTES after it was asked for: a try that says
+    # nothing for that long counts as stopped (exports/jobs.py sweep), and one that waits is sent
+    # to a worker again every EXPORT_REQUEUE_SECONDS, so it found no worker or it stopped.
+    export_minutes = settings.export_stale_minutes
+    unmade = int(
+        db.scalar(
+            select(func.count())
+            .select_from(ExportJob)
+            .where(
+                ExportJob.state.in_(("QUEUED", "RUNNING")),
+                ExportJob.created_at < now - timedelta(minutes=export_minutes),
+            )
+        )
+        or 0
+    )
+    if unmade:
+        problems.append(
+            Problem(
+                "EXPORTS_WAITING",
+                unmade,
+                f"{_plural(unmade, 'export', 'exports')} asked for over {export_minutes} minutes"
+                f" ago {'is' if unmade == 1 else 'are'} not ready yet.",
             )
         )
     exports = int(
@@ -190,6 +258,20 @@ def active(db: Session) -> list[OperationAlert]:
     )
 
 
+def last_checked(db: Session) -> datetime | None:
+    """When the self-check last looked (any web process), or None before its first look."""
+    value = db.scalar(select(SystemSetting.value_text).where(SystemSetting.key == CHECKED_KEY))
+    return datetime.fromisoformat(value) if value else None
+
+
+def _note_checked(db: Session, now: datetime) -> None:
+    row = db.scalar(select(SystemSetting).where(SystemSetting.key == CHECKED_KEY))
+    if row is None:
+        row = SystemSetting(key=CHECKED_KEY, value_type="text")
+        db.add(row)
+    row.value_text = now.isoformat()
+
+
 def review(
     db: Session, settings: Settings, sender: EmailSender, problems: list[Problem]
 ) -> str | None:
@@ -199,6 +281,7 @@ def review(
         db.rollback()
         return None
     now = datetime.now(UTC)
+    _note_checked(db, now)
     rows = {r.code: r for r in db.scalars(select(OperationAlert))}
     was_active = [r for r in rows.values() if r.active]
     found = {p.code: p for p in problems}
@@ -206,7 +289,7 @@ def review(
     for code, problem in found.items():
         row = rows.get(code)
         if row is None:
-            row = OperationAlert(code=code, first_seen_at=now, last_seen_at=now)
+            row = OperationAlert(code=code, first_seen_at=now, last_seen_at=now, emailed_count=0)
             db.add(row)
             rows[code] = row
         if not row.active:
@@ -214,8 +297,11 @@ def review(
             row.first_seen_at = now
             row.resolved_at = None
             row.last_emailed_at = None
+            row.emailed_count = 0
             new.append(code)
         row.count = problem.count
+        # Fewer than told: when it rises again, that is news again (D-167).
+        row.emailed_count = min(row.emailed_count, problem.count)
         row.summary = problem.summary
         row.last_seen_at = now
     for row in was_active:
@@ -224,14 +310,23 @@ def review(
             row.resolved_at = now
     still = [rows[code] for code in found]
     to = recipients(settings)
-    repeat = timedelta(hours=settings.alert_repeat_hours)
     told = [r.last_emailed_at for r in still if r.last_emailed_at is not None]
-    due = bool(still) and (bool(new) or not told or now - max(told) >= repeat)
+    if not still:
+        due = False
+    elif new or len(told) < len(still):
+        due = True  # something nobody has been told about yet (or the last try was not sent)
+    else:
+        since = now - max(told)
+        more = any(r.count > r.emailed_count for r in still)
+        due = since >= timedelta(hours=settings.alert_repeat_hours) or (
+            more and since >= MORE_EVERY
+        )
     sent: str | None = None
     if to and due:
         if _send(sender, to, _problems_email(settings, still)):
             for row in still:
                 row.last_emailed_at = now
+                row.emailed_count = row.count
             sent = "problems"
     elif to and not still and any(r.last_emailed_at for r in was_active):
         _send(sender, to, _clear_email(settings, was_active))
@@ -240,6 +335,22 @@ def review(
     if new:
         logger.warning("operation_alerts_new", extra={"codes": new})
     return sent
+
+
+def send_test(settings: Settings, sender: EmailSender, to: list[str]) -> int:
+    """One test message through the same sender and to the same addresses as the alerts
+    (`python -m app.cli alert-test`, D-167). Returns how many addresses it was sent to."""
+    body = "\n".join(
+        [
+            "This is a test. The platform sends its alerts to this address the same way.",
+            "",
+            f"System status: {settings.public_app_url.rstrip('/')}/status",
+            "What each alert means and what to do: docs/OPERATIONS_RUNBOOK.md, section 4.",
+        ]
+    )
+    done = _send(sender, to, ("[Conversation Collection] Test alert", body))
+    logger.info("operation_alert_test", extra={"sent": done, "recipients": len(to)})
+    return done
 
 
 def _problems_email(settings: Settings, rows: list[OperationAlert]) -> tuple[str, str]:
@@ -256,8 +367,9 @@ def _problems_email(settings: Settings, rows: list[OperationAlert]) -> tuple[str
             f"System status: {settings.public_app_url.rstrip('/')}/status",
             "What to do for each of these is in docs/OPERATIONS_RUNBOOK.md, section 4.",
             "",
-            f"This message is repeated every {settings.alert_repeat_hours} hours while anything"
-            " is still wrong, and you get one more when all is clear.",
+            "This message comes again when there is more of something (at most once an hour),"
+            f" every {settings.alert_repeat_hours} hours while anything is still wrong, and once"
+            " more when all is clear.",
         ]
     )
     return subject, body

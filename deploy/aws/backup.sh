@@ -52,7 +52,8 @@ case "${1:-}" in
     compose run --rm -T pgtools psql -X -q -v ON_ERROR_STOP=1 -c 'DROP OWNED BY CURRENT_USER'
     compose run --rm -T pgtools sh -c \
       'exec pg_restore --dbname="$PGDATABASE" --no-owner --no-privileges --exit-on-error' < "$tmp"
-    compose run --rm -T migrate  # a dump from an older release gets the newer migrations
+    # A dump from an older release gets the newer migrations; the app role its grants again.
+    compose run --rm -T migrate
     compose up -d --wait --wait-timeout 300 --no-build
     say "restored $key"
     ;;

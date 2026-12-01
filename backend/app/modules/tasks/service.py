@@ -8,12 +8,13 @@ only within the project's pairing rules (D-143, pairing.py).
 
 from __future__ import annotations
 
+import logging
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import NamedTuple
 
-from sqlalchemy import exists, func, or_, select, text
+from sqlalchemy import and_, exists, func, or_, select, text
 from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm import Session
 
@@ -30,6 +31,8 @@ from app.modules.projects.service import ensure_accepts_new_work, get_manageable
 from app.modules.tasks import pairing, workflow
 from app.modules.tasks.models import Task, TaskAssignment, TaskComment, TaskStatusHistory
 from app.modules.users.service import display_names
+
+logger = logging.getLogger("app.tasks")
 
 # Statuses in which the moderator may still be changed.
 REASSIGNABLE = frozenset({"DRAFT", "ASSIGNED", "ON_HOLD"})
@@ -635,6 +638,175 @@ def replace_assignee(
 
 def can_reassign(actor: workflow.Actor, task: Task) -> bool:
     return actor.can_assign and task.status in REASSIGNABLE
+
+
+# ---------------------------------------------------------------- taking a task back (D-168)
+
+# A task can be taken back while it is with a moderator and nothing is recorded yet.
+TAKE_BACK_FROM = frozenset({"ASSIGNED", "IN_PROGRESS"})
+_RECORDING_IN_FLIGHT = ("RECORDING", "INTERRUPTED", "UPLOADED", "PROCESSING")
+_CALL_IN_FLIGHT = ("DIALLING", "WAITING_FOR_RECORDING", "NEEDS_MATCH")
+
+
+def can_take_back(actor: workflow.Actor, task: Task) -> bool:
+    return actor.can_assign and task.status in TAKE_BACK_FROM
+
+
+def _work_in_flight(db: Session, task: Task) -> str | None:
+    """Why the task cannot be taken back just now: work on it is under way and would be lost or
+    left without an owner."""
+    from app.modules.recordings.models import Recording
+    from app.modules.telephony.models import Call
+
+    if db.scalar(
+        select(Recording.id)
+        .where(Recording.task_id == task.id, Recording.state.in_(_RECORDING_IN_FLIGHT))
+        .limit(1)
+    ):
+        return "a recording of this task is unfinished or still being processed"
+    if db.scalar(
+        select(Call.id).where(Call.task_id == task.id, Call.state.in_(_CALL_IN_FLIGHT)).limit(1)
+    ):
+        return "a phone call of this task is under way or waiting for its recording"
+    return None
+
+
+def _take_back(
+    db: Session,
+    task: Task,
+    assignment: TaskAssignment,
+    *,
+    actor_id: uuid.UUID | None,
+    comment: str,
+    ip: str | None,
+    held_hours: int | None = None,
+) -> None:
+    """Ends the moderator's assignment and puts the task back to DRAFT, where it can be given to
+    someone else. The caller holds the task's lock and commits."""
+    assignment.active = False
+    assignment.ended_at = datetime.now(UTC)
+    db.flush()
+    workflow.check(
+        task.status, "DRAFT", workflow.SYSTEM, held_from=None, reason_code=None, comment=""
+    )
+    _record_transition(db, task, "DRAFT", actor_id, None, comment, ip)
+    audit.record(
+        db,
+        action="task.moderator_unassigned",
+        entity_type="task",
+        entity_id=task.id,
+        project_id=task.project_id,
+        actor_id=actor_id,
+        ip=ip,
+        before={"moderator": str(assignment.user_id)},
+        after={"reason": comment, "automatic": actor_id is None, "held_hours": held_hours},
+    )
+
+
+def unassign_moderator(
+    db: Session, principal: Principal, task_id: uuid.UUID, reason: str, ip: str | None
+) -> Task:
+    """Someone who assigns tasks takes a task back from its moderator (D-168): Assigned or In
+    progress, with no recording or call under way. The moderator loses the task at once."""
+    task = get_task(db, principal, task_id)
+    if not principal.can_in_project(Perm.TASKS_ASSIGN, task.project_id):
+        raise forbidden()
+    reason = (reason or "").strip()
+    if not reason:
+        raise AppError(
+            "Give a reason for taking the task back", code="REASON_REQUIRED", status_code=422
+        )
+    try:
+        lock_task(db, task)
+        assignment = active_assignee(db, task.id, Role.MODERATOR.value)
+        if task.status not in TAKE_BACK_FROM or assignment is None:
+            raise AppError(
+                f"A {task.status} task cannot be taken back", code="TASK_LOCKED", status_code=409
+            )
+        busy = _work_in_flight(db, task)
+        if busy:
+            raise AppError(
+                f"Not now: {busy}. Finish or discard it first.",
+                code="TASK_BUSY",
+                status_code=409,
+            )
+        _take_back(
+            db,
+            task,
+            assignment,
+            actor_id=principal.user_id,
+            comment=f"Taken back from the moderator: {reason}",
+            ip=ip,
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return task
+
+
+def take_back_overdue(db: Session, now: datetime | None = None, limit: int = 200) -> int:
+    """Takes back every task left with one moderator longer than its project allows
+    (`projects.task_hold_hours`, D-168): Assigned or In progress, in an ACTIVE project, given to
+    that moderator more than the hours ago, with no recording or call under way. Each task is
+    locked and looked at again before it is changed, so a start or a reassignment made meanwhile
+    wins. Returns how many were taken back; run by the sweep (worker_dispatch.recover)."""
+    now = now or datetime.now(UTC)
+    held_since = TaskAssignment.created_at
+    due = db.execute(
+        select(Task.id, Project.task_hold_hours)
+        .join(Project, Project.id == Task.project_id)
+        .join(
+            TaskAssignment,
+            and_(
+                TaskAssignment.task_id == Task.id,
+                TaskAssignment.role_code == Role.MODERATOR.value,
+                TaskAssignment.active.is_(True),
+            ),
+        )
+        .where(
+            Task.status.in_(TAKE_BACK_FROM),
+            Project.status == "ACTIVE",
+            Project.task_hold_hours.is_not(None),
+            held_since < now - func.make_interval(0, 0, 0, 0, Project.task_hold_hours),
+        )
+        .order_by(held_since)
+        .limit(limit)
+    ).all()
+    taken = 0
+    for task_id, hours in due:
+        try:
+            task = db.get(Task, task_id)
+            if task is None or hours is None:
+                continue
+            lock_task(db, task)
+            assignment = active_assignee(db, task.id, Role.MODERATOR.value)
+            if (
+                task.status not in TAKE_BACK_FROM
+                or assignment is None
+                or assignment.created_at >= now - timedelta(hours=hours)
+                or _work_in_flight(db, task)
+            ):
+                db.rollback()
+                continue
+            name = (
+                display_names(db, [assignment.user_id]).get(assignment.user_id) or "the moderator"
+            )
+            _take_back(
+                db,
+                task,
+                assignment,
+                actor_id=None,
+                comment=f"Taken back automatically: with {name} for more than {hours} hours",
+                ip=None,
+                held_hours=hours,
+            )
+            db.commit()
+            taken += 1
+        except Exception:
+            db.rollback()
+            logger.exception("task_take_back_failed", extra={"task_id": str(task_id)})
+    return taken
 
 
 def assign_moderator(

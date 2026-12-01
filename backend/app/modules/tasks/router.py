@@ -140,6 +140,9 @@ class TaskDetail(TaskSummary):
     can_assign: bool
     # The caller may change the moderator now (assigns tasks, and the status still allows it).
     can_reassign: bool
+    # The caller may take the task back from its moderator now (D-168): they assign tasks and it
+    # is Assigned or In progress. A recording or call under way still refuses it (409 TASK_BUSY).
+    can_take_back: bool = False
     # The caller may delete the task now (FEW-12, D-115): they assign tasks, it is Draft,
     # Assigned or Cancelled, and nothing has happened on it (no recording, call, consent noted on
     # it or audio check).
@@ -211,6 +214,7 @@ def detail(db: DbSession, principal: Principal, t: Task) -> TaskDetail:
         reasons={k: sorted(v) for k, v in workflow.REASONS.items()},
         can_assign=actor.can_assign,
         can_reassign=service.can_reassign(actor, t),
+        can_take_back=service.can_take_back(actor, t),
         can_delete=service.can_delete(db, actor, t),
         is_moderator=actor.is_moderator,
         consent_missing=consents.missing(sides),
@@ -358,6 +362,27 @@ def assign(
         service.assign_moderator(
             db, principal, task_id, body.user_id, body.reason, client_ip(request)
         ),
+    )
+
+
+class UnassignBody(BaseModel):
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+@router.post("/{task_id}/unassign", response_model=TaskDetail)
+def unassign(
+    task_id: uuid.UUID,
+    body: UnassignBody,
+    request: Request,
+    principal: CurrentPrincipal,
+    db: DbSession,
+) -> TaskDetail:
+    """Take the task back from its moderator (D-168): it is Draft again, to be given to someone
+    else. For people who assign tasks; refused while a recording or call is under way."""
+    return detail(
+        db,
+        principal,
+        service.unassign_moderator(db, principal, task_id, body.reason, client_ip(request)),
     )
 
 

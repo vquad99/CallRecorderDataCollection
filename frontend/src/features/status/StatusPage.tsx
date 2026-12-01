@@ -23,7 +23,12 @@ const CHECK_LABELS: Record<string, string> = {
   ok: "OK",
   error: "Not reachable",
   not_configured: "Not configured",
+  // The self-check (D-167): no look for over 5 minutes, or none yet since the server started.
+  stale: "Stopped: no look for over 5 minutes",
+  starting: "Starting",
 };
+
+const PART_LABELS: Record<string, string> = { self_check: "self-check" };
 
 export function StatusPage() {
   const [state, setState] = useState<LoadState>({ kind: "loading" });
@@ -89,7 +94,7 @@ export function StatusPage() {
               {Object.entries(state.readiness.checks).map(([name, value]) => (
                 <tr key={name}>
                   <th scope="row" className="status-table__name">
-                    {name}
+                    {PART_LABELS[name] ?? name}
                   </th>
                   <td>{CHECK_LABELS[value] ?? value}</td>
                 </tr>
@@ -116,6 +121,13 @@ export function StatusPage() {
               ))}
             </ul>
           )}
+          {state.alerts.checked_at !== undefined ? (
+            <p className="muted">
+              {state.alerts.checked_at
+                ? `Last look: ${when(state.alerts.checked_at)}.`
+                : "The platform has not looked at itself yet."}
+            </p>
+          ) : null}
           <p className="muted">
             {state.alerts.email_configured
               ? `The platform looks every minute and emails ${state.alerts.recipients} ` +

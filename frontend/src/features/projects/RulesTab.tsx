@@ -388,6 +388,25 @@ function SpeakerRules({ draft, change }: SectionProps) {
         checked={draft.unique_pairs}
         onChange={(on) => change({ unique_pairs: on })}
       />
+      {/* D-168: a task left with one moderator too long goes back to be given to someone else. */}
+      <div className="form-grid">
+        <TextField
+          label="Take a task back after (hours)"
+          type="number"
+          min={1}
+          max={720}
+          step={1}
+          hint="A task given to a moderator and not recorded after this many hours becomes unassigned again, so it can be given to someone else. A recording or call under way is never interrupted. Leave empty for never."
+          value={draft.task_hold_hours ?? ""}
+          onChange={(e) =>
+            change({
+              task_hold_hours: e.target.value
+                ? Math.min(720, Math.max(1, Math.trunc(Number(e.target.value))))
+                : null,
+            })
+          }
+        />
+      </div>
       <Part
         title="Speaker details needed before a task"
         hint="A task is made only for people who have every ticked detail; Add participant asks for them. The others may be left empty."
@@ -1302,6 +1321,7 @@ const SECTIONS: Record<string, SectionEntry> = {
       "required_speaker_details",
       "max_conversations_per_speaker",
       "unique_pairs",
+      "task_hold_hours",
     ],
     wrong: (d) => has(ageErrors(d)),
   },

@@ -211,6 +211,36 @@ describe("tasks", () => {
     });
   });
 
+  it("lets someone who assigns tasks take a task back from its moderator (D-168)", async () => {
+    const held = { ...task, status: "ASSIGNED", can_take_back: true };
+    const { calls } = fakeApi(
+      signedInAs(["tasks.view", "tasks.assign"], {
+        "GET /api/v1/tasks/t1": () => [200, held],
+        "GET /api/v1/tasks/t1/timeline": () => [200, timeline],
+        "GET /api/v1/projects/p1/members": () => [200, []],
+        "POST /api/v1/tasks/t1/unassign": () => [
+          200,
+          {
+            ...held,
+            status: "DRAFT",
+            moderator_id: null,
+            moderator_name: null,
+            can_take_back: false,
+          },
+        ],
+      }),
+    );
+    renderAt("/tasks/t1");
+    await userEvent.click(await screen.findByText("Take back from moderator"));
+    const send = screen.getByRole("button", { name: "Take task back" });
+    expect(send).toBeDisabled();
+    await userEvent.type(screen.getByLabelText(/Reason for taking it back/), "On leave");
+    await userEvent.click(send);
+    expect(await screen.findByText("Task taken back.")).toBeInTheDocument();
+    expect(calls.find((c) => c.path.endsWith("/unassign"))?.body).toEqual({ reason: "On leave" });
+    expect(screen.queryByText("Take back from moderator")).toBeNull();
+  });
+
   it("needs a reason to reassign the moderator", async () => {
     const { calls } = fakeApi(
       signedInAs(["tasks.view", "tasks.assign"], {

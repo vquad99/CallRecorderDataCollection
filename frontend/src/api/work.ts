@@ -177,6 +177,8 @@ export interface TaskDetail extends TaskSummary {
   can_assign: boolean;
   /** The moderator may be assigned or changed now (the server decides by status and role). */
   can_reassign: boolean;
+  /** The caller may take the task back from its moderator now (D-168). */
+  can_take_back: boolean;
   is_moderator: boolean;
   /** D-119: participants ("A", "B") without consent to record; recording waits for them. */
   consent_missing: string[];
@@ -276,6 +278,9 @@ export const createTask = (body: {
 /** Delete a task made by mistake, while nothing has happened on it (D-115). */
 export const deleteTask = (id: string, reason: string) =>
   apiRequest<null>(`/api/v1/tasks/${seg(id)}/delete`, { method: "POST", body: { reason } });
+/** Take the task back from its moderator: it is unassigned again (D-168). */
+export const unassignModerator = (id: string, reason: string) =>
+  apiRequest<TaskDetail>(`/api/v1/tasks/${seg(id)}/unassign`, { method: "POST", body: { reason } });
 export const assignModerator = (id: string, userId: string, reason: string) =>
   apiRequest<TaskDetail>(`/api/v1/tasks/${seg(id)}/assign`, {
     method: "POST",

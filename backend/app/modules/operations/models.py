@@ -24,4 +24,6 @@ class OperationAlert(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     # When an email last named this problem; empty while nobody has been told.
     last_emailed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The count that email told, lowered when the count falls: more than this is news (D-167).
+    emailed_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

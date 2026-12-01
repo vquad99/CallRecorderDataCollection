@@ -26,6 +26,7 @@ from app.modules.projects.models import (
     DEFAULT_REQUIRED_SPEAKER_DETAILS,
     DEFAULT_SPEAKER_MAX_AGE,
     DEFAULT_SPEAKER_MIN_AGE,
+    MAX_TASK_HOLD_HOURS,
     Project,
 )
 
@@ -179,6 +180,7 @@ class ProjectDetail(ProjectSummary):
     qc_final_approval: bool
     max_conversations_per_speaker: int | None
     unique_pairs: bool
+    task_hold_hours: int | None
     consent_mode: ConsentMode
     speaker_min_age: int
     speaker_max_age: int
@@ -225,6 +227,7 @@ def detail(p: Project) -> ProjectDetail:
         qc_final_approval=p.qc_final_approval,
         max_conversations_per_speaker=p.max_conversations_per_speaker,
         unique_pairs=p.unique_pairs,
+        task_hold_hours=p.task_hold_hours,
         consent_mode=p.consent_mode,
         speaker_min_age=p.speaker_min_age,
         speaker_max_age=p.speaker_max_age,
@@ -295,6 +298,9 @@ class ProjectBody(BaseModel):
     # Task rules (D-143): null = no limit on conversations per speaker.
     max_conversations_per_speaker: int | None = Field(default=3, ge=1, le=1000)
     unique_pairs: bool = True
+    # A task not recorded after this many hours with one moderator is taken back (D-168): 0 =
+    # never. Left out: a new project gets 48, and a change keeps the project's own.
+    task_hold_hours: int | None = Field(default=None, ge=0, le=MAX_TASK_HOLD_HOURS)
     # How participants give consent (D-144): ONLINE on their personal page, or UPLOAD, a scanned
     # signed form uploaded by staff.
     consent_mode: ConsentMode = "ONLINE"

@@ -18,17 +18,24 @@ x-logging: &logging
   driver: json-file
   options: { max-size: "10m", max-file: "5" }
 
+x-app-env: &app-env
+  APP_ENV: production
+  # RDS; TLS required. The app turns postgresql:// into its own driver's scheme. The API and the
+  # workers sign in as the app's own role, APP_DATABASE_ROLE (D-160): rows only, the audit log only
+  # added to. The RDS master user (DB_USER) is for migrations (the migrate service below), backups
+  # and the copy (pgtools) only. Empty APP_DATABASE_ROLE: the master user, as before.
+  DATABASE_URL: postgresql://${APP_DATABASE_ROLE:-${DB_USER:-ccp}}:${APP_ROLE_PASSWORD:-${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}}@${DB_HOST:-db}:${DB_PORT:-5432}/${DB_NAME:-ccp}?sslmode=require
+  # The master password stays out of the running containers (env_file would pass it in).
+  POSTGRES_PASSWORD: ""
+  REDIS_URL: redis://redis:6379/0
+  MEDIA_WORK_DIR: /tmp/media
+  FORWARDED_ALLOW_IPS: 172.30.58.10
+
 x-app: &app
   build: ../../backend
   image: ccp-backend:${IMAGE_TAG:-latest}
   env_file: .env
-  environment:
-    APP_ENV: production
-    # RDS; TLS required. The app turns postgresql:// into its own driver's scheme.
-    DATABASE_URL: postgresql://${DB_USER:-ccp}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@${DB_HOST:-db}:${DB_PORT:-5432}/${DB_NAME:-ccp}?sslmode=require
-    REDIS_URL: redis://redis:6379/0
-    MEDIA_WORK_DIR: /tmp/media
-    FORWARDED_ALLOW_IPS: 172.30.58.10
+  environment: *app-env
   restart: unless-stopped
   logging: *logging
 
@@ -46,11 +53,16 @@ services:
     restart: unless-stopped
     logging: *logging
 
-  # Migrations and the first Super Admin (Render's preDeployCommand). deploy.sh runs it before the
-  # new containers start, while the old ones still serve.
+  # Migrations, the app role's grants and the first Super Admin (Render's preDeployCommand), as the
+  # RDS master user. deploy.sh runs it before the new containers start, while the old ones still
+  # serve. prepare-deploy creates APP_DATABASE_ROLE with APP_ROLE_PASSWORD (or sets that password
+  # again) and grants it every table, new ones included.
   migrate:
     <<: *app
     profiles: [tools]
+    environment:
+      <<: *app-env
+      MIGRATION_DATABASE_URL: postgresql://${DB_USER:-ccp}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@${DB_HOST:-db}:${DB_PORT:-5432}/${DB_NAME:-ccp}?sslmode=require
     command: ["python", "-m", "app.cli", "prepare-deploy"]
     restart: "no"
 

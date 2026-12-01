@@ -66,6 +66,8 @@ class AlertsOut(BaseModel):
     email_configured: bool
     recipients: int
     active: list[AlertOut]
+    # When the self-check last looked; null before its first look (D-167).
+    checked_at: datetime | None = None
 
 
 class SystemStatus(BaseModel):
@@ -92,11 +94,14 @@ def system_status(request: Request) -> SystemStatus:
             AlertOut(code=a.code, summary=a.summary, count=a.count, since=a.first_seen_at)
             for a in operations.active(db)
         ]
+        checked_at = operations.last_checked(db)
     return SystemStatus(
         status=body["status"],
         checks=body["checks"],
         version=version(request),
-        alerts=AlertsOut(email_configured=bool(to), recipients=len(to), active=found),
+        alerts=AlertsOut(
+            email_configured=bool(to), recipients=len(to), active=found, checked_at=checked_at
+        ),
     )
 
 

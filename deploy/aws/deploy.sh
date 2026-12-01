@@ -7,11 +7,13 @@
 #   deploy/aws/deploy.sh status           what runs now, and which images are kept
 #
 # A deploy: build images tagged with the commit while the old containers keep serving; run the
-# database migrations (Render's pre-deploy step); swap the containers (the API is away for a few
-# seconds); if they do not become healthy, start the previous images again. The newest KEEP_IMAGES
-# builds stay on the server for rollback. A commit that changes no image (docs only) restarts
-# nothing. The timer stays idle until the first deploy by hand has worked. Summary lines also go to
-# OPS_LOG (the timer sets /var/log/ccp/operations.log; CloudWatch alarms on "FAILED").
+# database migrations and the app role's grants as the master user (Render's pre-deploy step; the
+# first deploy also writes the app role's password into .env); swap the containers (the API is
+# away for a few seconds); if they do not become healthy, start the previous images again. The
+# newest KEEP_IMAGES builds stay on the server for rollback. A commit that changes no image (docs
+# only) restarts nothing. The timer stays idle until the first deploy by hand has worked. Summary
+# lines also go to OPS_LOG (the timer sets /var/log/ccp/operations.log; CloudWatch alarms on
+# "FAILED").
 set -euo pipefail
 
 AWS_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -28,7 +30,32 @@ say() {
 fail() { say "FAILED: $*"; exit 1; }
 image_id() { docker image inspect --format '{{.Id}}' "$1" 2>/dev/null || true; }
 state() { cat "$STATE/$1" 2>/dev/null || true; }
+setting() { sed -n "s/^$1=//p" "$AWS_DIR/.env" 2>/dev/null | tail -n 1; }
 compose() { bash "$AWS_DIR/compose.sh" "$@"; }
+
+# The app's own database role (D-160; APP_DATABASE_ROLE in .env). Its password is made here once,
+# on this server, and kept in .env; the migrate step creates the role with it (or sets it again).
+app_role() {
+  local role password master
+  role="$(setting APP_DATABASE_ROLE)"
+  password="$(setting APP_ROLE_PASSWORD)"
+  master="$(setting DB_USER)"
+  if [ -z "$role" ]; then
+    [ -z "$password" ] || fail "APP_ROLE_PASSWORD is set but APP_DATABASE_ROLE is empty in deploy/aws/.env"
+    say "the app runs as the database master user (APP_DATABASE_ROLE is empty in deploy/aws/.env)"
+    return 0
+  fi
+  [ "$role" != "${master:-ccp}" ] || fail "APP_DATABASE_ROLE must not be the master user ${master:-ccp}"
+  if [ -z "$password" ]; then
+    password="$(openssl rand -hex 24)" || fail "openssl could not make the app role's password"
+    if grep -q '^APP_ROLE_PASSWORD=' "$AWS_DIR/.env"; then
+      sed -i "s/^APP_ROLE_PASSWORD=.*/APP_ROLE_PASSWORD=$password/" "$AWS_DIR/.env"
+    else
+      echo "APP_ROLE_PASSWORD=$password" >> "$AWS_DIR/.env"
+    fi
+    say "made a password for the app's database role $role (kept in deploy/aws/.env)"
+  fi
+}
 
 # One deploy (or database copy or restore) at a time. The timer gives up at once; by hand, wait.
 lock() {
@@ -74,6 +101,7 @@ deploy_here() {
   tag="${sha:0:12}"
   live="$(state live)"
   echo "$sha" > "$STATE/attempted"
+  app_role
 
   say "building $tag"
   IMAGE_TAG="$tag" compose build api web || fail "build of $tag (the running version is untouched)"

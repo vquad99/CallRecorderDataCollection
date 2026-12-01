@@ -1,8 +1,9 @@
 # A stand-in PostgreSQL container instead of RDS (D-132): CI's aws-stack job and trial runs only.
 # deploy/aws/compose.sh adds this file when DB_HOST is empty in .env; deploy.sh refuses that on the
-# real server unless LOCAL_DB=1 is given.
-x-local-db: &local-db
-  DATABASE_URL: postgresql://ccp:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/ccp
+# real server unless LOCAL_DB=1 is given. The same split as on RDS, without TLS: migrations as the
+# master user ccp, the API and the workers as APP_DATABASE_ROLE (see docker-compose.yml).
+x-app-db: &app-db
+  DATABASE_URL: postgresql://${APP_DATABASE_ROLE:-ccp}:${APP_ROLE_PASSWORD:-${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}}@db:5432/ccp
 
 x-needs-db: &needs-db
   db: { condition: service_healthy }
@@ -26,16 +27,18 @@ services:
       options: { max-size: "10m", max-file: "5" }
 
   migrate:
-    environment: *local-db
+    environment:
+      <<: *app-db
+      MIGRATION_DATABASE_URL: postgresql://ccp:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/ccp
     depends_on: *needs-db
   api:
-    environment: *local-db
+    environment: *app-db
     depends_on: *needs-db
   worker:
-    environment: *local-db
+    environment: *app-db
     depends_on: *needs-db
   exports-worker:
-    environment: *local-db
+    environment: *app-db
     depends_on: *needs-db
   pgtools:
     environment:

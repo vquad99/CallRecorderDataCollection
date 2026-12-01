@@ -31,8 +31,21 @@ REASONS: dict[str, frozenset[str]] = {
 
 _T: dict[str, dict[str, str]] = {
     "DRAFT": {"ASSIGNED": "system", "ON_HOLD": "assign", "CANCELLED": "assign"},
-    "ASSIGNED": {"IN_PROGRESS": "moderator", "ON_HOLD": "assign", "CANCELLED": "assign"},
-    "IN_PROGRESS": {"RECORDED": "system", "ON_HOLD": "assign", "CANCELLED": "assign"},
+    # Back to DRAFT (D-168): the task is taken back from its moderator, by someone who assigns
+    # tasks or by the platform after the project's hours (tasks/service.take_back): never by a
+    # plain status change.
+    "ASSIGNED": {
+        "IN_PROGRESS": "moderator",
+        "ON_HOLD": "assign",
+        "CANCELLED": "assign",
+        "DRAFT": "system",
+    },
+    "IN_PROGRESS": {
+        "RECORDED": "system",
+        "ON_HOLD": "assign",
+        "CANCELLED": "assign",
+        "DRAFT": "system",
+    },
     # D-092: the moderator listens first and sends the recording on, or records it again.
     "RECORDED": {"AUDIO_QC": "moderator", "IN_PROGRESS": "moderator", "CANCELLED": "assign"},
     # A pass at audio QC goes to the project admin for the final word (D-092), or approves the task

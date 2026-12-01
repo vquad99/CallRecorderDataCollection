@@ -13,15 +13,18 @@ with Docker Compose. The database is RDS and the files are in S3. The AWS resour
 | `Caddyfile` | HTTPS with the Cloudflare Origin Certificate; the visitor's address from Cloudflare only |
 | `env.example` | every setting, with where its value comes from; copy to `.env` on the server |
 | `bootstrap.sh` | one-time server set-up (Terraform's user data runs it; then `sudo ccp-bootstrap`) |
-| `deploy.sh` | build, migrate, start; `--if-changed` (timer), `rollback [TAG]`, `status` |
-| `systemd/` | `ccp-deploy.timer` (every minute) and `ccp-backup.timer` (daily) |
-| `cloudwatch-agent.json` | disk and memory figures, and the deploy and backup log, to CloudWatch |
+| `deploy.sh` | build, migrate, start; `--if-changed` (timer), `rollback [TAG]`, `status`; the first deploy makes the app role's password |
+| `systemd/` | `ccp-deploy.timer` (every minute), `ccp-backup.timer` (daily), `ccp-verify.timer` (weekly) |
+| `cloudwatch-agent.json` | disk and memory figures, and the deploy, backup and file-check log, to CloudWatch |
 | `backup.sh` | daily database dump into S3; `list`; `restore <key>` |
+| `verify_assets.sh` | weekly check that every stored file is in S3, the right size and unchanged |
 | `copy_database.sh` | the move: Render database into RDS, every table compared |
 | `copy_files.sh` | the move: Wasabi files into S3, counts and sizes compared |
 
-CI's `aws-stack` job starts this set-up from `env.example` with the stand-in database and checks
-that the site answers over HTTPS (`.github/workflows/ci.yml`).
+The API and the workers sign in to the database as the app's own role `ccp_app` (D-160); the RDS
+master user is for migrations, backups and the copy only. CI's `aws-stack` job starts this set-up
+from `env.example` with the stand-in database (the API and the workers as `ccp_app` there too) and
+checks that the site answers over HTTPS (`.github/workflows/ci.yml`).
 
 Everyday commands (as the `ccp` user: `sudo -iu ccp`, then `cd /opt/ccp`):
 
