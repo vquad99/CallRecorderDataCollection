@@ -62,6 +62,7 @@ code in each phase; this file lists the planned surface so the traceability tabl
 | GET | /auth/sessions | authenticated (own). Only sessions that still work: not signed out, not past their absolute end, not idle longer than `SESSION_IDLE_MINUTES` (D-155) |
 | DELETE | /auth/sessions/{id} | authenticated (own sessions only; an admin ends someone else's with `POST /users/{id}/sessions/revoke`) |
 | POST | /auth/password/change | authenticated. New passwords (here, on reset and on an invitation): at least 12 characters, not the email address, at least 5 different characters, no run of letters, digits or keys, and not a common password or the account's own name with digits or symbols added (422 `WEAK_PASSWORD` with the reason, D-160). After a change the session goes on under a new `ccp_session` cookie and the old value stops working (D-163) |
+| POST, DELETE | /auth/view-as | Super Admin only (D-100). POST `{user_id}`: this session sees the app exactly as that active user does (404 "Active user" otherwise; 422 for oneself); every change is then 403 `VIEW_AS_READ_ONLY`. DELETE: back to one's own view (also when not viewing). Both answer `/auth/me` and are audited (`auth.view_as_started`, `auth.view_as_stopped`) |
 | POST | /auth/mfa/enroll, /auth/mfa/confirm, /auth/mfa/disable | authenticated |
 
 ## Users and roles (USER-*, ROLE-*)

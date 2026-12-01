@@ -49,8 +49,10 @@ prepare-deploy` runs the database migrations.
 
 ### 2.1 The database after a rollback
 
-Migrations are not undone by a rollback. Releases so far only **add** tables and columns, and
-older code runs with a newer database. So normally: leave the database alone.
+Migrations are not undone by a rollback. Nearly every release only **adds** tables and columns, so
+older code runs with a newer database and normally the database is left alone. A few early
+migrations renamed or dropped (0005 renamed a column, 0008 dropped a table): before relying on
+this, read the migrations between the two commits in `backend/app/db/migrations/versions/`.
 
 Only when older code cannot run with the newer database: take a backup first (section 3.1), then
 in the `ccp-api` shell `python -m alembic downgrade <revision>` to the revision the older code

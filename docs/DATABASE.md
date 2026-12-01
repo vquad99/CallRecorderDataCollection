@@ -19,18 +19,23 @@ migration and decision. PostgreSQL + Alembic (DB-003).
 
 ## 2. Enumerations
 
-| Enum | Values |
+Kept as `CHECK` constraints; the code's tuples are the source (for example `TASK_STATUSES`,
+`ASSET_KINDS`, `CALL_STATES`), and these lists follow them (checked 2026-12-01, D-167).
+
+| Values of | Values |
 |---|---|
-| role_code | SUPER_ADMIN, PROJECT_ADMIN, MODERATOR, QC_EXECUTIVE, CLIENT_VIEWER (TRANSCRIBER removed by migration 0008, D-062) |
-| user_status | ACTIVE, DISABLED |
-| project_status | DRAFT, ACTIVE, PAUSED, COMPLETED, ARCHIVED |
-| recording_mode | TELEPHONY, FACE_TO_FACE |
-| task_status | DRAFT, ASSIGNED, IN_PROGRESS, RECORDED, AUDIO_QC, TRANSCRIPTION_PENDING, TRANSCRIPTION_IN_PROGRESS, TRANSCRIPT_QC, APPROVED, REJECTED, RETURNED, CANCELLED, ON_HOLD |
-| consent_status | PENDING, GIVEN, REFUSED, WITHDRAWN |
-| call_state | CREATED, CALLING_A, A_CONNECTED, ADDING_B, B_CONNECTED, MODERATOR_CONNECTED, CONSENT_PENDING, CONSENT_CONFIRMED, RECORDING, MODERATOR_LEFT, PARTICIPANTS_CONTINUING, COMPLETED, FAILED, CANCELLED |
-| asset_kind | PROVIDER_ORIGINAL_TRACK, PROVIDER_ORIGINAL_MIXED, TELEPHONY_FINAL_STEREO, CONSENT_RECORDING, BROWSER_ORIGINAL, FTF_DERIVED_PCM, TRANSCRIPT_FILE, EXPORT_PACKAGE |
-| qc_outcome | PASS, FAIL, NEEDS_REVIEW, RETURN (before D-118), SEND_BACK_CONSENT (0036, D-146) |
-| job_status | QUEUED, RUNNING, SUCCEEDED, FAILED, DEAD_LETTER, CANCELLED |
+| role codes | SUPER_ADMIN, PROJECT_ADMIN, MODERATOR, QC_EXECUTIVE, CLIENT_VIEWER (TRANSCRIBER removed by migration 0008, D-062) |
+| users.status | ACTIVE, DISABLED |
+| projects.status | DRAFT, ACTIVE, PAUSED, COMPLETED, ARCHIVED |
+| recording mode | TELEPHONY, FACE_TO_FACE |
+| tasks.status | DRAFT, ASSIGNED, IN_PROGRESS, RECORDED, AUDIO_QC, CONSENT_FIX (0036, D-146), ADMIN_REVIEW (0016), APPROVED, REJECTED, CANCELLED, ON_HOLD. The planned transcription states were never used (D-062) and RETURNED was removed (0026, D-118) |
+| consent_records.status | GIVEN, REFUSED, WITHDRAWN |
+| calls.state | DIALLING, DIAL_FAILED, CANCELLED, WAITING_FOR_RECORDING, NEEDS_MATCH, FETCH_FAILED, RECORDED (D-101) |
+| recordings.state | RECORDING, INTERRUPTED, UPLOADED, PROCESSING, READY, FAILED, DISCARDED |
+| audio_assets.kind | PROVIDER_ORIGINAL_TRACK, PROVIDER_ORIGINAL_MIXED, TELEPHONY_FINAL_STEREO, CONSENT_RECORDING, BROWSER_ORIGINAL, FTF_DERIVED_PCM, TELEPHONY_DERIVED_PCM, TRANSCRIPT_FILE, EXPORT_PACKAGE |
+| audio_qc_results.outcome | PASS, NEEDS_REVIEW, FAIL, RETURN (before D-118), SEND_BACK_CONSENT (0036, D-146) |
+| export_jobs.state | QUEUED, RUNNING, READY, FAILED, EXPIRED (D-105) |
+| participant_documents.kind | CONSENT_FORM, ADDRESS_PROOF (D-144) |
 
 ## 3. Tables (DB-001: spec 8 + runbook N, E4, F1, I1)
 
@@ -44,7 +49,7 @@ S = sensitive column (personal data or secret reference), protection noted in SE
 | role_permissions | role_id, permission_id | unique pair | cascade with role |
 | sessions | user_id, token_hash (S), created_at, last_seen_at, expires_at, revoked_at, ip (S), user_agent | index (user_id), unique token_hash | cascade with user |
 | password_reset_tokens | user_id, token_hash (S), expires_at, used_at | unique token_hash | cascade with user |
-| projects | code, name, status, recording_modes, daily targets per mode, phone_visibility_policy, consent_policy_version, asr_enabled (default false), asr_provider, asr_settings, deleted_at | unique code; index status | soft delete |
+| projects | code, name, status, recording_modes, daily targets per mode, phone_visibility_policy, consent_policy_version, the project's rules (later sections), deleted_at | unique code; index status | soft delete |
 | project_languages | project_id, language_code, dialect | unique (project_id, language_code, dialect) | cascade |
 | project_memberships | user_id, project_id, added_by | unique (user_id, project_id) | cascade |
 | user_roles | user_id, role_id | primary key (user_id, role_id) | cascade with user |
@@ -54,38 +59,37 @@ S = sensitive column (personal data or secret reference), protection noted in SE
 | project_retention_rules | project_id, asset_kind, retain_days, delete_action | unique (project_id, asset_kind) | cascade |
 | participants | participant_code (P + 6 digits, from `participant_code_seq`), display_label (S), phone_e164_enc (S), phone_hash (S), phone_hint (last 2 digits), language_code, dialect, notes (S), created_by, deleted_at, deleted_by, deletion_reason | unique participant_code; index phone_hash (duplicate detection) | soft delete |
 | participant_project_links | participant_id, project_id | unique pair | restrict |
-| consent_records | participant_id, project_id, task_id, status, method, policy_version, captured_by, note (call_session_id and consent_asset_id arrive with Phases 4-6) | index (participant_id, task_id) | restrict |
+| consent_records | participant_id, project_id, task_id, status, method, policy_version, captured_by, note | index (participant_id, task_id) | restrict |
 | tasks | task_code (T + 6 digits, from `task_code_seq`), project_id, recording_mode, status, held_from, priority, due_at, participant_a_id, participant_b_id (must differ), reason_code, created_by | index (project_id, status), (due_at), (participant_a_id), (participant_b_id) (migration 0040) | restrict |
 | task_assignments | task_id, user_id, role_code, active, assigned_by, reason, assigned_at, ended_at | partial unique (task_id, role_code) where active | restrict |
 | task_status_history | task_id, from_status, to_status, actor_id, reason_code, comment, at | index (task_id, at) | restrict |
 | task_comments | task_id, author_id, body, internal (bool) | index (task_id) | restrict |
 | task_device_details | see "Device details and reminders" below (D-147) | unique (task_id, participant_id); index participant_id | task cascade; participant, filled_by restrict |
-| provider_accounts | provider, label, region, concurrency_limit, credentials_ref (secret-manager reference only) | unique (provider, label) | restrict |
-| call_sessions | task_id, provider_account_id, conference_ref, state, started_at, ended_at, moderator_left_at, recording_state, failure_code, failure_detail_safe | unique conference_ref; index state | restrict |
-| call_participants | call_session_id, participant_id (null for moderator), leg_role (A, B, MODERATOR), provider_call_ref, joined_at, left_at | unique provider_call_ref | cascade |
-| call_events | call_session_id, event_type, provider_event_id, from_state, to_state, occurred_at, received_at | index (call_session_id, occurred_at) | cascade |
-| provider_webhook_events | provider, provider_event_id, signature_valid, received_at, processed_at, status, attempts, last_error, raw_metadata_ref | unique (provider, provider_event_id) | restrict |
-| recordings | task_id, mode, state (RECORDING, INTERRUPTED, UPLOADED, PROCESSING, READY, FAILED, DISCARDED), created_by, native_sample_rate, channel_count (channels captured = original file's channels), device_channel_count (browser-reported, nullable), channel_handling (server-set), echo_cancellation, noise_suppression, auto_gain_control, device_label, user_agent, chunks_received, frames_received (per channel; was samples_received until migration 0005), interrupted, interruption_reason, started_at, ended_at, failure_reason (call_session_id arrives in Phase 6) | index task_id; at most one open recording per task | restrict |
+| calls | see "Phone calls" below (D-101, D-103) | one open call per task; one call per provider session | see below |
+| call_events | call_id, kind, detail, actor_id, created_at: every step of a call (see "Phone calls" below) | index (call_id, created_at) | restrict |
+| recordings | task_id, mode, state (RECORDING, INTERRUPTED, UPLOADED, PROCESSING, READY, FAILED, DISCARDED), created_by, native_sample_rate, channel_count (channels captured = original file's channels), device_channel_count (browser-reported, nullable), channel_handling (server-set), echo_cancellation, noise_suppression, auto_gain_control, device_label, user_agent, chunks_received, frames_received (per channel; was samples_received until migration 0005), interrupted, interruption_reason, started_at, ended_at, failure_reason (a phone call's recording is linked from `calls.recording_id`, D-101) | index task_id; at most one open recording per task | restrict |
 | recording_chunks | recording_id, seq, sha256, size_bytes, storage_key, object_deleted | unique (recording_id, seq) | restrict |
-| recording_channels | recording_id, channel_index (0 left, 1 right), participant_id, source_asset_id, verified_separate, verification_note | unique (recording_id, channel_index) | cascade |
 | audio_assets | recording_id, kind, parent_asset_id, storage_key, version, container, codec, sample_format, sample_rate, bit_depth, channels, duration_ms, size_bytes, sha256, peak_dbfs, clip_count, clip_pct, silence_pct, rms_dbfs, provider_codec, provider_recording_spec, effective_ms, longest_pause_ms, pauses_ms, speech_error (D-148) | unique (storage_key, version); index sha256 | retention workflow |
 | asset_processing_steps | asset_id, seq, tool, tool_version, parameters, input_asset_id, output_sha256 | unique (asset_id, seq) | cascade |
 | audio_qc_results, audio_qc_checks | see "Audio quality check" below (built, D-079) | index recording_id, task_id, project_id | restrict; checks cascade |
 | audio_qc_drafts | see "QC checklist and the consent fix" below (D-146) | unique task_id | task cascade |
-| transcription_jobs | audio_asset_id, provider, model_name, model_version, settings, language_code, dialect, status, attempts, started_at, finished_at, raw_response_ref, last_error | index status | restrict |
-| transcripts | task_id, source (AI, HUMAN), transcription_job_id, current_version, status, locked, locked_at | unique (task_id, source) | restrict |
-| transcript_revisions | transcript_id, version, author_id, created_at, submitted (bool) | unique (transcript_id, version) | restrict |
-| transcript_segments | revision_id, seq, start_ms, end_ms, speaker_label (null if unknown), text, confidence (null if not given) | unique (revision_id, seq) | cascade |
-| transcription_assignments | task_id, user_id, status, due_at | partial unique (task_id) where active | restrict |
-| transcript_qc_results | transcript_id, revision_id, outcome, error_category, reviewer_id, comment, reviewed_at | index transcript_id | restrict |
-| exports | project_id, requested_by, filters, formats, status, file_count, manifest_sha256, includes_personal_data, authorized_by, expires_at | index (project_id, created_at) | restrict |
-| export_items | export_id, task_id, asset_id, path_in_package, sha256 | unique (export_id, path_in_package) | cascade |
 | audit_logs | actor_id, action, entity_type, entity_id, project_id, before_summary, after_summary, ip (S), user_agent, request_id, occurred_at | append-only: a trigger refuses UPDATE and DELETE, and the app's own role (D-160, when used) has no UPDATE, DELETE or TRUNCATE grant; index (entity_type, entity_id), (occurred_at) | never deleted inside retention |
+| export_jobs | see "Export bundles" below (D-105) | see below | see below |
+| operation_alerts | see "Operation alerts" below (D-109) | unique code | see below |
+| participant_portal_links | see "Participant personal page" below (D-067) | see below | see below |
+| participant_documents | see "Consent by upload and participant documents" below (D-144) | see below | see below |
+| payment_rates | see "Payment rates" below (D-137) | see below | see below |
 | system_settings | key, value_type, value_text, value_int, updated_by | unique key | restrict |
 
-Raw provider payloads are not stored as opaque blobs in the database. Fields the workflow reads get
-their own columns; the raw payload, where kept for audit, goes to private object storage
-(`raw_metadata_ref`, `raw_response_ref`).
+Raw provider payloads are not stored: the fields the workflow reads have their own columns (`calls`).
+
+**Planned in Phase 0, not built** (the plan's tables, kept here so their names are not mistaken for
+missing work): `provider_accounts` and `provider_webhook_events` (TxContact has no webhooks and its
+settings are server settings, D-101); `call_sessions` and `call_participants` (replaced by `calls`
+and `call_events`, D-101); `recording_channels` (the channels stay in the files, D-134);
+`transcription_jobs`, `transcripts`, `transcript_revisions`, `transcript_segments`,
+`transcription_assignments`, `transcript_qc_results` (no manual transcription, D-062; AI
+transcription not built); `exports` and `export_items` (replaced by `export_jobs`, D-105).
 
 ## 4. Sensitive columns (DB-005)
 
@@ -168,7 +172,7 @@ those still at 1 back to 2, as TxContact records calls in stereo (D-134).
 |---|---|---|---|
 | export_jobs | project_id, requested_by, content (audio / metadata / both), scope (approved / finished), table_format (csv / tsv), filters (JSON: what was chosen, and the layout, D-149), state (QUEUED, RUNNING, READY, FAILED, EXPIRED), file_name, recordings, files, missing (D-149), size_bytes, storage_key, sha256, error, attempts, claimed_at, finished_at, expires_at, downloads, last_downloaded_at | checks on state, content, scope, table_format; index (project_id, created_at); partial index on state for QUEUED / RUNNING / READY | restrict |
 
-The bundle itself is an object in storage under `exports/{project_id}/{job_id}.zip`; the row keeps
+The bundle itself is an object in storage under `exports/{project_id}/{job_id}-{attempt}.zip`; the row keeps
 its size and SHA-256. A bundle is removed from storage when it expires (`EXPORT_BUNDLE_HOURS`,
 default 24) or when a person removes it; the row stays as the record of what was exported.
 

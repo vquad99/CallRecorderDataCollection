@@ -109,6 +109,16 @@ Notes:
 - Free plans are not used: a free Postgres is deleted after 30 days and private services and
   workers have no free plan.
 
+### Settings that live in two places
+
+- The phone seat's address: the backend's `TXCONTACT_AGENT_URL` (default from `TXCONTACT_BASE_URL`)
+  and the `connect-src` of the Content-Security-Policy in `frontend/nginx.conf` name the same
+  WebSocket host (`wss://amber.txcontact.com`). Change one, change the other, or the browser's
+  phone seat is refused (D-133, D-167).
+- The trusted proxy address (`FORWARDED_ALLOW_IPS`) and the addresses nginx passes on are set per
+  environment (render.yaml, infra/docker-compose.yml, deploy/aws/docker-compose.yml); change them
+  together (D-064).
+
 ### Security settings from the audit of 2026-11-23 (D-160)
 
 Both are off until set, so a deploy changes nothing on its own.

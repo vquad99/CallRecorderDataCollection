@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from types import SimpleNamespace
 
-from celery import Celery
+from celery import Celery, signals
 
 from app.adapters.txcontact import TxContact
 from app.core.config import load_settings
@@ -22,6 +22,16 @@ from app.modules.users import service as users
 
 settings = load_settings()
 configure_logging(settings.log_level, settings.secret_values())
+
+
+def _keep_app_logging(**_: object) -> None:
+    """Celery would set up its own logging when the worker starts, replacing the JSON handler and
+    with it the redaction of secrets and of the database's DETAIL lines (D-167). A receiver on this
+    signal tells Celery to leave logging as the app configured it."""
+    configure_logging(settings.log_level, settings.secret_values())
+
+
+signals.setup_logging.connect(_keep_app_logging, weak=False)
 if settings.redis_url is None:
     raise SystemExit("The worker needs REDIS_URL")
 celery_app = Celery("ccp", broker=settings.redis_url.get_secret_value())
@@ -29,6 +39,7 @@ celery_app.conf.update(
     task_acks_late=True,
     worker_prefetch_multiplier=1,
     task_reject_on_worker_lost=True,
+    worker_hijack_root_logger=False,  # the app's own logging stays (D-167)
     # Export bundles go to EXPORTS_QUEUE (CALL-04): the web app names it when it sends one
     # (worker_dispatch.dispatch_export). By default it is the default queue; on AWS it is
     # `exports`, with one worker on `-Q celery` for recordings, phone calls and emails and one on

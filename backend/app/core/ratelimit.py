@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
+import logging
 import threading
 import time
 from typing import Protocol
@@ -21,6 +22,11 @@ from app.core.middleware import SESSIONLESS_WRITES
 from app.core.security import SESSION_COOKIE, UNSAFE_METHODS
 
 WINDOW_SECONDS = 60
+# Redis not answering: counts are kept in this process for this long, then Redis is tried again
+# (D-167). The site stays up; the self-check reports REDIS_UNREACHABLE meanwhile.
+REDIS_RETRY_SECONDS = 30
+
+logger = logging.getLogger("app.ratelimit")
 
 
 class Limiter(Protocol):
@@ -44,17 +50,33 @@ class MemoryLimiter:
 
 
 class RedisLimiter:
+    """Counts shared by every process through Redis. When Redis does not answer, every request
+    used to fail; now this process counts on its own for REDIS_RETRY_SECONDS and tries again
+    (D-167), so an outage of the queue does not take the whole site down."""
+
     def __init__(self, url: str) -> None:
         self._client = redis.Redis.from_url(url, socket_connect_timeout=2, socket_timeout=2)
+        self._fallback = MemoryLimiter()
+        self._skip_until = 0.0
 
     def hit(self, key: str, limit: int) -> int | None:
+        if time.monotonic() < self._skip_until:
+            return self._fallback.hit(key, limit)
         now = int(time.time())
         window = now // WINDOW_SECONDS
         name = f"{key}:{window}"
-        pipe = self._client.pipeline()
-        pipe.incr(name)
-        pipe.expire(name, WINDOW_SECONDS * 2)
-        count = int(pipe.execute()[0])
+        try:
+            pipe = self._client.pipeline()
+            pipe.incr(name)
+            pipe.expire(name, WINDOW_SECONDS * 2)
+            count = int(pipe.execute()[0])
+        except redis.RedisError as exc:
+            self._skip_until = time.monotonic() + REDIS_RETRY_SECONDS
+            logger.warning(
+                "rate_limit_redis_unavailable",
+                extra={"error_type": type(exc).__name__, "retry_in_seconds": REDIS_RETRY_SECONDS},
+            )
+            return self._fallback.hit(key, limit)
         return (window + 1) * WINDOW_SECONDS - now if count > limit else None
 
 
