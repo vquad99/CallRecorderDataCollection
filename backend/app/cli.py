@@ -350,6 +350,87 @@ def run_verify_assets(settings: Settings, deep: int) -> int:
     return 1 if problems else 0
 
 
+STORAGE_CHECK_PREFIX = "storage-check/"
+
+
+def run_storage_check(settings: Settings, fetch: Any = None) -> int:
+    """A round trip through the configured bucket, the way the app uses it (D-165): reach it, store
+    a small file and read it back, open a signed link over HTTPS (and see a tampered one refused),
+    stream a file in parts as an export bundle goes, then delete all of it. For the first boot on
+    AWS (S3 through the server's role) or after any storage change. 0 when every step passed."""
+    import hashlib
+    import urllib.error
+    import urllib.request
+
+    from app.core.storage import STREAM_TRANSFER
+
+    def get(url: str) -> tuple[int, bytes]:
+        try:
+            with urllib.request.urlopen(url, timeout=30) as answer:  # noqa: S310 (the bucket's own link)
+                return int(answer.status), bytes(answer.read())
+        except urllib.error.HTTPError as exc:
+            return int(exc.code), b""
+
+    fetch = fetch or get
+    storage = _storage(settings)
+    base = f"{STORAGE_CHECK_PREFIX}{uuid.uuid4().hex}/"
+    small, big = f"{base}small.txt", f"{base}parts.bin"
+    failures: list[str] = []
+
+    def step(name: str, ok: bool, detail: str = "") -> None:
+        print(f"  {'ok    ' if ok else 'FAILED'} {name}{f': {detail}' if detail else ''}")
+        if not ok:
+            failures.append(name)
+
+    print(
+        f"storage-check: bucket {settings.storage_bucket}, prefix {settings.storage_key_prefix!r}"
+    )
+    try:
+        storage.ping()
+        step("reach the bucket", True)
+        data = os.urandom(4096)
+        digest = hashlib.sha256(data).hexdigest()
+        storage.put_bytes(small, data, content_type="text/plain", sha256=digest)
+        info = storage.head(small)
+        step("store a file", info is not None and info.size == len(data) and info.sha256 == digest)
+        step("read it back", b"".join(storage.iter_bytes(small)) == data)
+        url = storage.signed_get_url(small, seconds=60, download_name=None)
+        status, body = fetch(url)
+        step("open a signed link", status == 200 and body == data, f"HTTP {status}")
+        tampered = url.replace("X-Amz-Signature=", "X-Amz-Signature=0")
+        status, _ = fetch(tampered)
+        step("a tampered link is refused", status in (400, 403), f"HTTP {status}")
+        part = os.urandom(1 << 20)
+        count = STREAM_TRANSFER.multipart_chunksize // len(part) + 2  # more than one upload part
+        size, streamed = storage.put_stream(big, iter([part] * count), content_type="a/b")
+        whole = hashlib.sha256(part * count).hexdigest()
+        info = storage.head(big)
+        step(
+            "stream a file in parts (exports)",
+            size == len(part) * count
+            and streamed == whole
+            and info is not None
+            and info.size == size,
+            f"{size // (1 << 20)} MB",
+        )
+        listed = {o.key for o in storage.list_objects(base)}
+        step("list files", listed == {small, big})
+    except Exception as exc:  # noqa: BLE001 (each failure is reported, then the files are removed)
+        step("storage answered", False, f"{type(exc).__name__}: {str(exc)[:200]}")
+    finally:
+        for key in (small, big):
+            try:
+                storage.delete(key)
+            except Exception as exc:  # noqa: BLE001
+                step(f"delete {key}", False, type(exc).__name__)
+    try:
+        step("delete them", storage.head(small) is None and storage.head(big) is None)
+    except Exception as exc:  # noqa: BLE001
+        step("delete them", False, type(exc).__name__)
+    print(f"storage-check: {'all steps passed' if not failures else f'{len(failures)} failed'}")
+    return 1 if failures else 0
+
+
 def run_storage_orphans(settings: Settings, hours: int, delete: bool) -> int:
     from datetime import timedelta
 
@@ -511,6 +592,10 @@ def main(argv: list[str] | None = None) -> int:
         "verify-assets", help="check every stored file's presence, size and checksum label"
     )
     verify.add_argument("--deep", type=int, default=0, help="also download and re-hash N files")
+    sub.add_parser(
+        "storage-check",
+        help="store, read, sign, stream and delete test files in the bucket (first boot on AWS)",
+    )
     orphans = sub.add_parser(
         "storage-orphans", help="list (or delete) stored files that no record points to"
     )
@@ -567,6 +652,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"recover-recordings: {run_recovery(settings)} recording(s) handed to processing")
         elif args.command == "verify-assets":
             return run_verify_assets(settings, args.deep)
+        elif args.command == "storage-check":
+            return run_storage_check(settings)
         elif args.command == "storage-orphans":
             return run_storage_orphans(settings, args.older_than_hours, args.delete)
         elif args.command == "backfill-effective-speech":

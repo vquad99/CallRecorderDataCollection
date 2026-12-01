@@ -180,8 +180,17 @@ curl -sk --resolve dubdesk.live:443:127.0.0.1 https://dubdesk.live/api/v1/versio
 curl -sk --resolve dubdesk.live:443:127.0.0.1 https://dubdesk.live/health/ready
 ```
 
-The second must say `"status":"ready"` (database, Redis and file storage all answer). Nobody can
-sign in yet: the database is empty until the move. From now on the timer deploys every push to
+The second must say `"status":"ready"` (database, Redis and file storage all answer). Then a
+round trip through the S3 bucket, the way the app uses it, through the server's role (D-165):
+
+```sh
+deploy/aws/compose.sh exec -T api python -m app.cli storage-check
+```
+
+Every step must say `ok`: reach the bucket, store a file and read it back, open a signed link
+(and see a tampered one refused), stream a file in parts as an export bundle goes, list, delete.
+A `FAILED` names the step; an `AccessDenied` means the role's policy (infra/aws/storage.tf).
+Nobody can sign in yet: the database is empty until the move. From now on the timer deploys every push to
 `main` by itself (section 10.1).
 
 ## 8. The move from Render

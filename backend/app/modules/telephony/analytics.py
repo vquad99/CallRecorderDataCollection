@@ -14,13 +14,13 @@ and is shown only when TxContact answers.
 from __future__ import annotations
 
 import uuid
-from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import ColumnElement, and_, exists, func, or_, select
+from sqlalchemy import ColumnElement, and_, case, distinct, exists, func, or_, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -39,9 +39,8 @@ from app.modules.telephony.service import checklist_of, mask
 from app.modules.users.service import display_names
 
 MAX_DAYS = 90
-# Calls read for one analytics request; a period with more is cut at the newest (and says so).
-MAX_CALLS = 50_000
 MAX_CSV_ROWS = 20_000
+CSV_BATCH = 1000
 # A call is counted as needing a person in these states.
 NEEDS_PERSON = ("NEEDS_MATCH", "FETCH_FAILED")
 CLOSED_BY_MODERATOR = ("WAITING_FOR_RECORDING", "NEEDS_MATCH", "FETCH_FAILED", "RECORDED")
@@ -101,15 +100,6 @@ class Day:
 
 
 @dataclass
-class _Group:
-    calls: int = 0
-    recorded: int = 0
-    failed: int = 0
-    recorded_ms: int = 0
-    call_minutes: list[float] = field(default_factory=list)
-
-
-@dataclass
 class Analytics:
     days: int
     truncated: bool
@@ -144,8 +134,9 @@ class Analytics:
     problems: dict[str, int]  # failure codes of calls that did not end recorded
 
 
-def _avg(values: list[float]) -> float | None:
-    return round(sum(values) / len(values), 1) if values else None
+def _round(value: object) -> float | None:
+    """An average from the database to one decimal; None when there was nothing to average."""
+    return None if value is None else round(float(str(value)), 1)
 
 
 def analytics(
@@ -157,161 +148,235 @@ def analytics(
     days: int,
     now: datetime | None = None,
 ) -> Analytics:
+    """The figures of the period, counted by the database (D-165): before, up to 50,000 calls
+    were read into the server to be counted there, hundreds of megabytes at that size."""
     _check_manager(principal)
     days = max(1, min(MAX_DAYS, days))
     tz = ZoneInfo(settings.report_timezone)
     now = now or datetime.now(UTC)
     first_day, today = day_range(days, settings.report_timezone, now)
     scope = [*_call_scope(principal, project_id), Call.dialled_at >= start_of(first_day, tz)]
-    calls = list(
-        db.scalars(select(Call).where(*scope).order_by(Call.dialled_at.desc()).limit(MAX_CALLS + 1))
-    )
-    truncated = len(calls) > MAX_CALLS
-    calls = calls[:MAX_CALLS]
-
-    # Facts about the recordings and tasks behind these calls: one query each, joined on the
-    # same conditions, never a list of ids.
-    length_ms = {
-        cid: int(ms or 0)
-        for cid, ms in db.execute(
-            select(Call.id, func.max(AudioAsset.duration_ms))
-            .join(AudioAsset, AudioAsset.recording_id == Call.recording_id)
-            .where(*scope, AudioAsset.kind == TELEPHONY_DELIVERY_KIND)
-            .group_by(Call.id)
-        ).all()
-    }
-    stored_at = {
-        cid: created
-        for cid, created in db.execute(
-            select(Call.id, Recording.created_at)
-            .join(Recording, Recording.id == Call.recording_id)
-            .where(*scope)
-        ).all()
-    }
-    task_status = {
-        tid: status
-        for tid, status in db.execute(
-            select(Call.task_id, Task.status).join(Task, Task.id == Call.task_id).where(*scope)
-        ).all()
-    }
-    automatic: dict[uuid.UUID, str] = {}
-    decided: dict[uuid.UUID, str] = {}
-    for recording_id, automated, outcome in db.execute(
-        select(AudioQcResult.recording_id, AudioQcResult.automated, AudioQcResult.outcome)
-        .join(Call, Call.recording_id == AudioQcResult.recording_id)
-        .where(*scope)
-        .order_by(AudioQcResult.created_at)
-    ).all():
-        (automatic if automated else decided)[recording_id] = outcome  # the newest wins
-
     stale_before = _stale_before(settings, now)
+
+    # One row per call with the facts the figures need, worked out by the database.
+    local = func.timezone(settings.report_timezone, Call.dialled_at)
+    recorded = Call.state == "RECORDED"
+    closed = and_(Call.state.in_(CLOSED_BY_MODERATOR), Call.closed_at.is_not(None))
+    length = (
+        select(func.max(AudioAsset.duration_ms))
+        .where(
+            AudioAsset.recording_id == Call.recording_id,
+            AudioAsset.kind == TELEPHONY_DELIVERY_KIND,
+        )
+        .scalar_subquery()
+    )
+    facts = (
+        select(
+            Call.id.label("id"),
+            Call.state.label("state"),
+            Call.task_id.label("task_id"),
+            Call.moderator_id.label("moderator_id"),
+            Call.project_id.label("project_id"),
+            Call.cancel_reason.label("cancel_reason"),
+            Call.failure_code.label("failure_code"),
+            Call.recording_id.label("recording_id"),
+            Call.checklist.label("checklist"),
+            closed.label("closed"),
+            func.date(local).label("day"),
+            func.extract("hour", local).label("hour"),
+            case((recorded, func.coalesce(length, 0)), else_=0).label("ms"),
+            case(
+                (closed, func.extract("epoch", Call.closed_at - Call.dialled_at) / 60), else_=None
+            ).label("call_minutes"),
+            case(
+                (
+                    and_(Recording.created_at.is_not(None), Call.closed_at.is_not(None)),
+                    func.greatest(0, func.extract("epoch", Recording.created_at - Call.closed_at))
+                    / 60,
+                ),
+                else_=None,
+            ).label("fetch_minutes"),
+            and_(Call.state == "DIALLING", Call.dialled_at < stale_before).label("stale"),
+        )
+        .outerjoin(Recording, Recording.id == Call.recording_id)
+        .where(*scope)
+        .cte("facts")
+    )
+    f = facts.c
+    is_recorded = f.state == "RECORDED"
+    is_failed = f.state.in_(("DIAL_FAILED", "CANCELLED"))
+
+    states: dict[str, int] = {}
+    stale = 0
+    for state, count, stale_count in db.execute(
+        select(f.state, func.count(), func.count().filter(f.stale)).group_by(f.state)
+    ).all():
+        states[state] = int(count)
+        stale += int(stale_count)
+
+    total, recorded_ms, today_ms, avg_call, avg_fetch, tasks_called = db.execute(
+        select(
+            func.count(),
+            func.coalesce(func.sum(f.ms), 0),
+            func.coalesce(func.sum(f.ms).filter(f.day == today), 0),
+            func.avg(f.call_minutes),
+            func.avg(f.fetch_minutes),
+            func.count(distinct(f.task_id)),
+        )
+    ).one()
+    total, tasks_called = int(total), int(tasks_called)
+    tasks_called_again = int(
+        db.scalar(
+            select(func.count()).select_from(
+                select(f.task_id).group_by(f.task_id).having(func.count() > 1).subquery()
+            )
+        )
+        or 0
+    )
+
     by_day = {
         (first_day + timedelta(days=i)).isoformat(): Day(
             (first_day + timedelta(days=i)).isoformat()
         )
         for i in range(days)
     }
-    by_hour = [0] * 24
-    states: Counter[str] = Counter()
-    reasons: Counter[str] = Counter()
-    problems: Counter[str] = Counter()
-    ticks: Counter[str] = Counter()
-    per_task: Counter[uuid.UUID] = Counter()
-    people: dict[uuid.UUID, _Group] = {}
-    projects: dict[uuid.UUID, _Group] = {}
-    call_minutes: list[float] = []
-    fetch_minutes: list[float] = []
-    recorded_ms = today_ms = stale = 0
-    for c in calls:
-        local = c.dialled_at.astimezone(tz)
-        states[c.state] += 1
-        by_hour[local.hour] += 1
-        per_task[c.task_id] += 1
-        person = people.setdefault(c.moderator_id, _Group())
-        project = projects.setdefault(c.project_id, _Group())
-        d = by_day.get(local.date().isoformat())
-        failed = c.state in ("DIAL_FAILED", "CANCELLED")
-        ms = length_ms.get(c.id, 0) if c.state == "RECORDED" else 0
-        if c.state == "DIALLING" and c.dialled_at < stale_before:
-            stale += 1
-        for group in (person, project):
-            group.calls += 1
-            group.recorded += c.state == "RECORDED"
-            group.failed += failed
-            group.recorded_ms += ms
-        if d is not None:
-            d.calls += 1
-            if c.state == "RECORDED":
-                d.recorded += 1
-                d.recorded_minutes = round(d.recorded_minutes + ms / 60000, 2)
-            elif failed:
-                d.failed += 1
-            else:
-                d.open += 1
-        recorded_ms += ms
-        if local.date() == today:
-            today_ms += ms
-        if c.cancel_reason:
-            reasons[c.cancel_reason] += 1
-        if c.failure_code and c.state != "RECORDED":
-            problems[c.failure_code] += 1
-        if c.state in CLOSED_BY_MODERATOR and c.closed_at is not None:
-            minutes = (c.closed_at - c.dialled_at).total_seconds() / 60
-            call_minutes.append(minutes)
-            person.call_minutes.append(minutes)
-            for item in checklist_of(c):
-                ticks[item] += 1
-        created = stored_at.get(c.id)
-        if created is not None and c.closed_at is not None:
-            fetch_minutes.append(max(0.0, (created - c.closed_at).total_seconds() / 60))
+    for day, count, n_recorded, n_failed, ms in db.execute(
+        select(
+            f.day,
+            func.count(),
+            func.count().filter(is_recorded),
+            func.count().filter(is_failed),
+            func.coalesce(func.sum(f.ms), 0),
+        ).group_by(f.day)
+    ).all():
+        d = by_day.get(day.isoformat())
+        if d is None:
+            continue
+        d.calls, d.recorded, d.failed = int(count), int(n_recorded), int(n_failed)
+        d.open = d.calls - d.recorded - d.failed
+        d.recorded_minutes = round(int(ms) / 60000, 2)
 
-    names = display_names(db, people)
+    by_hour = [0] * 24
+    for hour, count in db.execute(select(f.hour, func.count()).group_by(f.hour)).all():
+        by_hour[int(hour)] = int(count)
+
+    def groups(column: Any, *extra: Any) -> list[Any]:
+        return list(
+            db.execute(
+                select(
+                    column,
+                    func.count(),
+                    func.count().filter(is_recorded),
+                    func.count().filter(is_failed),
+                    func.coalesce(func.sum(f.ms), 0),
+                    *extra,
+                ).group_by(column)
+            ).all()
+        )
+
+    people = groups(f.moderator_id, func.avg(f.call_minutes))
+    projects = groups(f.project_id)
+    names = display_names(db, [row[0] for row in people])
     codes = (
         {
             pid: (code, name)
             for pid, code, name in db.execute(
-                select(Project.id, Project.code, Project.name).where(Project.id.in_(list(projects)))
+                select(Project.id, Project.code, Project.name).where(
+                    Project.id.in_([row[0] for row in projects])
+                )
             ).all()
         }
         if projects
         else {}
     )
-    recorded_tasks = {c.task_id for c in calls if c.state == "RECORDED"}
-    total = len(calls)
-    closed = sum(states[s] for s in CLOSED_BY_MODERATOR)
+
+    def counted(column: Any, *where: Any) -> dict[str, int]:
+        rows = db.execute(select(column, func.count()).where(*where).group_by(column)).all()
+        return {key: int(n) for key, n in sorted(rows, key=lambda r: (-int(r[1]), str(r[0])))}
+
+    reasons = counted(f.cancel_reason, f.cancel_reason.is_not(None))
+    problems = counted(f.failure_code, f.failure_code.is_not(None), f.state != "RECORDED")
+    ticks = db.execute(
+        select(
+            *(
+                func.count().filter(f.checklist.contains(f'"{item}"', autoescape=True))
+                for item in CHECKLIST_ITEMS
+            )
+        ).where(f.closed)
+    ).one()
+
+    reached_qc, approved = db.execute(
+        select(
+            func.count(distinct(f.task_id)).filter(Task.status.in_(REACHED_QC)),
+            func.count(distinct(f.task_id)).filter(Task.status == "APPROVED"),
+        )
+        .select_from(facts)
+        .join(Task, Task.id == f.task_id)
+        .where(is_recorded)
+    ).one()
+
+    # The newest automatic check and the newest QC decision of each call's recording.
+    newest = (
+        select(AudioQcResult.automated, AudioQcResult.outcome)
+        .where(
+            AudioQcResult.recording_id.in_(
+                select(f.recording_id).where(f.recording_id.is_not(None))
+            )
+        )
+        .ext(distinct_on(AudioQcResult.recording_id, AudioQcResult.automated))
+        .order_by(
+            AudioQcResult.recording_id, AudioQcResult.automated, AudioQcResult.created_at.desc()
+        )
+        .subquery()
+    )
+    automatic: dict[str, int] = {}
+    decided: dict[str, int] = {}
+    for automated, outcome, count in sorted(
+        db.execute(
+            select(newest.c.automated, newest.c.outcome, func.count()).group_by(
+                newest.c.automated, newest.c.outcome
+            )
+        ).all(),
+        key=lambda r: (-int(r[2]), str(r[1])),
+    ):
+        (automatic if automated else decided)[outcome] = int(count)
+
+    closed_count = sum(states.get(s, 0) for s in CLOSED_BY_MODERATOR)
+    n_recorded = states.get("RECORDED", 0)
     return Analytics(
         days=days,
-        truncated=truncated,
+        truncated=False,
         calls=total,
-        in_call=states["DIALLING"] - stale,
+        in_call=states.get("DIALLING", 0) - stale,
         stale_calls=stale,
-        recorded=states["RECORDED"],
-        dial_failed=states["DIAL_FAILED"],
-        cancelled=states["CANCELLED"],
-        waiting_for_recording=states["WAITING_FOR_RECORDING"],
-        needs_person=sum(states[s] for s in NEEDS_PERSON) + stale,
-        success_pct=round(100 * states["RECORDED"] / total, 1) if total else None,
-        avg_call_minutes=_avg(call_minutes),
-        avg_fetch_minutes=_avg(fetch_minutes),
-        recorded_minutes=round(recorded_ms / 60000, 1),
-        today_recorded_minutes=round(today_ms / 60000, 1),
+        recorded=n_recorded,
+        dial_failed=states.get("DIAL_FAILED", 0),
+        cancelled=states.get("CANCELLED", 0),
+        waiting_for_recording=states.get("WAITING_FOR_RECORDING", 0),
+        needs_person=sum(states.get(s, 0) for s in NEEDS_PERSON) + stale,
+        success_pct=round(100 * n_recorded / total, 1) if total else None,
+        avg_call_minutes=_round(avg_call),
+        avg_fetch_minutes=_round(avg_fetch),
+        recorded_minutes=round(int(recorded_ms) / 60000, 1),
+        today_recorded_minutes=round(int(today_ms) / 60000, 1),
         target_minutes_per_day=_target_minutes(db, principal, project_id),
         funnel={
             "dialled": total,
-            "accepted": total - states["DIAL_FAILED"],
-            "closed": closed,
-            "recorded": states["RECORDED"],
-            "sent_to_qc": sum(1 for t in recorded_tasks if task_status.get(t) in REACHED_QC),
-            "approved": sum(1 for t in recorded_tasks if task_status.get(t) == "APPROVED"),
+            "accepted": total - states.get("DIAL_FAILED", 0),
+            "closed": closed_count,
+            "recorded": n_recorded,
+            "sent_to_qc": int(reached_qc),
+            "approved": int(approved),
         },
-        tasks_called=len(per_task),
-        tasks_called_again=sum(1 for n in per_task.values() if n > 1),
-        calls_per_task=round(total / len(per_task), 1) if per_task else None,
+        tasks_called=tasks_called,
+        tasks_called_again=tasks_called_again,
+        calls_per_task=round(total / tasks_called, 1) if tasks_called else None,
         tasks_by_status=_tasks_by_status(db, principal, project_id),
         tasks_not_called=_tasks_not_called(db, principal, project_id),
-        automatic_checks=dict(Counter(automatic.values()).most_common()),
-        qc_decisions=dict(Counter(decided.values()).most_common()),
-        checklist={item: ticks[item] for item in CHECKLIST_ITEMS} | {"closed_calls": closed},
+        automatic_checks=automatic,
+        qc_decisions=decided,
+        checklist={item: int(n) for item, n in zip(CHECKLIST_ITEMS, ticks, strict=True)}
+        | {"closed_calls": closed_count},
         by_day=list(by_day.values()),
         by_hour=by_hour,
         by_moderator=sorted(
@@ -319,13 +384,13 @@ def analytics(
                 {
                     "moderator_id": uid,
                     "name": names.get(uid) or "Unknown",
-                    "calls": g.calls,
-                    "recorded": g.recorded,
-                    "failed": g.failed,
-                    "recorded_minutes": round(g.recorded_ms / 60000, 1),
-                    "avg_call_minutes": _avg(g.call_minutes),
+                    "calls": int(count),
+                    "recorded": int(n_rec),
+                    "failed": int(n_failed),
+                    "recorded_minutes": round(int(ms) / 60000, 1),
+                    "avg_call_minutes": _round(avg),
                 }
-                for uid, g in people.items()
+                for uid, count, n_rec, n_failed, ms, avg in people
             ),
             key=lambda r: (-int(str(r["calls"])), str(r["name"])),
         ),
@@ -335,17 +400,17 @@ def analytics(
                     "project_id": pid,
                     "code": codes.get(pid, ("", ""))[0],
                     "name": codes.get(pid, ("", ""))[1],
-                    "calls": g.calls,
-                    "recorded": g.recorded,
-                    "failed": g.failed,
-                    "recorded_minutes": round(g.recorded_ms / 60000, 1),
+                    "calls": int(count),
+                    "recorded": int(n_rec),
+                    "failed": int(n_failed),
+                    "recorded_minutes": round(int(ms) / 60000, 1),
                 }
-                for pid, g in projects.items()
+                for pid, count, n_rec, n_failed, ms in projects
             ),
             key=lambda r: (-int(str(r["calls"])), str(r["code"])),
         ),
-        cancel_reasons=dict(reasons.most_common()),
-        problems=dict(problems.most_common()),
+        cancel_reasons=reasons,
+        problems=problems,
     )
 
 
@@ -560,15 +625,9 @@ def calls_csv(
     _check_manager(principal)
     tz = ZoneInfo(settings.report_timezone)
     now = now or datetime.now(UTC)
-    calls = list(
-        db.scalars(
-            select(Call)
-            .where(*_call_scope(principal, project_id), _in_period(days, settings, now))
-            .order_by(Call.dialled_at.desc())
-            .limit(MAX_CSV_ROWS + 1)
-        )
-    )
-    if len(calls) > MAX_CSV_ROWS:
+    conditions = [*_call_scope(principal, project_id), _in_period(days, settings, now)]
+    count = int(db.scalar(select(func.count()).select_from(Call).where(*conditions)) or 0)
+    if count > MAX_CSV_ROWS:
         raise AppError(
             f"More than {MAX_CSV_ROWS:,} calls in this period: choose a project or a shorter "
             "period",
@@ -608,8 +667,17 @@ def calls_csv(
             c.note,
         ]
 
-    rows = _rows(db, calls, _stale_before(settings, now))
-    return write_table(CSV_COLUMNS, (line(r) for r in rows), bom=True), len(calls)
+    stale_before = _stale_before(settings, now)
+    # Read a thousand calls at a time, each batch with its own lookups, so the calls of a long
+    # period are never all in memory at once (D-165).
+    batches = db.scalars(
+        select(Call)
+        .where(*conditions)
+        .order_by(Call.dialled_at.desc(), Call.id)
+        .execution_options(yield_per=CSV_BATCH)
+    ).partitions()
+    lines = [line(row) for batch in batches for row in _rows(db, list(batch), stale_before)]
+    return write_table(CSV_COLUMNS, lines, bom=True), len(lines)
 
 
 def day_range(days: int, tz_name: str, now: datetime | None = None) -> tuple[date, date]:

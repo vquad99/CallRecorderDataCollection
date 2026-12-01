@@ -23,7 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
+from urllib.parse import parse_qs, unquote, urlencode, urlparse, urlunparse
 
 import boto3
 import pytest
@@ -31,6 +31,7 @@ import requests
 from botocore.exceptions import BotoCoreError, ClientError
 from moto import mock_aws
 
+from app.cli import run_storage_check
 from app.core.storage import STREAM_TRANSFER, S3Storage
 from tests.conftest import build_settings
 
@@ -290,3 +291,22 @@ def test_an_unreachable_storage_fails_fast_with_an_error(tmp_path: Path) -> None
     with pytest.raises((BotoCoreError, ClientError)):
         storage.put_bytes("k.bin", b"x", content_type="application/octet-stream", sha256=_sha(b"x"))
     assert time.monotonic() - started < 30, "fails within the retry budget, never hangs"
+
+
+def test_the_storage_check_walks_through_every_step_and_leaves_nothing() -> None:
+    """`python -m app.cli storage-check` (D-165), for the first boot on AWS: a fake S3 stands in,
+    and a fake browser opens the signed link (S3 itself would refuse the tampered one)."""
+    with mock_aws():
+        raw = boto3.client("s3", region_name="us-east-1")
+        raw.create_bucket(Bucket=FAKE_BUCKET)
+        prefix = f"check-{uuid.uuid4().hex[:8]}/"
+        answers = iter([True, False])  # the real link, then the tampered one
+
+        def fetch(url: str) -> tuple[int, bytes]:
+            if next(answers):
+                key = unquote(urlparse(url).path.lstrip("/"))
+                return 200, raw.get_object(Bucket=FAKE_BUCKET, Key=key)["Body"].read()
+            return 403, b""
+
+        assert run_storage_check(_settings(prefix), fetch) == 0
+        assert raw.list_objects_v2(Bucket=FAKE_BUCKET, Prefix=prefix).get("KeyCount", 0) == 0
