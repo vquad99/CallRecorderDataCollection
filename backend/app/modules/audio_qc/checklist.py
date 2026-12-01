@@ -166,7 +166,7 @@ def clean(items: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
         key = str(raw.get("key") or "").strip()
         question = " ".join(str(raw.get("question") or "").split())
         scope, fails_on = raw.get("scope"), raw.get("fails_on")
-        if not key or len(key) > MAX_KEY or not KEY_FORMAT.match(key):
+        if not key or len(key) > MAX_KEY or not KEY_FORMAT.fullmatch(key):
             raise _invalid(
                 position,
                 f"the key must be lowercase letters, digits and _ (like speech_intelligible), "

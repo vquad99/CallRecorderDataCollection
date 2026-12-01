@@ -1,6 +1,6 @@
 # Handover and operations
 
-Everything needed to run, change and hand over the live system. Last updated 2026-11-10.
+Everything needed to run, change and hand over the live system. Last updated 2026-12-01.
 For how people use the app see [USER_GUIDE.md](USER_GUIDE.md); for testing see
 [TESTING_GUIDE.md](TESTING_GUIDE.md); for the full engineering record see the other files in
 `docs/` (list at the end).
@@ -10,7 +10,7 @@ For how people use the app see [USER_GUIDE.md](USER_GUIDE.md); for testing see
 | Item | Value |
 |---|---|
 | Address | https://dubdesk.live (www.dubdesk.live redirects to it) |
-| Release | Phase 1: face-to-face recording, consent, automatic audio check, human QC, dashboards |
+| Release | Phase 1: face-to-face recording, consent, automatic audio check, human QC, dashboards. Phone calls through TxContact are built but no real call has been made yet |
 | Mode | One hosted copy for testing and real work, `APP_ENV=production` (D-081) |
 | Code | GitHub `vquad99/CallRecorderDataCollection`, branch `main` |
 | Owner's local copy | Mac `quads`: `~/Desktop/conversation-collection-platform` |
@@ -19,6 +19,9 @@ For how people use the app see [USER_GUIDE.md](USER_GUIDE.md); for testing see
 
 Render account: dubdesk workspace. Blueprint **`ccp-staging`** (manual sync) built from
 `render.yaml`.
+
+Moving to AWS (D-132): one server in the client's account in Mumbai, procedure in
+`DEPLOYMENT_AWS.md`. Written, not done yet; until the move, Render is the live copy.
 
 | Service | Type | What it does |
 |---|---|---|
@@ -62,7 +65,7 @@ later syncs.
 | `ALLOW_DEMO_SEED` | `false` (demo accounts are never created in production) |
 | `TXCONTACT_DIALER_USERNAME`, `TXCONTACT_DIALER_PASSWORD` (secret) | TxContact dialer login (D-101). Empty: phone calls show "Not configured". The worker copies them from `ccp-api`. |
 | `TXCONTACT_RECORD_USER`, `TXCONTACT_RECORD_PASSWORD` (secret) | TxContact recording-service login (may differ from the dialer's) |
-| `TXCONTACT_BASE_URL`, `TXCONTACT_CAMPAIGN_REF` | `https://amber.txcontact.com`, `dc-record-call` |
+| `TXCONTACT_BASE_URL`, `TXCONTACT_CAMPAIGN_REF`, `TXCONTACT_ATTACH_CAMPAIGN_REF` | `https://amber.txcontact.com`, `dc-new-call` (rings A), `dc-attach-call` (rings B into the call, D-111) |
 | `TXCONTACT_CLOCK_AHEAD_MINUTES` | `330`: how many minutes TxContact's recording times run ahead of the real time (D-131). The platform moves every TxContact time back by this much and searches TxContact's own dates. Default 0; from -1440 to 1440. Set the same on the API and the worker |
 | `TELEPHONY_FETCH_MINUTES`, `TELEPHONY_FIRST_LOOK_SECONDS`, `TELEPHONY_MAX_CALLS_PER_TASK_PER_HOUR` | Optional; defaults 60, 30 and 6. Closed calls are fetched by the recovery sweep: `RECOVERY_INTERVAL_SECONDS` must not be 0 |
 
@@ -160,14 +163,15 @@ invitation email.
 
 | Item | Status |
 |---|---|
-| Phone-call recording (Phase 2) | Not built; needs a provider account (B-01, Exotel chosen) |
+| Phone-call recording | Built through TxContact (D-101, D-111, D-133) and tested against a stand-in; no real call made yet. Make one test call before real work (TESTING_GUIDE.md, phone-call test) |
 | Exports | Project **Export** tab: audio, metadata, both (ZIP with manifest) or progress report (CSV) (D-094); participant minutes CSV, payable = half of approved (D-095) |
 | Backups to a separate bucket | Open (B-14): needs a second Wasabi bucket with its own keys |
-| Two-step sign-in compulsory for admins | Owner decision open (B-15) |
-| Consent rules (withdrawal blocks recording?) and real consent wording | Owner/client decision open (B-16) |
+| Two-step sign-in compulsory for admins | Done: required for Super Admin and Project Admin (D-106, B-15 resolved) |
+| Consent rules and real consent wording | Rules decided: consent comes from the participant's own form, counts at once and cannot be withdrawn, and nothing is recorded until both agreed (D-119, D-127, D-129). The real consent wording per project is still open (B-16) |
 | File retention deletion | Ready, off by default (D-155): with `RETENTION_SWEEP_ENABLED=true` the web processes apply the retention rules once an hour, to files of closed tasks only. **To turn it on**: the owner checks the live projects' Retention tabs (or `SELECT p.code, r.asset_kind, r.retain_days FROM project_retention_rules r JOIN projects p ON p.id = r.project_id`), then sets `RETENTION_SWEEP_ENABLED=true` on `ccp-api`. The first sweep deletes every file of a closed task past its rule. |
 | Exports queue | Export bundles go to the queue `EXPORTS_QUEUE` names, Celery's default queue unless it is set (DEPLOYMENT.md). Render's `ccp-worker` takes `-Q celery,exports` (render.yaml), so either works; Docker Compose and AWS set `EXPORTS_QUEUE=exports` and run `exports-worker` (D-155) |
-| Install as an app (PWA), transcription | Not started |
+| Install as an app (PWA) | Built (D-110): **My account → Install the application**. Not yet tried by a person on a computer or a phone |
+| Transcription | Not started |
 
 ## 10. Handing the code and system over
 
@@ -190,6 +194,9 @@ invitation email.
 | `SECURITY.md` | Security design and review |
 | `TEST_PLAN.md`, `evidence/` | Tests and their results |
 | `DEPLOYMENT.md` | Environments and deployment details |
+| `DEPLOYMENT_AWS.md` | The move to AWS and daily running there (D-132) |
+| `OPERATIONS_RUNBOOK.md` | Rollback, disaster recovery and what to do when something is wrong |
 | `DECISIONS.md` | Every decision and open question (B-items) |
 | `BUILD_STATUS.md` | What is built, per module |
-| `TELEPHONY_PROVIDER_EVALUATION.md` | Phone provider research for Phase 2 |
+| `TELEPHONY_PROVIDER_EVALUATION.md`, `integrations/` | Phone provider research; what each provider's documentation says (TxContact chosen, D-101) |
+| `RUNBOOK_SOURCE.md` | The build runbook the work follows, copied verbatim |

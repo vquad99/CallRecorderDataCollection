@@ -666,7 +666,13 @@ def list_members(
 
 
 def add_member(
-    db: Session, principal: Principal, project_id: uuid.UUID, user_id: uuid.UUID, ip: str | None
+    db: Session,
+    principal: Principal,
+    project_id: uuid.UUID,
+    user_id: uuid.UUID,
+    ip: str | None,
+    *,
+    email: str | None = None,
 ) -> None:
     project = get_manageable(db, principal, project_id, Perm.PROJECTS_MEMBERS)
     user = db.get(User, user_id)
@@ -677,6 +683,10 @@ def add_member(
     # The picker never offers a Super Admin to anyone else (member_candidates); adding one by id
     # is refused the same way (security audit 2026-11-23, D-160). They see every project anyway.
     if not principal.is_super_admin and _is_super_admin(db, user.id):
+        raise not_found("User")
+    # Anyone else adds only the person the picker found by their full email: the same email is
+    # sent with the id, so an id learnt elsewhere does not add someone (D-163).
+    if not principal.is_super_admin and (email or "").strip().lower() != user.email:
         raise not_found("User")
     exists = db.scalar(
         select(ProjectMembership.id).where(

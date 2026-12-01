@@ -4,6 +4,9 @@ Chosen by the owner on 2026-11-10 (Indian provider, quickest to onboard). The ad
 only from the pages listed here (GEN-005). Nothing below has been tested on a real account yet;
 NOT DOCUMENTED / CONFLICT marks what the proof of capability (Gate 5) must settle.
 
+**Replaced by TxContact on 2026-11-13 (D-101).** No Exotel code is left in the platform; these
+notes are kept as research. The provider in use: `docs/integrations/txcontact/API_NOTES.md`.
+
 ## Calls used
 
 - **Connect two numbers**: `POST https://<host>/v1/Accounts/<sid>/Calls/connect.json`, HTTP Basic

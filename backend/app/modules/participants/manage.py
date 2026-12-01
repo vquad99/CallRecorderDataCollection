@@ -104,7 +104,7 @@ def import_csv(
             if len(name) > MAX_NAME:
                 raise _bad("Name is too long")
             language, dialect = row.get("language", ""), row.get("dialect", "")
-            if not _LANGUAGE.match(language):
+            if not _LANGUAGE.fullmatch(language):
                 raise _bad("Language code is not valid")
             # The limits of the form and the database (participants/router.ParticipantBody).
             if len(language) > MAX_LANGUAGE:

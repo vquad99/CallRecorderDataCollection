@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sys
 from contextvars import ContextVar
 from datetime import UTC, datetime
@@ -19,6 +20,11 @@ _STANDARD_ATTRS = set(logging.LogRecord("", 0, "", 0, "", None, None).__dict__.k
 }
 
 REDACTED = "***"
+
+# PostgreSQL quotes the values behind a refused change on a DETAIL line ("Key (email)=(...) already
+# exists", "Failing row contains (...)"): personal data that must not reach the logs (D-163). In
+# the JSON text a line ends at an escaped newline or at the end of the string.
+_DB_DETAIL = re.compile(r'DETAIL:(?:(?!\\n|(?<!\\)").)*')
 
 
 class JsonFormatter(logging.Formatter):
@@ -42,6 +48,7 @@ class JsonFormatter(logging.Formatter):
         if record.exc_info:
             payload["exception"] = self.formatException(record.exc_info)
         text = json.dumps(payload, default=str, ensure_ascii=False)
+        text = _DB_DETAIL.sub(f"DETAIL: {REDACTED}", text)
         for secret in self._secrets:
             text = text.replace(secret, REDACTED)
         return text

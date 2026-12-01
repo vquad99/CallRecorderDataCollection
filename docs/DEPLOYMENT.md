@@ -1,7 +1,9 @@
 # Deployment
 
-Status: planned (Phase 0). Nothing is deployed. Requirement IDs: OPS-*, FND-024..029, SEC-002..003,
-SEC-008, SEC-014. Cloud provider, account and region are open (DECISIONS.md B-04).
+Status: written as the plan in Phase 0, kept up to date since. The live copy runs on Render at
+https://dubdesk.live (section 3, D-081); the move to the client's AWS account is written but not
+done (DEPLOYMENT_AWS.md, D-132). Requirement IDs: OPS-*, FND-024..029, SEC-002..003, SEC-008,
+SEC-014. The client's confirmation on hosting and data residency is still open (DECISIONS.md B-04).
 
 ## 1. Environments (OPS-001)
 
@@ -18,7 +20,7 @@ SEC-008, SEC-014. Cloud provider, account and region are open (DECISIONS.md B-04
 | Frontend (static build) | Vite dev server / Nginx | Nginx or CDN behind TLS |
 | Backend (FastAPI) | container | containers, 2+ replicas |
 | Workers (Celery) | `worker` container: default queue `celery` (recordings, phone-call recordings, emails); `exports-worker`: queue `exports` (`EXPORTS_QUEUE=exports`), one bundle at a time (D-155) | containers, scaled per queue (D-043) |
-| ASR worker | same worker image, `asr` queue | same; calls the Deepgram API (key in secret manager); idle when AI transcription is off (D-018) |
+| ASR worker (not built: AI transcription is not started) | same worker image, `asr` queue | same; calls the Deepgram API (key in secret manager); idle when AI transcription is off (D-018) |
 | PostgreSQL | container with volume | managed PostgreSQL, automated encrypted backups |
 | Redis | container | managed Redis |
 | Object storage | SeaweedFS container (S3 API, D-020) | Wasabi private bucket (D-019): encryption, versioning, lifecycle as confirmed in Wasabi docs |
@@ -29,10 +31,11 @@ SEC-008, SEC-014. Cloud provider, account and region are open (DECISIONS.md B-04
 ## 3. Local setup (Phase 1, FND-024..029)
 
 See README.md. Commands (Makefile): `make install`, `make deps-up` (PostgreSQL, Redis, SeaweedFS in
-Docker, bound to 127.0.0.1), `make migrate`, `make backend`, `make frontend`, `make check`, `make e2e`,
-`make up` / `make down` (whole stack in containers, web on 127.0.0.1:8080). The dev-only demo-account
-seed arrives with the users table in Phase 2 (D-025). CI runs the same checks plus a container job that
-starts every service, migrates, and proves data survives a database restart (D-026).
+Docker, bound to 127.0.0.1), `make migrate`, `make seed-dev` (one demo account per role, development
+only, D-025), `make backend`, `make worker`, `make frontend`, `make check`, `make e2e`,
+`make journeys`, `make up` / `make down` (whole stack in containers, web on 127.0.0.1:8080). CI runs
+the same checks plus a container job that starts every service, migrates, and proves data survives a
+database restart (D-026).
 
 ### Proxy addresses, report time zone, health checks (D-064, D-065)
 
@@ -156,7 +159,6 @@ Commands (run where the backend's settings are available):
 | `python -m app.cli reset-mfa <email>` | when an admin has lost their authenticator and no other Super Admin can reset it | Turns off that account's two-step sign-in and signs it out everywhere; they set it up again at the next sign-in (D-106) |
 | `python -m app.cli retention` | by hand (the web processes also run it once an hour when `RETENTION_SWEEP_ENABLED` is on; off by default) | Deletes stored files of closed tasks (approved, rejected, cancelled) older than their project's retention rules, each with an audit entry `asset.deleted_by_retention`; files of open tasks are kept (D-155) |
 | `python -m app.cli recover-recordings` | on demand | Sends every recording left half-done by a stopped process to processing again; the web processes also do this at start-up and every `RECOVERY_INTERVAL_SECONDS` (D-055) |
-
 | `python -m app.cli verify-assets [--deep N]` | weekly | Checks every stored file's presence, size and checksum label; with `--deep N` downloads N at random and hashes them again; exit code 1 when anything is wrong (D-056) |
 | `python -m app.cli storage-orphans [--delete]` | monthly | Lists (or deletes) stored files no record points to, older than 24 h; backups are never touched (D-056). Export bundles that can still be downloaded are kept; parts left behind by a saved (READY) recording are listed (D-155) |
 | `infra/backup/backup.sh` (`KEEP_DAYS=N` to prune) | daily | Database dump into the private storage under `backups/db/` with its SHA-256 (D-058) |
@@ -185,14 +187,16 @@ and run `celery -A app.worker worker -Q celery` plus a one-slot
 one worker with `-Q celery,exports`. Docker Compose and AWS do this. With `EXPORTS_QUEUE=exports`
 and no worker on `exports`, exports stay QUEUED.
 
+The tracker for each requirement is BUILD_STATUS.md; this table is the short view.
+
 | Item | Requirement | Status |
 |---|---|---|
-| Infrastructure configuration in repository | OPS-002 | NOT STARTED |
-| Database backups + restore test | OPS-004, SEC-008 | NOT STARTED |
+| Infrastructure configuration in repository | OPS-002 | Render: `render.yaml`; AWS: `infra/aws/` and `deploy/aws/`, not applied (D-132) |
+| Database backups + restore test | OPS-004, SEC-008 | Backup and restore commands built and the restore tested in CI; no dump scheduled on Render (OPERATIONS_RUNBOOK.md 3.1) |
 | Object storage lifecycle | OPS-004 | NOT STARTED |
-| Health checks, TLS, domain, DNS | OPS-005 | NOT STARTED (domain: B-09) |
-| Alerting and log retention | OPS-006 | NOT STARTED |
+| Health checks, TLS, domain, DNS | OPS-005 | Live on Render: `https://dubdesk.live` with TLS (B-09 resolved), `/health/live` and `/health/ready` |
+| Alerting and log retention | OPS-006 | Self-check and alert emails built (D-109); log retention open |
 | Rollback procedure | OPS-008 | Written (OPERATIONS_RUNBOOK.md); not rehearsed |
-| Disaster recovery runbook | OPS-008 | NOT STARTED |
-| Incident runbook | OPS-008 | NOT STARTED |
+| Disaster recovery runbook | OPS-008 | Written (OPERATIONS_RUNBOOK.md section 3); not rehearsed |
+| Incident runbook | OPS-008 | Written (OPERATIONS_RUNBOOK.md section 4); not rehearsed |
 | Clean deployment reproduced from this document | OPS-009 | NOT STARTED |

@@ -15,7 +15,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -91,6 +91,9 @@ def create(
             code="TOO_LARGE",
             status_code=422,
         )
+    # Counted and added one request at a time per project, so a burst sent at once cannot pass
+    # the limit (D-163); held until the commit below.
+    db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"exports:{project.id}"})
     open_jobs = db.scalar(
         select(func.count())
         .select_from(ExportJob)

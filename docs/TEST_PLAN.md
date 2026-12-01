@@ -1,7 +1,10 @@
 # Test plan
 
-Status: planned (Phase 0). No test exists yet. Any test not executed is reported as **NOT RUN** with
-the reason, and its requirement is not marked VERIFIED (GEN-007).
+Status: planned in Phase 0; the automated layers now exist (`backend/tests/`, `frontend/src/**/*.test.*`,
+`frontend/e2e/`, `frontend/journeys/`): `make check` runs the backend and frontend tests, `make e2e`
+and `make journeys` the browser ones (README.md). Which test covers which requirement
+and its result: BUILD_STATUS.md. Any test not executed is reported as **NOT RUN** with the reason,
+and its requirement is not marked VERIFIED (GEN-007).
 
 ## 1. Test layers (runbook P, GEN-014)
 

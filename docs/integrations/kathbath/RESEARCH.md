@@ -1,7 +1,9 @@
 # Kathbath / AI4Bharat collection practice - what we could adopt
 
-Researched 2026-11-10 from primary sources (all accessed 2026-11-10). Nothing here is built yet;
-each item needs the owner's choice. Items not confirmed in a source are marked NOT VERIFIED.
+Researched 2026-11-10 from primary sources (all accessed 2026-11-10). At the time nothing here was
+built; each item needs the owner's choice, and some have been built since in their own form (for
+example speaker details D-143, the QC checklist D-146, participant minutes D-095, payments D-137).
+Items not confirmed in a source are marked NOT VERIFIED.
 
 ## How Kathbath was collected
 

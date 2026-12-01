@@ -38,7 +38,7 @@ or `npm audit` in CI) takes its fixed release at once, through `exclude-newer-pa
 | Python types | mypy | 2.4.0 | uv.lock |
 | UI library | react | 19.3.1 | package-lock.json |
 | UI rendering | react-dom | 19.3.1 | package-lock.json |
-| Routing | react-router | 8.5.0 | package-lock.json |
+| Routing | react-router | 8.5.3 | package-lock.json |
 | Build tool | vite | 8.3.5 | package-lock.json |
 | Language | typescript | 6.0.3 | package-lock.json |
 | Unit tests | vitest | 5.0.5 | package-lock.json |
@@ -46,7 +46,7 @@ or `npm audit` in CI) takes its fixed release at once, through `exclude-newer-pa
 | Component tests | @testing-library/react | 16.3.3 | package-lock.json |
 | Accessibility checks | axe-core | 4.14.0 | package-lock.json |
 | JS lint | eslint | 9.39.5 | package-lock.json |
-| TS lint rules | typescript-eslint | 8.72.0 | package-lock.json |
+| TS lint rules | typescript-eslint | 8.74.0 | package-lock.json |
 | Accessibility lint | eslint-plugin-jsx-a11y | 6.10.2 | package-lock.json |
 | Formatter | prettier | 3.9.10 | package-lock.json |
 | Browser tests | @playwright/test | 1.64.1 | package-lock.json |

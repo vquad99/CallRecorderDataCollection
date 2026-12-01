@@ -215,9 +215,13 @@ def require(perm: Perm) -> Callable[[Principal], Principal]:
 
 
 def csrf_protect(request: Request) -> None:
-    """Double-submit check on every state-changing request under /api/v1."""
+    """Double-submit check on every state-changing request under /api/v1. A browser that says the
+    request comes from another site (Sec-Fetch-Site) is refused first: the app calls its API from
+    its own origin only, so this is a second lock behind the token (D-163)."""
     if request.method not in UNSAFE_METHODS:
         return
+    if request.headers.get("sec-fetch-site", "").lower() in ("cross-site", "same-site"):
+        raise AppError("Request from another site refused", code="CSRF_FAILED", status_code=403)
     cookie = request.cookies.get(CSRF_COOKIE, "")
     header = request.headers.get(CSRF_HEADER, "")
     if not cookie or not header or not tokens_equal(cookie, header):

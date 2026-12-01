@@ -3,7 +3,7 @@
 // like /tasks/new?project=../users?x= must not make the page call another part of the API.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { seg } from "./client";
+import { isId, seg } from "./client";
 import { getProject, listExports, listMembers } from "./projects";
 import { getTask } from "./work";
 
@@ -19,6 +19,15 @@ describe("API paths", () => {
     expect(seg("6f1c2d3e-0000-4000-8000-000000000001")).toBe(
       "6f1c2d3e-0000-4000-8000-000000000001",
     );
+  });
+
+  it("never sends . or .. as a path segment, which the browser would fold away (D-163)", () => {
+    expect(seg("..")).toBe("%252E%252E");
+    expect(seg(".")).toBe("%252E");
+    expect(seg("a.b")).toBe("a.b");
+    expect(isId("6f1c2d3e-0000-4000-8000-000000000001")).toBe(true);
+    expect(isId("..")).toBe(false);
+    expect(isId("6f1c2d3e-0000-4000-8000-000000000001/x")).toBe(false);
   });
 
   it("keeps an id taken from a link inside its own segment", async () => {

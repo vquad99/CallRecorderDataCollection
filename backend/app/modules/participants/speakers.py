@@ -147,8 +147,10 @@ def clean(field: str, value: object) -> int | str | None:
             )
         return state
     if kind == "pincode":
-        pincode = value.replace(" ", "")
-        if not _PINCODE.match(pincode):
+        # Every kind of space and line break is dropped, and the whole value must be the six
+        # digits: a line break at the end gave a 500 (security assessment 2026-12-01, D-163).
+        pincode = "".join(value.split())
+        if not _PINCODE.fullmatch(pincode):
             raise _bad(field, f"{label} must be 6 digits and cannot start with 0")
         return pincode
     choices = {

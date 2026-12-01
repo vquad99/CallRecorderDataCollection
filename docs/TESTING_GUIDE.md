@@ -28,19 +28,19 @@ One person can test every role: sign out (top right) and sign in as the next rol
 | # | Sign in as | Do this | You should see |
 |---|---|---|---|
 | 1 | Project Admin | **Projects → Test project → Overview**. Type a short text in **Consent form text**. Click **Save project**. | The text is saved. |
-| 2 | Project Admin | **Participants → Add participant**. Add two people with **your own email addresses**. **Language code**: choose one from the list. | Each gets a code such as P000001. |
-| 3 | Project Admin | Click **Send** next to each participant. | An email "Consent form for Test project" arrives at each address. |
+| 2 | Project Admin | **Participants**, choose Test project, **Add participant**. Add two people with **your own email addresses**: **Name or label**, **Email address**, **Language** (from the list) and every box marked *. | Each gets a code such as P000001, and the message says **Consent form emailed.** |
+| 3 | (Participant) | Look in each inbox. Nobody clicks Send: the form is emailed when a person is added. | An email "Consent form for Test project" arrives at each address. |
 | 4 | (Participant) | Open each email's link. Tick **I have read and understood this form**. Click **I agree**. | The page shows **You agreed**. |
-| 5 | Project Admin | **Participants**. Click **Approve** for both. | The consent shows **Agreed** and **Approved**. |
-| 6 | Project Admin | **Tasks → New task**. Project **Test project**, mode **Face-to-face**, the two participants. Click **Create task**. | A task such as T000001 with status **Draft**. |
+| 5 | Project Admin | **Participants**: look at the **Consent form** column. | **Agreed** for both. It counts at once: nobody approves it. |
+| 6 | Project Admin | **Tasks → New task**. Project **Test project**, **Participant A** and **Participant B**, **Moderator**: **Assign later**. Click **Create task**. | A task such as T000001 with status **Draft**. |
 | 7 | Project Admin | On the task page, **Assign moderator**: choose Test Moderator. Click **Assign**. | Status **Assigned**. |
 | 8 | Moderator | **Tasks** → open the task. Click **Start session**. | Status **In progress**. |
-| 9 | Moderator | **Record consent**: click **Consent given** for both participants. | Both show consent given. |
+| 9 | Moderator | Look at the **Participants** table on the right of the task page. | **Agreed** for both. Consent comes from their own forms: there is nothing to tick. |
 | 10 | Moderator | **Open the recorder** (same box) **→ Allow microphone** (allow in the browser) **→ Start recording**. Talk for 1 to 2 minutes. **Stop and save**. | **Recording saved**, with the files listed. |
-| 11 | Moderator | Open the task again. In **Check your recording**, click **Listen**, then **Send to QC**. | Status **Audio QC**. |
-| 12 | Project Admin | Open the task. **Audio quality**: choose Test QC Executive. Click **Assign QC**. | The QC Executive is shown. |
+| 11 | Moderator | On the same screen, fill the **Device details** of both people if asked and click **Save device details**. Click **Listen**, then **Send to QC**. | Status **Audio QC**. |
+| 12 | Project Admin | Open the task. | The **Summary** shows Test QC Executive: QC is assigned by itself. **Audio quality → Assign QC** changes it. |
 | 13 | QC Executive | **Tasks** → open the task. Read the check results. Click **Listen**. | The recording plays. |
-| 14 | QC Executive | **Your decision → Pass: send to the admin for final approval → Save decision**. | Status **Admin review**. |
+| 14 | QC Executive | Under **QC checklist**, click **Yes** or **No** for every question. Under **Your decision**, click **Pass**. | Status **Admin review**. |
 | 15 | Project Admin | Open the task. In **Final approval**, click **Listen**, then **Approve**. | Status **Approved**. |
 | 16 | Project Admin | **Recordings →** the download icon in the row (**Download with consent form**). | Three files download: the audio (.wav), the consent record (.html) and the details file (.json). |
 | 17 | Client Viewer | Open the **Dashboard**. | **Collection progress** shows the recorded and approved time. |
@@ -49,31 +49,32 @@ One person can test every role: sign out (top right) and sign in as the next rol
 
 | # | Check | How | You should see |
 |---|---|---|---|
-| A | Return and record again | Repeat steps 6 to 13 with a new task. At step 14 choose **Return: record again**, reason **re record**. | Status **Returned**. The Project Admin sets it back to **Assigned** (**Change status**), and the Moderator records again. |
-| B | Reject | At step 14 choose **Fail: reject the recording** with a reason. | Status **Rejected**. |
+| A | Record again | Repeat steps 6 to 10 with a new task. At step 11 click **Record again** instead of **Send to QC**, and record once more. | The older recording stays under **Recordings**, greyed, tagged **Rejected by moderator – recorded again**. QC sees only the new one. |
+| B | Reject | At step 14 click **Reject** and give a **Reason**. | Status **Rejected** (final). |
 | C | Consent refused | At step 4 click **I do not agree**. | The Participants list shows **Did not agree**. |
 | D | Roles are limited | Sign in as Client Viewer and look at the menu. | Only **Dashboard** and **Projects**; no Tasks, Participants or Users. |
 | E | Quiet recording | Record 30 seconds of silence. | The automatic check flags silence (**Listen and decide** or **Failed**). |
 | F | Private link | Open a participant's consent link in a private window after they answered. | Their own page only: no other participant, no staff pages. |
-| G | Many tasks at once | **Tasks → New task**, choose Test project. Under **Add many tasks**, paste the first line `participant_a,participant_b,mode,priority,due_date,moderator` and one line with your two participant codes and `test.moderator@dubdesk.live` as moderator. **Check rows**, then **Add 1 tasks**. | **1 tasks added**; the new task is **Assigned** to Test Moderator. |
+| G | Many tasks at once | **Tasks → New task**, choose Test project. Under **Add many tasks**, paste the first line `participant_a,participant_b,mode,priority,due_date,moderator` and one line with your two participant codes and the test Moderator's email as moderator. **Check rows**, then **Add 1 task**. | **1 task added.** The new task is **Assigned** to Test Moderator. |
 
 ## Phone-call test (needs the TxContact logins and one agent seat)
 
-Use two phones you own. The Moderator must be signed in to their TxContact agent screen.
+Use two phones you own. The portal signs the Moderator's phone seat in by itself (no Chirp app):
+after P1, the top of the Moderator's page must say **Phone line: Ready**.
 
 | # | Sign in as | Do this | You should see |
 |---|---|---|---|
-| P1 | Super Admin | **Users → Test Moderator → Phone calls**. Type the TxContact agent seat (for example 70001). Click **Save agent seat**. | **Agent seat saved.** |
-| P2 | Project Admin | Add two participants **with phone numbers** (Indian mobile numbers, +91). **Tasks → New task**, mode **Telephony**. Assign Test Moderator. | Status **Assigned**. |
+| P1 | Super Admin | **Users → Test Moderator → Phone calls**. Type the TxContact seat in **Seat number** (for example 70001) and its password in **Seat password**. Click **Save phone seat**. | **Phone seat saved.** |
+| P2 | Project Admin | Use a project whose recording type is phone calls (Test project is face-to-face), with Test Moderator and Test QC Executive in its team. Add two participants **with phone numbers** (Indian mobile numbers, +91) who agree to the consent form (steps 2 to 5). **Tasks → New task** in that project. Assign Test Moderator. | Status **Assigned**. |
 | P3 | Moderator | Open the task. **Start session**, then **Start call**. | **On the call**, and the first phone rings. The history shows what TxContact answered. |
-| P4 | Moderator | In the TxContact screen, add the second number. In the platform tick **Participant A is on the call** and **Participant B is on the call**. Mute yourself; tick **I am muted and listening**. | The ticks stay. **Close call** becomes active. |
-| P5 | Moderator | **Record consent**: **Consent given** for both. Let them talk for a minute. Click **Close call**. | **Fetching the recording**; within a few minutes **Check the call recording**. |
-| P6 | Moderator | Click **Listen**, then **Send to QC**. | The recording plays. Status **Audio QC**. The automatic check does not fail on channels. |
+| P4 | Moderator | When A answers, click **A answered – call B**. When B answers, click **B answered – start recording**. Mute yourself and listen. | B's phone rings into the same call. The recording starts at the second click. |
+| P5 | Moderator | Let them talk for a minute. Click **Stop and close call**. | **Fetching the recording**; within a few minutes **Check the call recording**. |
+| P6 | Moderator | Fill the **Device details** of both people if asked (**Save device details**). Click **Listen**, then **Send to QC**. | The recording plays. Status **Audio QC**. The automatic check does not fail on channels. |
 | P7 | Project Admin | Open **Phone calls** in the menu. | The call is counted; **All calls** lists it with **Recording stored**. **Download calls (CSV)** saves the list. |
 | P8 | Project Admin | Continue from step 12 of the main test (QC, approval, download). | The details file (.json) has a **call** section. |
 
 Extra phone checks: start a call and click **Cancel this call → No answer** (a new call can be
-started); let a call sit after **Close call** with TxContact's recording login wrong (after the
+started); let a call sit after **Stop and close call** with TxContact's recording login wrong (after the
 search window the call shows **Needs a person** with the reason, and can be cancelled).
 
 Please tell us what you see at P3 to P5: whether the second number can be added, whether both
@@ -81,7 +82,7 @@ people hear each other with the moderator muted, and whether the recording has b
 
 ## Not in this version
 
-Downloads for the Client Viewer, transcription and installing as an app. Phone calls are built but
+Downloads for the Client Viewer, and transcription. Phone calls are built but
 have not been tried on the TxContact account yet: treat the phone-call test above as the first trial.
 
 ## Reporting a problem

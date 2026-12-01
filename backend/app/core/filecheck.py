@@ -43,10 +43,13 @@ _ACTIVE_NAMES = frozenset(
 _NAME = re.compile(rb"/[A-Za-z0-9#]+")
 _HEX = re.compile(rb"#([0-9A-Fa-f]{2})")
 _STREAM = re.compile(rb"stream\r?\n")
-# Decompressing is bounded: a small file that expands without end is refused, not followed.
-_MAX_STREAM_BYTES = 20 * 1024 * 1024
-_MAX_TOTAL_BYTES = 60 * 1024 * 1024
+# Decompressing is bounded: a small file that expands without end is refused, not followed. A
+# scan's object streams hold a few kilobytes of dictionaries; the limits leave a wide margin and
+# keep one upload's check to a few seconds of work at most (D-163).
+_MAX_STREAM_BYTES = 8 * 1024 * 1024
+_MAX_TOTAL_BYTES = 24 * 1024 * 1024
 _MAX_STREAMS = 2000
+_MAX_NAMES = 200_000
 
 
 def _refuse(message: str = _REFUSED) -> AppError:
@@ -78,25 +81,48 @@ def _check_jpeg(data: bytes) -> None:
         raise _refuse()
 
 
+def _name(raw: bytes) -> bytes:
+    """One PDF name lowercased, with #xx escapes undone (/J#61vaScript is /JavaScript)."""
+    if b"#" in raw:
+        raw = _HEX.sub(lambda m: bytes([int(m.group(1), 16)]), raw)
+    return raw.lower()
+
+
 def _names(chunk: bytes) -> set[bytes]:
-    """PDF names in `chunk`, lowercased, with #xx escapes undone (/J#61vaScript is /JavaScript)."""
-    found = set()
-    for raw in _NAME.findall(chunk):
-        found.add(_HEX.sub(lambda m: bytes([int(m.group(1), 16)]), raw).lower())
-    return found
+    """The PDF names in a short `chunk` (one object's dictionary)."""
+    return {_name(m.group(0)) for m in _NAME.finditer(chunk)}
 
 
-def _split(data: bytes) -> tuple[bytes, list[bytes]]:
-    """The PDF without its stream bodies (the dictionaries, where actions are named), and the
-    object streams (/Type /ObjStm: more dictionaries, compressed) decompressed within the limits.
-    Other streams (page drawing, pictures) are skipped: their bytes are not names, and reading
-    picture data as text would find "/JS" in it by chance."""
+class _Count:
+    """The names read so far in one document: a scan holds a few thousand, so far more than that
+    is a file made to keep the check busy (D-163)."""
+
+    def __init__(self) -> None:
+        self.names = 0
+
+
+def _check_names(chunk: bytes, count: _Count) -> None:
+    """Refuses `chunk` at its first active name, reading one name at a time: nothing is collected,
+    so a file of millions of names costs no memory (D-163)."""
+    for match in _NAME.finditer(chunk):
+        count.names += 1
+        if count.names > _MAX_NAMES:
+            raise _refuse()
+        if _name(match.group(0)) in _ACTIVE_NAMES:
+            raise _refuse()
+
+
+def _split(data: bytes, count: _Count) -> bytes:
+    """The PDF without its stream bodies (the dictionaries, where actions are named). The object
+    streams (/Type /ObjStm: more dictionaries, compressed) are decompressed within the limits and
+    checked one by one as they come, then dropped (D-163). Other streams (page drawing, pictures)
+    are skipped: their bytes are not names, and reading picture data as text would find "/JS" in
+    it by chance."""
     outside: list[bytes] = []
-    objects: list[bytes] = []
     total = 0
     pos = 0
-    for count, match in enumerate(_STREAM.finditer(data)):
-        if count >= _MAX_STREAMS:
+    for index, match in enumerate(_STREAM.finditer(data)):
+        if index >= _MAX_STREAMS:
             raise _refuse()
         if match.start() < pos:
             continue  # "stream" inside a body already skipped
@@ -120,9 +146,9 @@ def _split(data: bytes) -> tuple[bytes, list[bytes]]:
         total += len(plain)
         if total > _MAX_TOTAL_BYTES:
             raise _refuse()
-        objects.append(plain)
+        _check_names(plain, count)
     outside.append(data[pos:])
-    return b"".join(outside), objects
+    return b"".join(outside)
 
 
 PADDING = bytes([0, 9, 10, 12, 13, 32])  # NUL, tab, line feed, form feed, CR, space
@@ -133,12 +159,11 @@ def _check_pdf(data: bytes) -> None:
     # Every complete PDF ends with %%EOF; whitespace or zero padding may follow.
     if b"%%EOF" not in data.rstrip(PADDING)[-2048:]:
         raise _refuse(_DAMAGED)
-    outside, objects = _split(data)
+    count = _Count()
+    outside = _split(data, count)
     if any(tag in outside.lower() for tag in _MARKUP):
         raise _refuse()
-    for chunk in (outside, *objects):
-        if _names(chunk) & _ACTIVE_NAMES:
-            raise _refuse()
+    _check_names(outside, count)
 
 
 def check_document(data: bytes, content_type: str) -> None:

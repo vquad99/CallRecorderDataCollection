@@ -487,8 +487,12 @@ def request_password_reset(
 def reset_password(
     db: Session, settings: Settings, token: str, new_password: str, ip: str | None
 ) -> None:
+    # Locked while it is used: of two uses sent at the same moment, the second waits and then
+    # finds the link used (D-163); only one sets the password.
     record = db.scalar(
-        select(PasswordResetToken).where(PasswordResetToken.token_hash == hash_token(token))
+        select(PasswordResetToken)
+        .where(PasswordResetToken.token_hash == hash_token(token))
+        .with_for_update()
     )
     now = datetime.now(UTC)
     if record is None or record.used_at is not None or record.expires_at <= now:
@@ -526,7 +530,9 @@ def change_password(
     current: str,
     new: str,
     ip: str | None,
-) -> None:
+) -> str:
+    """Returns the session's new token: the browser that changed the password keeps its session
+    under a new cookie, and the old cookie value stops working (D-163)."""
     user = _user(db, user_id)
     # Guessing the password through a signed-in session is throttled like sign-in (AUTH-009).
     _account_lock(db, user.email)
@@ -541,6 +547,10 @@ def change_password(
     check_password_policy(settings, new, user.email)
     user.password_hash = hash_password(new)
     revoke_sessions(db, user.id, except_session=session_id)
+    token = new_token()
+    db.execute(
+        update(UserSession).where(UserSession.id == session_id).values(token_hash=hash_token(token))
+    )
     audit.record(
         db,
         action="auth.password_changed",
@@ -550,6 +560,7 @@ def change_password(
         ip=ip,
     )
     db.commit()
+    return token
 
 
 # ---------------------------------------------------------------- MFA (AUTH-008)

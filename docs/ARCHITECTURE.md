@@ -1,8 +1,12 @@
 # Architecture
 
-Status: proposed (Phase 0). Nothing is built. Items marked **NOT VERIFIED** depend on a telephony
-provider that has not been selected (DECISIONS.md B-01). Related: DATABASE.md, API_CONTRACT.md,
-SECURITY.md, AUDIO_SPECIFICATION.md, DEPLOYMENT.md, TECH_STACK.md.
+Status: proposed in Phase 0; the system is now built and live (README.md, BUILD_STATUS.md). Where
+the built system differs from this plan, the decisions log is the truth. The main differences:
+the phone provider is TxContact, which has no webhooks, so the platform polls for recordings
+(D-101, docs/integrations/txcontact/API_NOTES.md); background jobs run on two queues (section 9,
+D-155); AI transcription is not built. Items marked **NOT VERIFIED** are still unproven on a real
+call. Related: DATABASE.md, API_CONTRACT.md, SECURITY.md, AUDIO_SPECIFICATION.md, DEPLOYMENT.md,
+TECH_STACK.md.
 
 ## 1. Shape (ARCH-001)
 
@@ -42,14 +46,19 @@ backend/
   app/api/router.py           mounts module routers under /api/v1
   app/db/                     base.py, session.py, migrations/ (Alembic)
   app/modules/<module>/       models, schemas, service, router per module
-  app/adapters/               telephony/, asr/, storage/  - the only place provider code lives
+  app/adapters/               telephony.py, txcontact.py - the only place provider code lives
+                              (the storage client is app/core/storage.py)
+  app/cli.py, app/worker.py   operations commands (DEPLOYMENT.md section 5); Celery worker
   pyproject.toml, Dockerfile
   tests/                      pytest (outside app/, never shipped in the image - D-021)
 frontend/
   src/{app,api,auth,components,features,layouts,routes,styles,test}
   public/  (manifest.webmanifest, icons)
   package.json, vite.config.ts, tsconfig.json
-infra/                        docker-compose (local), nginx, deployment configuration
+  nginx.conf, Dockerfile      the web server image
+infra/                        docker-compose (local), backup scripts, AWS Terraform (infra/aws/)
+deploy/aws/                   the AWS server's own files (D-132)
+tools/                        repository checks run by CI (check_repo.py, requirements_checklist.py)
 docs/
 ```
 
@@ -181,6 +190,11 @@ issued after a permission check.
 | exports | build export packages with manifest and checksums; expire old bundles |
 
 Every job stores status, attempts and last error; bounded retries; permanent failures visible to admins.
+
+Built (D-155): two queues, not five. `celery` takes recording processing, phone-call recording
+fetches and emails; export bundles go to the queue `EXPORTS_QUEUE` names (`exports` on Docker
+Compose and AWS, one bundle at a time). There is no webhook or ASR queue. Details: DEPLOYMENT.md
+section 5.
 
 ## 10. Environments
 

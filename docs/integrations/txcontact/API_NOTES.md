@@ -2,8 +2,8 @@
 
 Offered by DesiCrew / Telenetix by email on 2026-11-13 and chosen by the owner the same day
 (D-101). The adapter (`backend/app/adapters/txcontact.py`) uses only the two sources below
-(GEN-005). **Nothing here has been tested on the TxContact account yet.** Items marked NOT
-VERIFIED must be settled by the first real call.
+(GEN-005). **No phone call has been made through the TxContact account yet** (the tests below
+rang no phone). Items marked NOT VERIFIED must be settled by the first real call.
 
 ## Sources
 
@@ -55,8 +55,9 @@ time-based UUID) is not the session id (random UUIDs): a call cannot be found by
 | Download the recording | `GET /txrecord/download/{filename}` | Response format not described. |
 
 Authentication for the recording service is an API key in the `Authorization` header. The
-description does not say the word before the token (`Token`, `Bearer`, `JWT` or none): NOT
-VERIFIED, set by `TXCONTACT_AUTH_SCHEME` (default `Token`, the Django REST framework default).
+description does not say the word before the token (`Token`, `Bearer`, `JWT` or none). The test
+of 2026-11-15 settled it: `Basic` with the record login, the default of `TXCONTACT_AUTH_SCHEME`
+since D-111.
 
 ## What limits the design
 
@@ -143,7 +144,8 @@ NOT VERIFIED until the first live test, and what to change if the guess is wrong
 2. Can the agent add B as a conference and leave, with A and B still connected and recorded?
 3. Recording format: answered 2026-11-18, WAV, stereo, 16 kHz. Still open: who is on which
    channel (agent, A, B), and can A and B be on separate channels?
-4. Which word goes before the token in the `Authorization` header?
+4. Which word goes before the token in the `Authorization` header? Settled by the test of
+   2026-11-15: `Basic`.
 5. Time zone of `sl_start_time`; do `sl_from`/`sl_to` hold the customer's number?
 6. Can the dialer carry a reference of ours (one of `sl_ref_field1..20`)?
 7. Concurrent calls (we need 50), price per minute, where recordings are stored and for how long.
@@ -152,7 +154,8 @@ NOT VERIFIED until the first live test, and what to change if the guess is wrong
 ## Configuration
 
 `TXCONTACT_BASE_URL`, `TXCONTACT_DIALER_USERNAME`, `TXCONTACT_DIALER_PASSWORD`,
-`TXCONTACT_CAMPAIGN_REF` (default `dc-record-call`), `TXCONTACT_SOURCE` (default `webapi`),
+`TXCONTACT_CAMPAIGN_REF` (default `dc-new-call`), `TXCONTACT_ATTACH_CAMPAIGN_REF` (default
+`dc-attach-call`, D-111), `TXCONTACT_SOURCE` (default `webapi`),
 `TXCONTACT_RECORD_USER`, `TXCONTACT_RECORD_PASSWORD`, `TXCONTACT_AUTH_SCHEME`,
 `TXCONTACT_TIMEZONE`, `TXCONTACT_CLOCK_AHEAD_MINUTES` (D-131), `TELEPHONY_FETCH_MINUTES`; for the
 seat sign-in (D-133) `TXCONTACT_AGENT_URL` (empty: `TXCONTACT_BASE_URL` with wss:// and

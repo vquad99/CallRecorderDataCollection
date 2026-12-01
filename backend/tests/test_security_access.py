@@ -629,7 +629,7 @@ CASES: list[Case] = [
         lambda e, s: f"/api/v1/projects/{s.project}/members",
         {SA, PA},
         Perm.PROJECTS_VIEW,
-        lambda e, s, who: {"user_id": e.spare_user},
+        lambda e, s, who: {"user_id": e.spare_user, "email": "spare@example.org"},
     ),
     case(
         "DELETE",

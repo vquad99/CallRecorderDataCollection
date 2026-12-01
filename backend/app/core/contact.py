@@ -44,7 +44,7 @@ def normalize_phone(raw: str) -> str:
     phone = _PHONE_JUNK.sub("", raw.strip())
     if phone.startswith("00"):
         phone = "+" + phone[2:]
-    if not _PHONE.match(phone):
+    if not _PHONE.fullmatch(phone):
         raise AppError(
             "Phone number must be in international format, e.g. +91 98765 43210",
             code="INVALID_PHONE",

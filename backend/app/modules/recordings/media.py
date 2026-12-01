@@ -207,6 +207,11 @@ class ProviderAudio:
     bit_depth: int
 
 
+# A phone recording has one or two channels at a telephone or studio rate: anything far outside
+# that is refused before it is decoded (D-163).
+MAX_DECODE_CHANNELS = 8
+MAX_DECODE_RATE = 192_000
+
 _SUBTYPE_BITS = {
     "PCM_S8": 8,
     "PCM_U8": 8,
@@ -220,10 +225,12 @@ _SUBTYPE_BITS = {
 }
 
 
-def decode_to_float_wav(src: Path, out: Path) -> ProviderAudio:
+def decode_to_float_wav(src: Path, out: Path, max_seconds: int | None = None) -> ProviderAudio:
     """Decode any file libsndfile reads (WAV incl. mu-law/A-law, MP3, FLAC, Ogg) to a 32-bit float
     WAV at its own rate with all its channels. The samples are decoded, not changed: no
-    resampling, gain or mixing. Raises ValueError for a format it cannot read."""
+    resampling, gain or mixing. Raises ValueError for a format it cannot read, or for audio
+    longer than `max_seconds` or with an unlikely rate or channel count: a small compressed file
+    must not unpack into gigabytes on the worker's disk (D-163)."""
     import soundfile
 
     try:
@@ -244,7 +251,20 @@ def decode_to_float_wav(src: Path, out: Path) -> ProviderAudio:
             channels=channels,
             bit_depth=_SUBTYPE_BITS.get(str(handle.subtype), 0),
         )
+        if not (1 <= channels <= MAX_DECODE_CHANNELS and 1 <= rate <= MAX_DECODE_RATE):
+            raise ValueError(
+                f"The provider's file has {channels} channel(s) at {rate} Hz, which is not a "
+                "phone recording"
+            )
+        limit = max_seconds * rate if max_seconds else None
+        too_long = ValueError(f"The provider's recording is longer than {max_seconds} seconds")
+        if limit is not None and handle.frames > limit:
+            raise too_long
+        written = 0
         for block in handle.blocks(blocksize=1 << 16, dtype="float32", always_2d=True):
+            written += len(block)
+            if limit is not None and written > limit:
+                raise too_long  # the declared length can be wrong: the decoded one counts
             dst.write(np.ascontiguousarray(block, dtype="<f4").tobytes())
     try:
         write_float_wav(raw, out, rate, channels)

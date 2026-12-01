@@ -417,6 +417,6 @@ def file_name(session: ProviderSession) -> str:
     ext = session.rec_ext.strip().lstrip(".")
     if name and "." not in name and re.fullmatch(r"[A-Za-z0-9]{1,5}", ext):
         name = f"{name}.{ext}"
-    if not _SAFE_FILENAME.match(name) or ".." in name:
+    if not _SAFE_FILENAME.fullmatch(name) or ".." in name:
         raise ProviderError("TxContact reported a recording file name that is not safe to use")
     return name

@@ -5,6 +5,10 @@ Phase 0 documents; no application code exists, so nothing is built. Database, AP
 the PLANNED locations (ARCHITECTURE.md, DATABASE.md, API_CONTRACT.md), not existing code.
 Check result: `docs/evidence/phase0/traceability_check.txt`.
 
+This is the Phase 0 map, kept for its requirement wording (later changes name their decision). Its
+**Built** and **BLOCKED** counts are those of 2026-11-09. What is built and tested now: BUILD_STATUS.md,
+and in plain words REQUIREMENTS_CHECKLIST.md.
+
 ## Summary by module
 
 | Prefix | Module | Requirements | Built | BLOCKED |

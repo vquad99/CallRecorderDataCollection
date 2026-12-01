@@ -13,9 +13,11 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { Call } from "../../api/telephony";
 import { fakeApi, ME, renderAt, signedInAs, type Handler } from "../../test/fakeApi";
 import { FakeAgentManager, FakeSocket } from "../../test/fakeWebSocket";
 import { ALL_PERMISSIONS, DEVICE_DETAILS, TASK, USER, worldHandlers } from "../../test/world";
+import { nextAsk } from "./CallCard";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -184,6 +186,43 @@ describe("phone calls on the task page", () => {
       expect(box.getByLabelText(/^Note$/)).toHaveValue("echo on the line");
       expect(box.getByLabelText(/^Reason/)).toHaveValue("POOR_QUALITY");
       expect(screen.queryByText("Loading the phone call")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks again just after the server's next look for the recording (D-163)", () => {
+    const now = Date.parse("2026-11-13T10:20:00Z");
+    const waiting = (nextLook: string | null) =>
+      call("WAITING_FOR_RECORDING", { next_fetch_at: nextLook }) as unknown as Call;
+    expect(nextAsk([call("DIALLING") as unknown as Call], now)).toBe(5000);
+    expect(nextAsk([waiting(null)], now)).toBe(30_000);
+    expect(nextAsk([waiting("2026-11-13T10:20:10Z")], now)).toBe(12_000);
+    expect(nextAsk([waiting("2026-11-13T10:19:00Z")], now)).toBe(5000); // overdue: soon
+    expect(nextAsk([waiting("2026-11-13T10:30:00Z")], now)).toBe(30_000); // far: half a minute
+  });
+
+  it("asks about a call waiting for its recording every half minute, not every 5 seconds", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const api = fakeApi(
+        signedInAs(ALL_PERMISSIONS, {
+          ...worldHandlers(),
+          "GET /api/v1/tasks/t1": () => [200, PHONE_TASK],
+          "GET /api/v1/tasks/t1/calls": () => [
+            200,
+            [call("WAITING_FOR_RECORDING", { closed_at: "2026-11-13T10:20:00Z" })],
+          ],
+        }),
+      );
+      renderAt("/tasks/t1");
+      await screen.findByRole("button", { name: "Cancel this call" }, { timeout: 5000 });
+      const asked = () => api.calls.filter((c) => c.path === "/api/v1/tasks/t1/calls").length;
+      const before = asked();
+      await vi.advanceTimersByTimeAsync(11_000);
+      expect(asked()).toBe(before);
+      await vi.advanceTimersByTimeAsync(20_000);
+      await waitFor(() => expect(asked()).toBeGreaterThan(before));
     } finally {
       vi.useRealTimers();
     }

@@ -253,7 +253,7 @@ class RequestContextMiddleware:
             return
 
         incoming = Headers(scope=scope).get(REQUEST_ID_HEADER, "")
-        request_id = incoming if _VALID_REQUEST_ID.match(incoming) else uuid.uuid4().hex
+        request_id = incoming if _VALID_REQUEST_ID.fullmatch(incoming) else uuid.uuid4().hex
         token = request_id_var.set(request_id)
         stats = {"queries": 0, "ms": 0.0}
         stats_token = db_stats_var.set(stats)

@@ -57,6 +57,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/api/v1/openapi.json" if docs else None,
         redoc_url=None,
         lifespan=lifespan,
+        # No route ends in "/", and the redirect a trailing "/" got was built from the Host the
+        # client sent (D-163): such a path is now simply not found.
+        redirect_slashes=False,
     )
     app.state.settings = settings
     app.state.engine = engine

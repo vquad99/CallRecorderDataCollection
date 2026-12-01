@@ -1,7 +1,7 @@
 # The AWS server (D-132)
 
-One EC2 server in Mumbai runs web (nginx), API, worker, Redis and Caddy (HTTPS) with Docker
-Compose. The database is RDS and the files are in S3. The AWS resources are made by Terraform in
+One EC2 server in Mumbai runs web (nginx), API, worker, exports worker, Redis and Caddy (HTTPS)
+with Docker Compose. The database is RDS and the files are in S3. The AWS resources are made by Terraform in
 `infra/aws/`. The whole procedure, including the move from Render: `docs/DEPLOYMENT_AWS.md`.
 
 | File | What it is |

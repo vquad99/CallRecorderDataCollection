@@ -6,29 +6,21 @@ automatic audio quality check and human QC.
 Status: **Phase 1 live** at **https://dubdesk.live**: face-to-face recording in the browser,
 participants and consent by email, tasks, automatic audio check, QC decisions, downloads with the
 consent record and a details file, project exports (audio, metadata, both, progress report),
-dashboards per role, audit log. Phone-call recording (Phase 2), transcription and app install are
-not built yet. See `docs/BUILD_STATUS.md`
-for the module-by-module state.
-
-## Documents
-
-| Read this | For |
-|---|---|
-| [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | How each role uses the app, in plain language |
-| [docs/TESTING_GUIDE.md](docs/TESTING_GUIDE.md) | Step-by-step test with expected results (for the client) |
-| [docs/HANDOVER.md](docs/HANDOVER.md) | Hosting, domain, email, storage, secrets, accounts, costs, open items, handover steps |
-| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Environments and Render details |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | Decisions and open questions |
-| [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Every requirement |
+dashboards per role, audit log, install as an app. Phone calls through TxContact are built but no
+real call has been made yet; transcription is not built. See
+[docs/BUILD_STATUS.md](docs/BUILD_STATUS.md) for the module-by-module state, and
+[Documentation](#documentation) below for every document.
 
 ## Layout
 
 ```
-backend/    FastAPI application, Alembic migrations, pytest tests
-frontend/   React + TypeScript (Vite), Vitest and Playwright tests
-infra/      Docker Compose for local services
-tools/      repository checks used by CI
-docs/       requirements, architecture, decisions, test plan, evidence
+backend/      FastAPI application, Alembic migrations, pytest tests
+frontend/     React + TypeScript (Vite), Vitest and Playwright tests, browser journeys
+infra/        Docker Compose for local services, backup scripts, AWS Terraform (infra/aws/)
+deploy/aws/   the AWS server's own files (D-132)
+render.yaml   the live copy on Render
+tools/        repository checks used by CI
+docs/         documentation (below)
 ```
 
 ## Prerequisites
@@ -52,6 +44,7 @@ resets) is written as files to `EMAIL_FILE_DIR` instead of being sent.
 
 ```bash
 make backend                  # API on http://127.0.0.1:8000  (health: /health/ready)
+make worker                   # background jobs (recordings, emails, exports); needed while REDIS_URL is set
 make frontend                 # UI on http://localhost:5173 (proxies /api and /health to the API)
 ```
 
@@ -72,3 +65,59 @@ as skipped; CI sets `REQUIRE_DB_TESTS=1`, which turns a missing test database in
 ## Secrets
 
 Never commit `.env`, credential files or keys. `.env.example` holds names and safe example values only.
+
+## Documentation
+
+Everything is in [`docs/`](docs/). The documents cite decisions as D-numbers and open questions as
+B-numbers; both are in DECISIONS.md (last group).
+
+### Using the portal (staff and the client)
+
+| Document | For |
+|---|---|
+| [USER_GUIDE.md](docs/USER_GUIDE.md) | How each role uses the portal, screen by screen, in plain language |
+| [TESTING_GUIDE.md](docs/TESTING_GUIDE.md) | A step-by-step test of the live site, with what you should see after each step |
+
+### Running the live system
+
+| Document | For |
+|---|---|
+| [HANDOVER.md](docs/HANDOVER.md) | What is live: hosting, domain, email, storage, where secrets are kept, accounts, costs, open items, handover steps |
+| [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Environments, the Render set-up and its settings, operations commands, background queues |
+| [DEPLOYMENT_AWS.md](docs/DEPLOYMENT_AWS.md) | Moving the live copy to the client's AWS account and running it there (written, not done yet) |
+| [OPERATIONS_RUNBOOK.md](docs/OPERATIONS_RUNBOOK.md) | Rollback, disaster recovery, and what to do when an alert or incident comes |
+
+The AWS files have their own notes: [deploy/aws/README.md](deploy/aws/README.md) (the server) and
+[infra/aws/README.md](infra/aws/README.md) (Terraform).
+
+### Developing
+
+| Document | For |
+|---|---|
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the system is built: modules, repository layout, permission matrix, telephony, storage, jobs |
+| [TECH_STACK.md](docs/TECH_STACK.md) | Pinned versions of every package and image (CI checks them against the lockfiles) |
+| [DATABASE.md](docs/DATABASE.md) | Tables, columns and what each migration changed |
+| [API_CONTRACT.md](docs/API_CONTRACT.md) | Every API endpoint: who may call it, what it answers, its errors |
+| [AUDIO_SPECIFICATION.md](docs/AUDIO_SPECIFICATION.md) | Audio formats, conversion and the automatic quality check |
+| [TEST_PLAN.md](docs/TEST_PLAN.md) | Test layers, audio fixtures, gate checklists and the test catalogue |
+| [TELEPHONY_PROVIDER_EVALUATION.md](docs/TELEPHONY_PROVIDER_EVALUATION.md) | Phone providers compared, and why TxContact |
+| [integrations/](docs/integrations/README.md) | What each provider's own documentation says: [TxContact](docs/integrations/txcontact/API_NOTES.md) (in use), [Exotel](docs/integrations/exotel/API_NOTES.md) (replaced), [Kathbath](docs/integrations/kathbath/RESEARCH.md) (collection practice) |
+
+How to run the browser journeys: [frontend/journeys/README.md](frontend/journeys/README.md).
+
+### Requirements and progress
+
+| Document | For |
+|---|---|
+| [REQUIREMENTS.md](docs/REQUIREMENTS.md) | Every requirement, with its source |
+| [BUILD_STATUS.md](docs/BUILD_STATUS.md) | What is built and tested, per module and per requirement, with evidence in `docs/evidence/` |
+| [REQUIREMENTS_CHECKLIST.md](docs/REQUIREMENTS_CHECKLIST.md) | Each requirement's state in plain words (generated from BUILD_STATUS.md; do not edit by hand) |
+| [REQUIREMENT_TRACEABILITY.md](docs/REQUIREMENT_TRACEABILITY.md) | Where each requirement was planned to be built and tested (the Phase 0 map) |
+| [RUNBOOK_SOURCE.md](docs/RUNBOOK_SOURCE.md) | The build runbook the work follows, copied verbatim |
+
+### Security and decisions
+
+| Document | For |
+|---|---|
+| [SECURITY.md](docs/SECURITY.md) | Security design, every security review and its fixes, open questions |
+| [DECISIONS.md](docs/DECISIONS.md) | Every decision (D-numbers), open questions (B-numbers) and the provider documentation log |

@@ -306,6 +306,9 @@ def assign_qc(
     task = tasks.get_task(db, principal, task_id)
     if not _can_manage(principal, task):
         raise forbidden()
+    # Locked and read again, as giving the task a moderator does: the two at the same moment
+    # cannot make one person both its moderator and its QC (D-163).
+    tasks.lock_task(db, task)
     if task.status not in QC_ASSIGNABLE:
         raise AppError(
             f"A {task.status} task cannot get a QC Executive", code="TASK_LOCKED", status_code=409

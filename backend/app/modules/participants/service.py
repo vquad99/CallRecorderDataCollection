@@ -318,6 +318,10 @@ def refuse_duplicate_phone(
     (`digest` from phone_hash), named by code when the caller may see them. `hidden_too` False
     (an import's preview): only people the caller can see are reported, so a preview of 500 rows
     cannot test numbers against other projects; Add still refuses them."""
+    if hidden_too:
+        # One number checked and added at a time, until the caller's commit: two Adds of the same
+        # number sent at once cannot both pass the check (D-163).
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"phone:{digest}"})
     query = select(Participant).where(
         Participant.phone_hash == digest, Participant.deleted_at.is_(None)
     )
@@ -339,7 +343,12 @@ def refuse_duplicate_phone(
             return
         # One person keeps one participant ID across projects, so a duplicate has to be refused;
         # every refusal that touches another project is audited, so probing numbers is visible,
-        # and a caller gets only so many a day (D-160).
+        # and a caller gets only so many a day (D-160). Counted one request at a time per caller,
+        # so a burst sent at once cannot pass the limit (D-163).
+        db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+            {"k": f"duplicate-probe:{principal.user_id}"},
+        )
         today = db.scalar(
             select(func.count())
             .select_from(AuditLog)

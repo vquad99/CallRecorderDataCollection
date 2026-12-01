@@ -1,6 +1,8 @@
 # Audio specification
 
-Status: planned (Phase 0). Requirement IDs: AUDIO-*, FTF-*, AQC-*, TEL-016..017, TEL-026.
+Status: planned in Phase 0; face-to-face and the automatic audio check are built, phone calls are
+built for TxContact (section 2, item 6) but not yet tried on a real call. Requirement IDs: AUDIO-*,
+FTF-*, AQC-*, TEL-016..017, TEL-026.
 
 ## 1. Targets
 

@@ -542,7 +542,7 @@ def _store_recording(
             derived = Path(tmp) / "derived.wav"
             size = provider.download(session, raw, settings.telephony_max_download_bytes)
             record_event(db, call, "DOWNLOADED", f"Downloaded {mask(name)} ({size} bytes)")
-            heard = media.decode_to_float_wav(raw, decoded)
+            heard = media.decode_to_float_wav(raw, decoded, settings.max_recording_seconds)
             info = media.inspect_wav(decoded)
             if info.data_bytes == 0:
                 raise ValueError("the provider's recording holds no audio")

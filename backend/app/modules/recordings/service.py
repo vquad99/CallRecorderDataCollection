@@ -98,6 +98,18 @@ def start(
     open_one = open_recording(db, task.id)
     if open_one is not None:
         raise _recording_open(open_one.id)
+    # A finished recording still being processed moves the task to Recorded in a moment: a second
+    # one started now could be finished after QC and approval and replace what they heard (D-163).
+    if db.scalar(
+        select(Recording.id)
+        .where(Recording.task_id == task.id, Recording.state.in_(("UPLOADED", "PROCESSING")))
+        .limit(1)
+    ):
+        raise AppError(
+            "The last recording is still being processed. Wait a moment, then try again.",
+            code="RECORDING_PROCESSING",
+            status_code=409,
+        )
     rec = Recording(
         id=uuid.uuid4(),
         task_id=task.id,
@@ -199,6 +211,22 @@ def _require_state(rec: Recording, states: tuple[str, ...]) -> None:
         )
 
 
+def _require_task_recording(task: Task) -> None:
+    """Parts are taken and a recording is finished only while its task is being recorded, or was
+    put on hold while it was. Once the task moved on to Recorded, QC or approval, a recording left
+    open can no longer become the task's delivered one in place of what QC and the admin heard
+    (D-163)."""
+    if task.status == "IN_PROGRESS" or (
+        task.status == "ON_HOLD" and task.held_from == "IN_PROGRESS"
+    ):
+        return
+    raise AppError(
+        "This task is no longer being recorded, so this recording cannot be changed",
+        code="TASK_NOT_RECORDING",
+        status_code=409,
+    )
+
+
 def put_chunk(
     db: Session,
     settings: Settings,
@@ -237,6 +265,7 @@ def put_chunk(
     # parts with one number cannot both be written to storage. Held until the commit.
     db.refresh(rec, with_for_update=True)
     _require_state(rec, ("RECORDING",))
+    _require_task_recording(task)
     existing = db.scalar(
         select(RecordingChunk).where(
             RecordingChunk.recording_id == rec.id, RecordingChunk.seq == seq
@@ -303,6 +332,9 @@ def complete(
     db: Session, principal: Principal, recording_id: uuid.UUID, chunk_count: int, ip: str | None
 ) -> Recording:
     rec, task = _owned_open(db, principal, recording_id, OPEN_STATES, or_task_moderator=True)
+    # Locked and read again, as a status change takes it: an approval at the same moment is seen.
+    tasks.lock_task(db, task)
+    _require_task_recording(task)
     stored = set(
         db.scalars(select(RecordingChunk.seq).where(RecordingChunk.recording_id == rec.id)).all()
     )

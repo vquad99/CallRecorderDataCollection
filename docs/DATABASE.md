@@ -1,6 +1,8 @@
 # Database design
 
-Status: proposed (Phase 0). No migration exists yet. PostgreSQL + Alembic (DB-003).
+Status: proposed in Phase 0; built since through migrations 0001 to 0040
+(`backend/app/db/migrations/versions/`). Each later change has its own section below, with its
+migration and decision. PostgreSQL + Alembic (DB-003).
 
 ## 1. Conventions (DB-002)
 

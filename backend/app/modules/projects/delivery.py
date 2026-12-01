@@ -87,7 +87,7 @@ def clean_audio_name_pattern(pattern: str) -> str:
         if token not in AUDIO_NAME_TOKENS:
             known = ", ".join("{" + t + "}" for t in AUDIO_NAME_TOKENS)
             raise _invalid(f"{{{token}}} is not a token of the audio file name. Use {known}")
-    if not _SAFE.match(_TOKEN.sub("", text)):
+    if not _SAFE.fullmatch(_TOKEN.sub("", text)):
         raise _invalid(
             "Between the tokens, the audio file name takes only letters, digits, _ and -"
         )

@@ -423,7 +423,11 @@ export const removeExport = (id: string, jobId: string) =>
   apiRequest<ExportJob>(`${base(id)}/exports/${seg(jobId)}`, { method: "DELETE" });
 export const listCandidates = (id: string, search: string) =>
   apiRequest<Candidate[]>(`${base(id)}/member-candidates${query({ search })}`);
-export const addMember = (id: string, userId: string) =>
-  apiRequest<null>(`${base(id)}/members`, { method: "POST", body: { user_id: userId } });
+/** The email the picker found the person by goes with the id (D-163). */
+export const addMember = (id: string, userId: string, email: string) =>
+  apiRequest<null>(`${base(id)}/members`, {
+    method: "POST",
+    body: { user_id: userId, email },
+  });
 export const removeMember = (id: string, userId: string) =>
   apiRequest<null>(`${base(id)}/members/${seg(userId)}`, { method: "DELETE" });

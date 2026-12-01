@@ -47,13 +47,13 @@ TRANSFER = TransferConfig(
 )
 MAX_PARTS = 10_000  # S3 (and Wasabi) take at most this many parts for one object
 # A stream (an export bundle) has no size known in advance, so its part size cannot grow with it:
-# 32 MB parts allow 312.5 GiB (exports stop below that, bundle.MAX_BUNDLE_BYTES). At most 4 parts
-# wait in memory (about 128 MB), which a small worker can hold.
+# 32 MB parts allow 312.5 GiB (exports stop below that, bundle.MAX_BUNDLE_BYTES). At most 2 parts
+# wait in memory (about 64 MB), which a 512 MB worker running two jobs can hold (D-163).
 STREAM_TRANSFER = TransferConfig(
-    multipart_threshold=32 * _MB, multipart_chunksize=32 * _MB, max_concurrency=4
+    multipart_threshold=32 * _MB, multipart_chunksize=32 * _MB, max_concurrency=2
 )
 # Not an argument of boto3's TransferConfig: set once made (the default, 10, is 320 MB here).
-STREAM_TRANSFER.max_in_memory_upload_chunks = 4
+STREAM_TRANSFER.max_in_memory_upload_chunks = 2
 STREAM_MAX_BYTES = STREAM_TRANSFER.multipart_chunksize * MAX_PARTS
 # What S3 answers for an object that is not there.
 MISSING_CODES = ("404", "NoSuchKey", "NotFound")
@@ -168,8 +168,11 @@ class S3Storage:
         held whole in memory or on disk. Returns its size and SHA-256. A failure while the parts
         are produced ends the upload and leaves no object behind. At most STREAM_MAX_BYTES."""
         reader = _PartsReader(parts)
+        # Buffered, so one read gives what was asked for: the raw reader gives one part (about
+        # 1 MB) per read, which boto3 took for a small file and then read whole into memory and
+        # sent in one piece (D-163). Size and hash are still taken from the raw reader.
         self._client.upload_fileobj(
-            reader,
+            io.BufferedReader(reader, buffer_size=_MB),
             self._bucket,
             self._key(key),
             ExtraArgs={"ContentType": content_type},

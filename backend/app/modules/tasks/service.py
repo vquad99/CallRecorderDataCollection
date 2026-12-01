@@ -301,6 +301,18 @@ def transition(
             reason_code=reason_code,
             comment=comment,
         )
+        # The final word on a recording is never its maker's: D-088 keeps them out of QC, and the
+        # admin review is held to the same rule (D-163), for a Super Admin too.
+        if (
+            task.status == "ADMIN_REVIEW"
+            and actor_id is not None
+            and actor_id in recording_people(db, task)
+        ):
+            raise AppError(
+                "The person who records a session cannot give it the final approval",
+                code="SAME_PERSON",
+                status_code=422,
+            )
         _record_transition(db, task, target, actor_id, reason_code, comment, ip)
         if target == "AUDIO_QC":
             auto_assign_qc(db, task)

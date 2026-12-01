@@ -11,7 +11,9 @@ import { useResource } from "./useResource";
 export function usePolling<T>(
   load: () => Promise<T>,
   deps: readonly unknown[],
-  everyMs: number,
+  // How often to ask; it can depend on what is on screen, so a slow change is not asked about as
+  // often as a quick one (D-163).
+  everyMs: number | ((data: T) => number),
   keepGoing: (data: T) => boolean,
 ) {
   const { state, reload, replace } = useResource(load, deps);
@@ -29,11 +31,14 @@ export function usePolling<T>(
       .catch(() => undefined);
   }, [replace]);
   const moving = state.status === "loaded" && keepGoing(state.data);
+  // A number, so a new function on each render does not restart the timer.
+  const interval =
+    state.status === "loaded" && typeof everyMs === "function" ? everyMs(state.data) : everyMs;
   useEffect(() => {
-    if (!moving) return;
+    if (!moving || typeof interval !== "number") return;
     const timer = window.setInterval(() => {
       if (!document.hidden) void refresh();
-    }, everyMs);
+    }, interval);
     const shown = () => {
       if (!document.hidden) void refresh();
     };
@@ -42,6 +47,6 @@ export function usePolling<T>(
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", shown);
     };
-  }, [moving, refresh, everyMs]);
+  }, [moving, refresh, interval]);
   return { state, reload, replace, refresh };
 }

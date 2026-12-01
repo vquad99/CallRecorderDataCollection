@@ -134,6 +134,24 @@ def test_large_file_round_trip_uses_multipart_and_stays_intact(
     assert _sha((tmp_path / "back.wav").read_bytes()) == _sha(data)
 
 
+def test_a_stream_made_in_small_pieces_is_sent_in_parts_not_held_whole(store: Store) -> None:
+    """An export bundle is written in pieces of about 1 MB (exports/bundle.py). They must still go
+    up as a multipart upload: read one piece at a time, boto3 took the stream for a small file and
+    held all of it in memory before one PUT (D-163)."""
+    pieces = [
+        os.urandom(1024 * 1024) for _ in range(STREAM_TRANSFER.multipart_chunksize // 2**20 + 4)
+    ]
+    size, digest = store.storage.put_stream(
+        "exports/pieces.zip", iter(pieces), content_type="application/zip"
+    )
+    whole = b"".join(pieces)
+    assert (size, digest) == (len(whole), _sha(whole))
+    etag = store.raw.head_object(Bucket=store.bucket, Key=f"{store.prefix}exports/pieces.zip")[
+        "ETag"
+    ]
+    assert etag.strip('"').endswith("-2"), etag  # two parts: a multipart upload
+
+
 def test_a_stream_is_stored_as_it_is_produced_and_a_broken_one_leaves_nothing(
     store: Store,
 ) -> None:

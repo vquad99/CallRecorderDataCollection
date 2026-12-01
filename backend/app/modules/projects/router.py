@@ -579,6 +579,9 @@ def member_candidates(
 
 class MemberBody(BaseModel):
     user_id: uuid.UUID
+    # The person's full email, as the picker found them: needed from everyone but a Super Admin
+    # (D-163), so an id alone does not add someone.
+    email: str | None = Field(default=None, max_length=320)
 
 
 @router.post("/{project_id}/members", status_code=204)
@@ -589,7 +592,9 @@ def add_member(
     principal: CurrentPrincipal,
     db: DbSession,
 ) -> None:
-    service.add_member(db, principal, project_id, body.user_id, client_ip(request))
+    service.add_member(
+        db, principal, project_id, body.user_id, client_ip(request), email=body.email
+    )
 
 
 @router.delete("/{project_id}/members/{user_id}", status_code=204)

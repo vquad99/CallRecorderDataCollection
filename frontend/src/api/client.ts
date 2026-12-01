@@ -61,8 +61,19 @@ export interface Page<T> {
 }
 
 /** One path segment of an API address, encoded: an id taken from the address bar cannot add
- *  segments, ".." or a query of its own (security audit 2026-11-23, D-160). */
-export const seg = (value: string | number): string => encodeURIComponent(String(value));
+ *  segments, ".." or a query of its own (security audit 2026-11-23, D-160). "." and ".." are
+ *  folded away by the browser even when encoded, so they are sent as a plain (unknown) id instead
+ *  and the call stays on its own address (D-163). */
+export const seg = (value: string | number): string => {
+  const text = String(value);
+  if (text === "." || text === "..") return text.replace(/\./g, "%252E");
+  return encodeURIComponent(text);
+};
+
+/** A UUID, as every id in this app is: a value taken from the address bar is used only if it is
+ *  one (D-163). */
+export const isId = (value: string): boolean =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
 /** "?a=1&b=x" from the given values; empty and missing values are left out. */
 export function query(params: Record<string, string | number | boolean | undefined>): string {

@@ -1,7 +1,9 @@
 # Telephony provider evaluation
 
-Status: NOT STARTED. No provider has been researched, contacted or tested in this project.
-Every cell below is **NOT VERIFIED** until it carries an official documentation URL with access date
+Status: twelve providers researched from their own documentation (2026-11-10, below); Exotel chosen
+first (D-070), then **TxContact** chosen by the owner on 2026-11-13 (D-101, last section). The call
+flow is built for TxContact, but no real call has been made, so the proof of capability (Gate 5) is
+still open. Every cell below is **NOT VERIFIED** until it carries an official documentation URL with access date
 (saved under docs/integrations/<provider>/) or a written provider answer, plus test evidence where the
 item is testable (TEL-021, TEL-022, GEN-005).
 
@@ -9,9 +11,10 @@ At least two providers must be evaluated. A cheap advertised plan or a marketing
 
 ## Candidates
 
-None selected. Earlier informal conversation outside this project mentioned Exotel, TeleCMI, Ozonetel,
-Jio Business and Tata Tele Business Services; none of their claims has been checked here and none is
-assumed. The owner chooses the shortlist (DECISIONS.md B-01).
+At the start (Phase 0) none was selected. Earlier informal conversation outside this project
+mentioned Exotel, TeleCMI, Ozonetel, Jio Business and Tata Tele Business Services; none of their
+claims has been checked here and none is assumed. The owner chooses the shortlist (DECISIONS.md
+B-01). Since then: desk research and TxContact, below.
 
 ## Criteria (runbook H1)
 
@@ -45,7 +48,9 @@ BLOCKED and alternatives are presented.
 
 ## Result
 
-No result. Telephony requirements TEL-001..038 are BLOCKED (BUILD_STATUS.md).
+No proof-of-capability result yet. TxContact was chosen (D-101) and the call flow is built and
+tested against a stand-in; the first real call is outstanding. The state of TEL-001..038 is in
+BUILD_STATUS.md.
 
 ## Desk research, 2026-11-10 (official pages only; nothing tested yet)
 
@@ -109,7 +114,13 @@ published API description (docs/integrations/txcontact/API_NOTES.md); nothing te
 | 12 | Recording format and sample rate | NOT VERIFIED (examples mention .wav and .mp4) |
 | 13-18 | Retention, cost, contract, browser client, hosting, plan | NOT VERIFIED (ask) |
 
-Because B joins and the moderator leaves inside TxContact, the platform cannot enforce the
+Since this table (TxContact's later emails): B is rung into the call by the platform with a
+second campaign, `dc-attach-call` (D-111), not from the agent screen; the recording search
+answers and downloads with the record login (tested 2026-11-15, D-111); TxContact states its
+recordings are WAV, stereo, 16 kHz (D-134). None of this is proven by a real call yet
+(docs/integrations/txcontact/API_NOTES.md).
+
+Because the moderator leaves inside TxContact, the platform cannot enforce the
 specification's call sequence (TEL-014). The owner accepted this (D-101). Gate 5 needs one real
 call that shows: A rings and reaches the seat, B can be added, the recording is found by the
 search and downloads, and its format.

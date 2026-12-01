@@ -89,7 +89,7 @@ in time. Render makes a new database: point `ccp-api` and `ccp-worker` at it (th
 `fromDatabase` does this when the name is kept), then run the checks in 2.3.
 
 To restore on the Docker Compose set-up: `infra/backup/restore.sh <key>` (it checks the dump's
-checksum, stops backend and worker, restores, starts them again). List dumps with
+checksum, stops the backend and both workers, restores, starts them again). List dumps with
 `python -m app.cli backup-list`.
 
 After any restore: recordings stored after the backup was taken have files but no rows.
@@ -109,10 +109,11 @@ its own keys is not set up). A deleted or lost file cannot be brought back.
 
 ### 3.3 The encryption key is lost (`DATA_ENCRYPTION_KEY`)
 
-Phone numbers, email addresses of participants and two-step secrets are encrypted with it.
-Without it they cannot be read; nothing else is affected. A copy is kept where DEPLOYMENT.md
-section 3 says. If it is truly lost: set a new key, ask every admin to set up two-step sign-in
-again (`reset-mfa`), and re-enter participants' contact details.
+Phone numbers, email addresses of participants, two-step secrets and phone seat passwords (D-130)
+are encrypted with it. Without it they cannot be read; nothing else is affected. A copy is kept
+where DEPLOYMENT.md section 3 says. If it is truly lost: set a new key, ask every admin to set up
+two-step sign-in again (`reset-mfa`), re-enter participants' contact details and save each
+moderator's seat password again.
 
 To change the key on purpose: put the new key **first** in `DATA_ENCRYPTION_KEY` (comma, then
 the old one), deploy, run `python -m app.cli rotate-keys`, then remove the old one.
@@ -129,7 +130,7 @@ the old one), deploy, run `python -m app.cli rotate-keys`, then remove the old o
 
 ### 3.5 An admin cannot sign in
 
-- Forgot the password: **Forgot password** on the sign-in page, or another Super Admin clicks
+- Forgot the password: **Forgot your password?** on the sign-in page, or another Super Admin clicks
   **Send password link** on the user's page.
 - Lost the authenticator: another Super Admin clicks **Reset two-step sign-in** on the user's
   page. The last Super Admin: `python -m app.cli reset-mfa <email>` in the `ccp-api` shell.

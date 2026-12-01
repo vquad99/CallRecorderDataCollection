@@ -6,6 +6,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
+import { isId } from "../../api/client";
 import { getProject, listAllProjects, listMembers } from "../../api/projects";
 import {
   createTask,
@@ -169,7 +170,11 @@ export function TaskCreatePage() {
   const navigate = useNavigate();
   // Opened from a project's Tasks tab: that project is already chosen.
   const [params] = useSearchParams();
-  const [projectId, setProjectId] = useState(params.get("project") ?? "");
+  // Only a real id from the link: anything else leaves the project to be chosen (D-163).
+  const [projectId, setProjectId] = useState(() => {
+    const linked = params.get("project") ?? "";
+    return isId(linked) ? linked : "";
+  });
   const [mode, setMode] = useState("");
   // The people chosen, kept whole: a new search does not drop them from their lists.
   const [a, setA] = useState<Participant | null>(null);

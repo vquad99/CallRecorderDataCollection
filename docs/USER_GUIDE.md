@@ -1,7 +1,7 @@
 # User guide
 
-Conversation Collection records two-person conversations, face to face, in the web browser. It
-keeps each participant's consent, checks the sound quality on its own, and lets a person approve
+Conversation Collection records two-person conversations, face to face in the web browser or over
+a phone call (section 7a). It keeps each participant's consent, checks the sound quality on its own, and lets a person approve
 or reject every recording.
 
 Website: **https://dubdesk.live**. Use a current Google Chrome or Microsoft Edge on a computer.
@@ -141,7 +141,7 @@ a page to close it.
 | 3 | In progress | Moderator | Starts the task |
 | 4 | Recorded | Moderator | The recording is saved and checked automatically; the Moderator listens, then clicks **Send to QC** (or **Record again**) |
 | 5 | Audio QC | QC Executive | Answers the QC checklist, then Pass (goes to the admin), Reject, or Send back for consent |
-| 6 | Admin review | Project Admin | Listens and gives the final word: **Approve** or **Reject** with a reason |
+| 6 | Admin review | Project Admin | Listens and gives the final word: **Approve** or **Reject** with a reason. Not the person who recorded it: another admin gives the final word |
 | 7 | Approved | - | Done; the recording can be downloaded with its consent form |
 
 If a project has **QC pass is the final approval** ticked (the project's **Rules**), step 6 is

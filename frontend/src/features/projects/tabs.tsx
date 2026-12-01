@@ -357,7 +357,7 @@ export function TeamTab() {
                         disabled={busy !== null}
                         onClick={() =>
                           void run(async () => {
-                            await api.addMember(project.id, c.user_id);
+                            await api.addMember(project.id, c.user_id, c.email);
                             setCandidates(candidates.filter((x) => x.user_id !== c.user_id));
                             members.reload();
                             return `${c.email} added.`;

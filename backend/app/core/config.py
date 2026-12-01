@@ -285,6 +285,14 @@ class Settings(BaseSettings):
                 raise ValueError("PUBLIC_APP_URL must use https in production")
             if self.cookie_secure is False:
                 raise ValueError("COOKIE_SECURE cannot be false in production")
+            # Two settings that would quietly weaken the live site are refused (D-163).
+            if self.require_admin_mfa is False:
+                raise ValueError("REQUIRE_ADMIN_MFA cannot be false in production")
+            if self.log_level == "DEBUG":
+                raise ValueError(
+                    "LOG_LEVEL=DEBUG is not allowed in production: libraries then log request "
+                    "details"
+                )
             if not self.storage_configured:
                 raise ValueError(
                     "production needs STORAGE_BUCKET, and both storage keys or neither "

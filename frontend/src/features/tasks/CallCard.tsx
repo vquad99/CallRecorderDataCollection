@@ -33,13 +33,28 @@ import type { OnTaskChange } from "./TaskDetailPage";
 import { WorkCard } from "./WorkCard";
 
 const REFRESH_MS = 5000;
+const WAITING_MS = 30_000;
 
-/** Calls of a task, fetched again every few seconds while one is still moving on its own. */
+/** How soon to ask again: every few seconds while a call rings. While a recording is awaited,
+ *  just after the server's next look for it (`next_fetch_at`; the first is 30 seconds after the
+ *  call, then less often, telephony/fetch.py), at most every half minute: asking every 5 seconds
+ *  meanwhile only used the person's data (D-163). */
+export function nextAsk(calls: tel.Call[], now = Date.now()): number {
+  if (calls.some((c) => c.state === "DIALLING")) return REFRESH_MS;
+  const looks = calls
+    .filter((c) => c.state === "WAITING_FOR_RECORDING" && c.next_fetch_at)
+    .map((c) => Date.parse(c.next_fetch_at ?? ""))
+    .filter(Number.isFinite);
+  if (looks.length === 0) return WAITING_MS;
+  return Math.min(WAITING_MS, Math.max(REFRESH_MS, Math.min(...looks) - now + 2000));
+}
+
+/** Calls of a task, fetched again while one is still moving on its own. */
 function useCalls(taskId: string) {
   return usePolling(
     () => tel.listCalls(taskId),
     [taskId],
-    REFRESH_MS,
+    (calls) => nextAsk(calls),
     (calls) => calls.some((c) => tel.MOVING.includes(c.state)),
   );
 }

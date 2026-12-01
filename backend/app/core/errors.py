@@ -12,7 +12,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.logging import request_id_var
@@ -116,8 +116,31 @@ async def _database_unavailable(_: Request, exc: Exception) -> JSONResponse:
     )
 
 
+async def _integrity_conflict(_: Request, exc: Exception) -> JSONResponse:
+    """The database refused a change that clashes with another (most often the same thing saved
+    twice at the same moment): 409, not 500. Only the rule's name is logged, never the values the
+    database quotes back, which can be an email address (D-163)."""
+    orig = getattr(exc, "orig", None)
+    diag = getattr(orig, "diag", None)
+    logging.getLogger("app.errors").warning(
+        "database_conflict",
+        extra={
+            "constraint": getattr(diag, "constraint_name", None),
+            "error_type": type(orig).__name__ if orig is not None else type(exc).__name__,
+        },
+    )
+    return JSONResponse(
+        error_body(
+            "CONFLICT",
+            "This clashes with a change made at the same moment. Reload the page and try again.",
+        ),
+        status_code=409,
+    )
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AppError, _app_error)
     app.add_exception_handler(StarletteHTTPException, _http_error)
     app.add_exception_handler(RequestValidationError, _validation_error)
     app.add_exception_handler(OperationalError, _database_unavailable)
+    app.add_exception_handler(IntegrityError, _integrity_conflict)

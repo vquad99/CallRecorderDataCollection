@@ -291,7 +291,10 @@ def test_a_project_admin_cannot_add_a_super_admin_by_id(people: dict[str, Any]) 
     refused = pa.post(f"/api/v1/projects/{own.id}/members", json={"user_id": str(root.id)})
     assert refused.status_code == 404, refused.text
     assert (
-        pa.post(f"/api/v1/projects/{own.id}/members", json={"user_id": str(mod.id)}).status_code
+        pa.post(
+            f"/api/v1/projects/{own.id}/members",
+            json={"user_id": str(mod.id), "email": "mod@example.org"},
+        ).status_code
         == 204
     )
     # A Super Admin may still add one.

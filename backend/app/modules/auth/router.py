@@ -260,11 +260,13 @@ class ChangeBody(BaseModel):
 def change(
     body: ChangeBody,
     request: Request,
+    response: Response,
     principal: CurrentPrincipal,
     db: DbSession,
     settings: AppSettings,
 ) -> None:
-    service.change_password(
+    # The session goes on under a new cookie; the old value stops working (D-163).
+    token = service.change_password(
         db,
         settings,
         principal.user_id,
@@ -273,6 +275,8 @@ def change(
         body.new_password,
         client_ip(request),
     )
+    max_age = settings.session_absolute_hours * 3600
+    _set_cookie(response, settings, SESSION_COOKIE, token, http_only=True, max_age=max_age)
 
 
 class SessionOut(BaseModel):

@@ -1,7 +1,9 @@
 # Security
 
-Status: sections 1, 2, 6 and 9 implemented and tested (Phases 2-4, Option B); the rest planned. Requirement IDs: SEC-*, AUTH-*, ROLE-*, STOR-*,
-TEL-012..013, TEL-035, PWA-004, PWA-007, OPS-003.
+Status: sections 1, 2, 6 and 9 implemented and tested (Phases 2-4, Option B). Most of sections 3
+to 5 and 7 has been built since; the reviews in 9a to 9j record what changed. Still planned: AI
+transcription (section 3) and parts of section 8 (B-04, B-14). Requirement IDs:
+SEC-*, AUTH-*, ROLE-*, STOR-*, TEL-012..013, TEL-035, PWA-004, PWA-007, OPS-003.
 
 ## 1. Authentication
 
@@ -338,6 +340,33 @@ checks of the live site. No Critical, High or Medium finding; the 14 Low ones ar
 Still for the owner: the production bucket's privacy and key scope, the two test encryption keys
 in git history against the live key, rotating the keys shared during setup, switching on the app
 role and ClamAV (docs/DEPLOYMENT.md).
+
+## 9j. Security assessment, 2026-12-01 (D-163)
+
+Attack surface, sign-in and sessions, access control, injection, script injection, requests to
+other servers, files, API rules, business logic, races and configuration, tested on a local
+copy with read-only checks of the live site. No Critical or High finding; what was found is
+fixed:
+
+| Rule | Where it is kept | Test |
+|---|---|---|
+| A recording is finished only while its task is being recorded; no second one while the last is processed | `recordings/service.py` | tests/test_security_review_5.py |
+| Whoever recorded a task does not give it the final approval | `tasks/service.py` `transition` | same |
+| A reset or invitation link works once, even sent twice at once | `auth/service.py` `reset_password` | same |
+| One phone number, one exports limit and one daily duplicate limit, even for requests sent at once | `participants/service.py`, `exports/jobs.py` | same |
+| A database clash is 409, and the values it quotes never reach the log | `core/errors.py`, `core/logging.py` | same |
+| Inputs match as a whole (a line break after a PIN code) | `participants/speakers.py` and the other checks | same |
+| A provider recording is refused before it unpacks into more than the longest recording | `recordings/media.py` | same |
+| A PDF is checked one name at a time, its object streams one by one, within tight limits (a crafted file took 0.7 GB) | `core/filecheck.py` | same |
+| No redirect built from the Host header; requests from other sites refused | `main.py`, `auth/deps.py` | same |
+| A Project Admin adds a member only with the email the picker found | `projects/service.py` `add_member` | same |
+| A password change gives the session a new cookie | `auth/service.py`, `auth/router.py` | same |
+| Production refuses `REQUIRE_ADMIN_MFA=false` and `LOG_LEVEL=DEBUG` | `core/config.py` | same |
+| "." and ".." never reach an API path; a task link's project is used only if it is an id | `frontend/src/api/client.ts` | src/api/paths.test.ts |
+| Packages: react-router 8.5.3, typescript-eslint 8.74.0, cross-spawn 7.1 | `frontend/package-lock.json` | `npm audit`: 0 |
+
+Still for the owner (as in 9i): switching on the app role and ClamAV, rotating the keys shared
+during setup.
 
 ## 10. Open security questions
 
