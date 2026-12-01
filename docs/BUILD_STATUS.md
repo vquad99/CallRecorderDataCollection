@@ -32,10 +32,10 @@ test in TEST_PLAN.md. It does not mean anything is built.
 | PWA | PWA | 9 | Yes | n/a | n/a | Yes | Yes | No | IN PROGRESS | Built (D-110); installing by a person, a live update and phone layouts still to check |
 | Foundation (Phase 1) | FND | 29 | Yes | Yes | Yes | Yes | Yes | Yes | IN PROGRESS | Gate 1 approved; FND-027 done in Phase 2 |
 | Database model | DB | 6 | Yes | No | Yes | No | Yes | No | IN PROGRESS | Tables arrive phase by phase |
-| Deployment and operations | OPS | 9 | Yes | Yes | Yes | Yes | Yes | No | IN PROGRESS | Self-check, alerts and runbooks built (D-109); the rest waits for hosting decisions (B-04, B-14) |
+| Deployment and operations | OPS | 9 | Yes | Yes | Yes | Yes | Yes | No | IN PROGRESS | Self-check, alerts and runbooks built (D-109); live on Render (D-077); the AWS move waits for the client's access (D-132) |
 | Load and performance | LOAD | 5 | Yes | No | No | No | No | No | NOT STARTED | - |
 | Capacity and configuration | CAP | 5 | Yes | Yes | Yes | Yes | Yes | No | IN PROGRESS | Load-test parts in Phase 10 |
-| Architecture and stack | ARCH | 5 | Yes | No | No | No | Yes | No | IN PROGRESS | Region decision open (B-04) |
+| Architecture and stack | ARCH | 5 | Yes | No | No | No | Yes | No | IN PROGRESS | Region decided: AWS Mumbai (D-132); the move waits for the client |
 | Product scope | PROD | 4 | Yes | No | No | No | No | No | NOT STARTED | - |
 | Contract and work rules | GEN | 14 | Yes | No | No | No | Yes | No | IN PROGRESS | Ongoing every phase |
 | Build process and tracking | PROC | 9 | Yes | No | No | No | Yes | Yes | IN PROGRESS | Ongoing every phase |
@@ -55,7 +55,7 @@ test in TEST_PLAN.md. It does not mean anything is built.
 | 7 Audio QC, optional AI transcription | IN PROGRESS | 7 | - |
 | 8 Human transcription, transcript QC | WITHDRAWN | 8 | D-062: owner 2026-11-10, no manual transcription |
 | 9 Exports, dashboards | IN PROGRESS | 9 | - (D-105: exports built ahead of Gates 5-6 by owner decision) |
-| 10 Security, PWA, deployment, operations | NOT STARTED | 10 | - |
+| 10 Security, PWA, deployment, operations | IN PROGRESS | 10 | - (security reviews D-064, D-160, D-163; PWA D-110; live on Render since D-077; the AWS move waits for the client, D-132) |
 
 ## Gate 0 checklist (runbook C0.4, spec Gate 0)
 
@@ -393,15 +393,15 @@ test in TEST_PLAN.md. It does not mean anything is built.
 | PWA-007 | Logout clears sensitive local session state. | 10 | n/a | n/a | [x] | [x] TA-PWA-04 | n/a | docs/evidence/phase10/pwa_2026-11-14.txt; frontend/src/pwa/pwa.test.tsx; frontend/e2e/pwa.spec.ts | IMPLEMENTED — AUTOMATED TESTS PASS | Nothing sensitive is kept on the device to clear: the session is a cookie the server ends at sign-out (D-110) |
 | PWA-008 | Installation tested on desktop Chrome and a supported mobile browser. | 10 | n/a | n/a | [x] | n/a | [ ] TM-PWA-01 | docs/evidence/phase10/pwa_2026-11-14.txt; frontend/src/pwa/pwa.test.tsx; frontend/e2e/pwa.spec.ts | IN PROGRESS | Checked by program in Chromium and Edge; not installed by a person on desktop Chrome and a phone (TM-PWA-01) |
 | PWA-009 | Install guidance for supported browsers. | 10 | n/a | n/a | [x] | n/a | [ ] TM-PWA-04 | docs/evidence/phase10/pwa_2026-11-14.txt; frontend/src/pwa/pwa.test.tsx; frontend/e2e/pwa.spec.ts | IN PROGRESS | Guidance on My account (D-110); not read through by a person on each browser (TM-PWA-04) |
-| OPS-001 | Separate local, test/staging and production environments. | 10 | n/a | n/a | n/a | n/a | [ ] TM-OPS-01 | - | BLOCKED | Hosting (B-04) |
-| OPS-002 | Deployed components: frontend, backend, PostgreSQL, Redis, workers, private object storage, reverse proxy/ingress, monitoring and logs; infrastructure configuration in the repository. | 10 | n/a | n/a | n/a | n/a | [ ] TM-OPS-01 | - | BLOCKED | Hosting (B-04) |
-| OPS-003 | Secrets created in a cloud secret manager. | 10 | n/a | n/a | n/a | n/a | [ ] TM-OPS-02 | - | BLOCKED | Hosting (B-04) |
+| OPS-001 | Separate local, test/staging and production environments. | 10 | n/a | n/a | n/a | n/a | [ ] TM-OPS-01 | - | IN PROGRESS | Local, CI and the live copy on Render, one copy for testing and real work by decision (D-077, D-081); TM-OPS-01 not done |
+| OPS-002 | Deployed components: frontend, backend, PostgreSQL, Redis, workers, private object storage, reverse proxy/ingress, monitoring and logs; infrastructure configuration in the repository. | 10 | n/a | n/a | n/a | n/a | [ ] TM-OPS-01 | - | IN PROGRESS | All on Render (render.yaml) with Wasabi storage; the AWS set-up is in infra/aws and deploy/aws (D-132), not applied yet |
+| OPS-003 | Secrets created in a cloud secret manager. | 10 | n/a | n/a | n/a | n/a | [ ] TM-OPS-02 | - | IN PROGRESS | Render's secret settings today; on AWS the server's own .env (DEPLOYMENT_AWS.md 10.7); TM-OPS-02 not done |
 | OPS-004 | Database backups and object storage lifecycle configured. | 10 | n/a | n/a | n/a | [x] TA-STOR-14 | [ ] TM-SEC-03, TM-STOR-02 | docs/evidence/option_o/make_check.txt | IN PROGRESS | Backup commands and restore tested in CI; production schedule and lifecycle wait for B-04, B-14 |
-| OPS-005 | Health checks, TLS, domain and DNS configured. | 10 | n/a | n/a | n/a | n/a | [ ] TM-OPS-02, TM-SEC-01 | - | BLOCKED | Hosting and domain (B-04, B-09) |
+| OPS-005 | Health checks, TLS, domain and DNS configured. | 10 | n/a | n/a | n/a | n/a | [ ] TM-OPS-02, TM-SEC-01 | - | IN PROGRESS | dubdesk.live over HTTPS behind Cloudflare, health checks on Render (D-077); TM-OPS-02 and TM-SEC-01 not recorded |
 | OPS-006 | Monitoring (logs, metrics, error tracking), alerting and log retention configured; alerts work. | 10 | n/a | n/a | n/a | [x] TA-FND-22 | [ ] TM-SEC-04, TM-OPS-02 | docs/evidence/option_o/make_check.txt; docs/evidence/phase10/operations_2026-11-14.txt; backend/tests/test_operation_alerts.py | IN PROGRESS | Self-check, status page and alert emails built (D-109); error tracking and metrics need a service account (B-04); alert address to be set on the live copy; TM-SEC-04, TM-OPS-02 to do |
-| OPS-007 | Database migrations run as a controlled release step. | 10 | n/a | n/a | n/a | n/a | [ ] TM-OPS-03 | - | BLOCKED | Hosting (B-04) |
+| OPS-007 | Database migrations run as a controlled release step. | 10 | n/a | n/a | n/a | n/a | [ ] TM-OPS-03 | - | IN PROGRESS | Render runs `prepare-deploy` (migrations first) before each release (render.yaml); TM-OPS-03 not done |
 | OPS-008 | Rollback procedure, disaster recovery runbook and incident runbook exist. | 10 | n/a | n/a | n/a | n/a | [ ] TM-OPS-04 | docs/OPERATIONS_RUNBOOK.md | IN PROGRESS | Runbooks written (D-109); nobody has rehearsed them (TM-OPS-04) |
-| OPS-009 | Clean deployment reproduced from docs/DEPLOYMENT.md; backup restore tested. | 10 | n/a | n/a | n/a | n/a | [ ] TM-ARCH-03, TM-SEC-03 | - | BLOCKED | Hosting (B-04) |
+| OPS-009 | Clean deployment reproduced from docs/DEPLOYMENT.md; backup restore tested. | 10 | n/a | n/a | n/a | n/a | [ ] TM-ARCH-03, TM-SEC-03 | - | BLOCKED | The AWS move is the first deployment from the docs; it waits for the client's AWS access (D-132) |
 | LOAD-001 | Load test: 50 simultaneous call setups, 50 active conferences, moderator departure from all 50. | 10 | n/a | n/a | n/a | n/a | [ ] TM-LOAD-01 | - | BLOCKED | Telephony provider (B-01) |
 | LOAD-002 | 100 participant legs when moderators join by web/VoIP; leg count recalculated if moderators use phone legs. | 10 | n/a | n/a | n/a | n/a | [ ] TM-LOAD-01, TM-TEL-04 | - | BLOCKED | Telephony provider (B-01) |
 | LOAD-003 | Load test: concurrent recording downloads and uploads, ASR backlog, QC activity, dashboard queries, webhook bursts. | 10 | n/a | n/a | n/a | n/a | [x] TM-LOAD-04 (development server only) | docs/evidence/option_g/load_report.txt | IN PROGRESS | Development-server run done (Option G); production run and telephony load in Phase 10 (CAP-004) |

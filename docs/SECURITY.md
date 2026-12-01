@@ -337,9 +337,8 @@ checks of the live site. No Critical, High or Medium finding; the 14 Low ones ar
 | The app's database role cannot change the audit log (when used) | `db/roles.py`, `cli.py grant-app-role` | same |
 | Import previews do not reveal other projects' phone numbers; probing is limited and reported | `participants/service.py`, `operations/service.py` | same |
 
-Still for the owner: the production bucket's privacy and key scope, the two test encryption keys
-in git history against the live key, rotating the keys shared during setup, switching on the app
-role and ClamAV (docs/DEPLOYMENT.md).
+Still for the owner: switching on the app role and ClamAV (docs/DEPLOYMENT.md). The production
+bucket refuses anonymous listing (checked 2026-12-01, D-163); the owner keeps the keys as they are.
 
 ## 9j. Security assessment, 2026-12-01 (D-163)
 
@@ -365,8 +364,7 @@ fixed:
 | "." and ".." never reach an API path; a task link's project is used only if it is an id | `frontend/src/api/client.ts` | src/api/paths.test.ts |
 | Packages: react-router 8.5.3, typescript-eslint 8.74.0, cross-spawn 7.1 | `frontend/package-lock.json` | `npm audit`: 0 |
 
-Still for the owner (as in 9i): switching on the app role and ClamAV, rotating the keys shared
-during setup.
+Still for the owner (as in 9i): switching on the app role and ClamAV.
 
 ## 10. Open security questions
 

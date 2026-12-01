@@ -77,8 +77,8 @@ deploy.
 Values marked `sync: false` are entered in the dashboard on `ccp-api`, never in `render.yaml`;
 Render asks for them only when a Blueprint is first created and ignores them on later syncs:
 
-- `DATA_ENCRYPTION_KEY`: the line in `~/.config/ccp/render_data_encryption_key` on the development
-  server (keep a copy: without it stored phone numbers and emails cannot be read).
+- `DATA_ENCRYPTION_KEY`: the line in `render_data_encryption_key` (where the secret files are kept:
+  HANDOVER.md section 5; keep a copy: without it stored phone numbers and emails cannot be read).
 - `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`: Wasabi keys.
 - `ADMIN_EMAIL`, `ADMIN_PASSWORD` (12+ characters): the first Super Admin.
 - `PUBLIC_APP_URL`: `https://dubdesk.live` (links in emails are built from it).

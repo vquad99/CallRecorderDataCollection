@@ -10,10 +10,10 @@ process rule), 192 are built with passing automated tests (69 of them also verif
 |---|---:|---|
 | Verified | 69 | built, automated tests pass and checked by hand or accepted at a gate |
 | Built | 123 | built and automated tests pass; not yet checked by hand |
-| Partly built / needs testing | 39 | some of it is built, or it needs a test that is not done yet |
+| Partly built / needs testing | 44 | some of it is built, or it needs a test that is not done yet |
 | Needs fixing | 0 | built but a test fails |
 | Not built | 11 | not started |
-| Blocked | 47 | waiting on a decision or account from the owner or client (see Note) |
+| Blocked | 42 | waiting on a decision or account from the owner or client (see Note) |
 | Withdrawn | 21 | removed by an owner decision (see Note) |
 | Process rule | 23 | how the work is done (GEN, PROC), not a feature of the app |
 
@@ -46,7 +46,7 @@ process rule), 192 are built with passing automated tests (69 of them also verif
 | DASH |  | 4 | 1 |  |  | 1 |  |  |
 | SEC |  | 10 | 2 |  |  | 3 |  |  |
 | PWA |  | 4 | 4 |  | 1 |  |  |  |
-| OPS |  |  | 3 |  |  | 6 |  |  |
+| OPS |  |  | 8 |  |  | 1 |  |  |
 | LOAD |  |  | 2 |  |  | 3 |  |  |
 
 ## GEN
@@ -497,15 +497,15 @@ process rule), 192 are built with passing automated tests (69 of them also verif
 
 | ID | State | Requirement | Note |
 |---|---|---|---|
-| OPS-001 | Blocked | Separate local, test/staging and production environments. | Hosting (B-04) |
-| OPS-002 | Blocked | Deployed components: frontend, backend, PostgreSQL, Redis, workers, private object storage, reverse proxy/ingress, monitoring and logs; infrastructure configuration in the repository. | Hosting (B-04) |
-| OPS-003 | Blocked | Secrets created in a cloud secret manager. | Hosting (B-04) |
+| OPS-001 | Partly built / needs testing | Separate local, test/staging and production environments. | Local, CI and the live copy on Render, one copy for testing and real work by decision (D-077, D-081); TM-OPS-01 not done |
+| OPS-002 | Partly built / needs testing | Deployed components: frontend, backend, PostgreSQL, Redis, workers, private object storage, reverse proxy/ingress, monitoring and logs; infrastructure configuration in the repository. | All on Render (render.yaml) with Wasabi storage; the AWS set-up is in infra/aws and deploy/aws (D-132), not applied yet |
+| OPS-003 | Partly built / needs testing | Secrets created in a cloud secret manager. | Render's secret settings today; on AWS the server's own .env (DEPLOYMENT_AWS.md 10.7); TM-OPS-02 not done |
 | OPS-004 | Partly built / needs testing | Database backups and object storage lifecycle configured. | Backup commands and restore tested in CI; production schedule and lifecycle wait for B-04, B-14 |
-| OPS-005 | Blocked | Health checks, TLS, domain and DNS configured. | Hosting and domain (B-04, B-09) |
+| OPS-005 | Partly built / needs testing | Health checks, TLS, domain and DNS configured. | dubdesk.live over HTTPS behind Cloudflare, health checks on Render (D-077); TM-OPS-02 and TM-SEC-01 not recorded |
 | OPS-006 | Partly built / needs testing | Monitoring (logs, metrics, error tracking), alerting and log retention configured; alerts work. | Self-check, status page and alert emails built (D-109); error tracking and metrics need a service account (B-04); alert address to be set on the live copy; TM-SEC-04, TM-OPS-02 to do |
-| OPS-007 | Blocked | Database migrations run as a controlled release step. | Hosting (B-04) |
+| OPS-007 | Partly built / needs testing | Database migrations run as a controlled release step. | Render runs `prepare-deploy` (migrations first) before each release (render.yaml); TM-OPS-03 not done |
 | OPS-008 | Partly built / needs testing | Rollback procedure, disaster recovery runbook and incident runbook exist. | Runbooks written (D-109); nobody has rehearsed them (TM-OPS-04) |
-| OPS-009 | Blocked | Clean deployment reproduced from docs/DEPLOYMENT.md; backup restore tested. | Hosting (B-04) |
+| OPS-009 | Blocked | Clean deployment reproduced from docs/DEPLOYMENT.md; backup restore tested. | The AWS move is the first deployment from the docs; it waits for the client's AWS access (D-132) |
 
 ## LOAD
 

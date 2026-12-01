@@ -1,12 +1,10 @@
 # Architecture
 
-Status: proposed in Phase 0; the system is now built and live (README.md, BUILD_STATUS.md). Where
-the built system differs from this plan, the decisions log is the truth. The main differences:
-the phone provider is TxContact, which has no webhooks, so the platform polls for recordings
-(D-101, docs/integrations/txcontact/API_NOTES.md); background jobs run on two queues (section 9,
-D-155); AI transcription is not built. Items marked **NOT VERIFIED** are still unproven on a real
-call. Related: DATABASE.md, API_CONTRACT.md, SECURITY.md, AUDIO_SPECIFICATION.md, DEPLOYMENT.md,
-TECH_STACK.md.
+Status: proposed in Phase 0; the system is now built and live (README.md, BUILD_STATUS.md).
+Sections 6 to 10 describe what is built; sections 1 to 5 are the plan it followed, still true
+in shape. Where anything here differs from the decisions log, the log is the truth. AI
+transcription is not built. Related: DATABASE.md, API_CONTRACT.md, SECURITY.md,
+AUDIO_SPECIFICATION.md, DEPLOYMENT.md, TECH_STACK.md.
 
 ## 1. Shape (ARCH-001)
 
@@ -16,26 +14,29 @@ A modular monolith: one backend application, one worker image, one web frontend,
              Browser / installed PWA (React + TypeScript)
                |  HTTPS, session cookie + CSRF token
                v
-         Nginx or managed ingress (TLS, static files, size limits)
+         Cloudflare, then nginx (TLS, static files, size limits, rate limits)
                |
                v
   FastAPI application  /api/v1  ---------------------------------+
   | auth | users | projects | participants | tasks | telephony    |
-  | recording | storage | audio_qc | asr (optional) | exports      |
-  | dashboard | audit | settings                                   |
+  | recordings | audio_qc | exports | payments | dashboard        |
+  | operations | audit | settings | portal (participant page)     |
   +------+-------------------+------------------+-----------------+
          |                   |                  |
      PostgreSQL            Redis           Private S3-compatible storage
-   (all state, no audio)  (queue, limits)  (audio, transcripts, exports)
+   (all state, no audio)  (queue, limits)  (recordings, documents, exports, backups)
          ^                   |
          |                   v
-  Celery workers: webhooks | media | qc | asr | exports
+  Celery workers: celery (recordings, phone-call fetches, emails) | exports
          |
-         +--> Telephony provider API  (only through the telephony adapter)
-         +--> Deepgram API             (only through the ASR adapter; optional per project)
+         +--> TxContact (dialer, recording service): asked, never calls back (section 6)
+         +--> Email (SMTP)
 
-  Telephony provider --signed webhooks--> /api/v1/webhooks/telephony/<provider>
+  Browser phone seat <--WebSocket--> TxContact agent manager (D-133)
 ```
+
+Built as drawn (sections 6 to 10). AI transcription (an `asr` module and queue in the plan) is not
+built.
 
 ## 2. Repository layout (created in Phase 1, runbook D1/D2)
 
@@ -65,8 +66,9 @@ docs/
 ## 3. Stack
 
 See TECH_STACK.md. Baseline (runbook B4): React + TypeScript, FastAPI, PostgreSQL + Alembic,
-Celery + Redis, FFmpeg + a tested Python audio library, private S3-compatible storage (Wasabi in cloud,
-SeaweedFS locally, D-019/D-020),
+Celery + Redis, audio in Python (numpy, soundfile, libsoxr instead of an FFmpeg program, D-040), private
+S3-compatible storage (Wasabi while on Render, S3 on AWS after the move, SeaweedFS locally;
+D-019, D-020, D-132),
 Docker, Nginx or managed ingress, web manifest + service worker; pytest, Vitest + React Testing Library,
 Playwright.
 
@@ -116,45 +118,35 @@ TA-ROLE-01 is generated from this table.
 
 Proposed, not stated by the sources: only Super Admin creates users and projects (D-010).
 
-## 6. Telephony (Module 6) - provider-dependent, NOT VERIFIED
+## 6. Telephony (Module 6): TxContact (D-101)
 
-Adapter interface (runbook I2; internal names, not provider endpoints):
-`start_call_to_a`, `add_b_to_conference`, `join_moderator`, `set_mute`, `start_recording`,
-`moderator_leave`, `end_conference`, `get_recording`, `verify_webhook`.
-Each implementation is written only from the provider's official documentation, recorded in
-docs/integrations/.
+The phone provider is TxContact (Telenetix, through DesiCrew). What its API offers is in
+docs/integrations/txcontact/API_NOTES.md; the platform's side is `backend/app/adapters/txcontact.py`
+and `backend/app/modules/telephony/`. TxContact sends no webhooks: the platform asks.
 
-Call state machine (runbook I3), stored in `call_sessions` with every transition in `call_events`:
+How a call goes (D-111, D-113, D-133):
 
-```
-CREATED -> CALLING_A -> A_CONNECTED -> ADDING_B -> B_CONNECTED -> MODERATOR_CONNECTED
-  -> CONSENT_PENDING -> CONSENT_CONFIRMED -> RECORDING -> MODERATOR_LEFT
-  -> PARTICIPANTS_CONTINUING -> COMPLETED
-any state -> FAILED | CANCELLED (with reason)
-```
+1. The moderator's phone seat (seat number and password, given by a Super Admin) signs in from the
+   browser to TxContact's agent manager; the phone line in the top bar shows **Ready**.
+2. **Start call**, only on a phone task that is In progress and whose two participants agreed to the
+   consent form: TxContact's dialer rings A (campaign `dc-new-call`).
+3. **A answered – call B**: B is rung into the same call (`dc-attach-call`).
+4. **B answered – start recording**; the moderator ticks the checklist (A joined, B joined,
+   moderator muted, quality OK) and closes the call.
+5. The platform looks for the call's recording in TxContact's recording service: first 30 seconds
+   after the call (`TELEPHONY_FIRST_LOOK_SECONDS`), then less often, for up to 60 minutes
+   (`TELEPHONY_FETCH_MINUTES`). When the match is not certain, a person chooses (NEEDS_MATCH).
+6. The file (at most 500 MB; refused when longer than `MAX_RECORDING_SECONDS` once decoded, D-163)
+   is kept as TxContact sent it (`provider-original`), a 16 kHz delivery file is made (`final`,
+   D-101, D-134), the automatic audio check runs and the task becomes Recorded.
 
-Rules: no participant recording before CONSENT_CONFIRMED; consent refusal ends/cancels per project
-policy; moderator departure never ends the conference; only `calls.end` ends it; webhooks may repeat or
-arrive late and are applied idempotently; invalid transitions fail safely.
+Call states (`calls.state`; every step also in `call_events`): DIALLING, then WAITING_FOR_RECORDING,
+then RECORDED; or DIAL_FAILED, CANCELLED (with a reason), NEEDS_MATCH, FETCH_FAILED. One live call
+per task (DIALLING or WAITING_FOR_RECORDING; a unique index), and at most
+`TELEPHONY_MAX_CALLS_PER_TASK_PER_HOUR` (6) calls on a task in an hour.
 
-Moderator path: proposed through the provider's browser (WebRTC) client, so 50 conferences need 100
-phone legs; if the provider has none, the moderator needs a phone leg and the count is 150 (D-008).
-
-Webhooks: verify signature -> store event with unique provider event ID -> acknowledge quickly ->
-process on the `webhooks` queue -> retry transient failures -> dead-letter permanent failures -> visible
-in the admin webhook viewer. Recording URLs from webhooks are fetched only from the provider's allowed
-hosts through the authenticated API (TEL-035).
-
-Channel separation, decided at Gate 5 from evidence:
-
-| Option | How | Status |
-|---|---|---|
-| T1 Provider multi-track recording | one track per participant | NOT VERIFIED |
-| T2 Per-leg recording | A's leg and B's leg recorded separately, aligned by provider timestamps | NOT VERIFIED |
-| T3 Live media streams | each participant's audio streamed to our receiver, written as PCM | NOT VERIFIED |
-| Rejected | provider mixed (mono) recording | cannot be separated; never copied to L/R |
-
-Audio handling for telephony: AUDIO_SPECIFICATION.md section 2.
+NOT VERIFIED: no real call has been made yet. Tests and the browser journeys use a stand-in,
+`backend/tests/fake_txcontact.py`. Audio handling: AUDIO_SPECIFICATION.md section 2.
 
 ## 7. Face-to-face (Module 7)
 
@@ -166,37 +158,44 @@ during recording (nothing kept in browser storage), server assembles the origina
 ## 8. Storage layout (STOR-002)
 
 ```
-<project>/face-to-face/YYYY/MM/DD/<task>/original/
-<project>/face-to-face/YYYY/MM/DD/<task>/derived/
-<project>/telephony/YYYY/MM/DD/<task>/provider-original/
-<project>/telephony/YYYY/MM/DD/<task>/final/
-<project>/transcripts/<task>/
-<project>/metadata/
-<project>/exports/<export>/        (temporary, expiring)
+<project code>/face-to-face/YYYY/MM/DD/<task>/original/chunks/<recording>/<seq>.f32  (removed once saved)
+<project code>/face-to-face/YYYY/MM/DD/<task>/original/<recording>.wav
+<project code>/face-to-face/YYYY/MM/DD/<task>/derived/<recording>_v<n>.wav
+<project code>/telephony/YYYY/MM/DD/<task>/provider-original/<recording>.<ext>
+<project code>/telephony/YYYY/MM/DD/<task>/final/<recording>_v1.wav
+documents/<participant code>/<consent_form|address_proof>/<project code>/<document>
+exports/<project>/<export job>-<attempt>.zip      (expires, EXPORT_BUNDLE_HOURS)
+backups/db/                                       (database dumps with their SHA-256)
+storage-check/                                    (test files of `storage-check`, removed at once)
 ```
 
-Task and export IDs are random UUIDs. Bucket (Wasabi in cloud, SeaweedFS locally): public access blocked, server-side encryption,
-versioning, lifecycle rules per project retention policy. Access only through short-lived signed URLs
-issued after a permission check.
+All under `STORAGE_KEY_PREFIX` (for example `staging/`). Task, recording, export and document ids
+are random UUIDs. Where the files are: Wasabi bucket `callrec57` while the site runs on Render; an
+S3 bucket in the client's AWS account after the move (D-132, DEPLOYMENT_AWS.md); SeaweedFS locally
+and in CI. The bucket is private (public access blocked); on AWS also encrypted, versioned and
+HTTPS only, reached through the server's own role, no keys. People get a file only through a
+5-minute signed link issued after a permission check. Files of closed tasks are deleted by the
+projects' retention rules (`RETENTION_SWEEP_ENABLED`, D-155). `python -m app.cli storage-check`
+proves a bucket works the way the app uses it (D-165).
 
-## 9. Background jobs
+## 9. Background jobs (D-155)
 
 | Queue | Jobs |
 |---|---|
-| webhooks | apply verified provider events, idempotently |
-| media | fetch provider recordings, assemble chunks, build stereo, convert, hash, validate |
-| qc | audio QC (read-only on sources) |
-| asr | transcription through the ASR adapter (Deepgram API); skipped when the project has AI transcription off |
-| exports | build export packages with manifest and checksums; expire old bundles |
+| `celery` (Celery's default) | process face-to-face recordings (join the parts, original, 16 kHz delivery file, measure, automatic audio check); fetch phone-call recordings; send emails |
+| `exports` (`EXPORTS_QUEUE`) | build export bundles (ZIP with manifest and checksums), streamed to storage in parts (D-164); a queue of its own on Docker Compose and AWS, one bundle at a time; on Render the default queue |
 
-Every job stores status, attempts and last error; bounded retries; permanent failures visible to admins.
-
-Built (D-155): two queues, not five. `celery` takes recording processing, phone-call recording
-fetches and emails; export bundles go to the queue `EXPORTS_QUEUE` names (`exports` on Docker
-Compose and AWS, one bundle at a time). There is no webhook or ASR queue. Details: DEPLOYMENT.md
-section 5.
+Besides the queues, every web process runs a sweep at start-up and every
+`RECOVERY_INTERVAL_SECONDS`: it sends recordings left half-done by a stopped process to processing
+again, looks for phone-call recordings that are due, sends stale exports again and, when
+`RETENTION_SWEEP_ENABLED` is on, applies the retention rules once an hour. Each job's state is in the
+database (the recording's or call's state, an export's state and attempts), and problems are listed
+for the Super Admin and emailed as alerts (OPERATIONS_RUNBOOK.md). There is no webhook queue
+(TxContact has no webhooks) and no transcription queue (not built). Details: DEPLOYMENT.md section 5.
 
 ## 10. Environments
 
-local (Docker Compose), test/staging (cloud), production (cloud). Details: DEPLOYMENT.md.
-Capacity claims come only from staging/production load tests (CAP-004).
+Local: Docker Compose (`infra/docker-compose.yml`) or the services run by hand (README.md). CI:
+GitHub Actions (tests, browser journeys, scans). Live: one copy on Render (`render.yaml`), used for
+testing and real work (D-077, D-081), moving to one AWS server in the client's account (D-132).
+Capacity claims come only from load tests (CAP-004).

@@ -177,7 +177,7 @@ The owner approved Phase 0 on 2026-11-09; the decisions proposed in it are Accep
 
 | ID | Blocks | Question / blocker | Needed from |
 |---|---|---|---|
-| B-01 | Phase 5-6; 38 TEL requirements | No telephony provider shortlist, no test credentials. | Owner: shortlist (>= 2) or permission to research; then test credentials |
+| B-01 | Phase 5-6; 38 TEL requirements | Resolved 2026-11-13: TxContact (D-101), test credentials received; the first real test call is still to be made. | Owner |
 | B-02 | AUDIO-002/013 acceptance | If the provider gives 8 kHz phone audio, the 16 kHz telephony WAV is an up-sampled copy. Acceptable, with that stated in its processing history? | Client |
 | B-03 | AUDIO-014/015 acceptance | Browser mics run at 44.1/48 kHz; 16 kHz needs a resample, which is not lossless. Accept a documented resample with the original kept? | Client |
 | B-04 | Phase 5, 10 | Hosting provider and account; region for data residency. Storage resolved: Wasabi `callrec57` in Singapore (D-019) - client must confirm data may be stored outside India. | Owner / client |
@@ -191,7 +191,7 @@ The owner approved Phase 0 on 2026-11-09; the decisions proposed in it are Accep
 | B-13 | Production email | Resolved 2026-11-10: Resend SMTP (`smtp.resend.com`, user `resend`), sender `no-reply@dubdesk.live`; domain verified in Resend (DKIM + SPF records at GoDaddy). Set on the check copy's `ccp-api`; a password-reset email reached the admin's inbox at 22:30 IST with a dubdesk.live link. Production uses the same values. | - |
 | B-14 | Production backups | Backups go to the application's own bucket under its own keys, unencrypted (security review 2026-11-10). Needed: a second Wasabi bucket with Object Lock and separate keys, and a backup encryption key kept off the web servers. | Owner (Wasabi account) |
 | B-15 | Admin account security | Resolved 2026-11-14 (D-106): two-step sign-in is required for Super Admin and Project Admin accounts; every admin sets it up at their next sign-in. | - |
-| B-16 | Consent rules | Should a participant's own answer on the consent form replace the moderator's consent step, and should a withdrawal block further recording and flag earlier recordings for removal? Also needed: the real consent wording per project. | Owner / client / legal |
+| B-16 | Consent rules | Resolved 2026-11-17: the participant's own answer on the form is the consent, sent by itself and final; no recording until both agreed (D-119, D-127, D-129); each project holds its own consent wording. | Owner / client / legal |
 | B-12 | Traceability to source text | The spec v1.0 was pasted in chat and is not saved as a file in the repository (the runbook is, as RUNBOOK_SOURCE.md). | Owner: the spec file, if it should be kept verbatim |
 
 ## Provider documentation log (GEN-005)
