@@ -109,7 +109,7 @@ export function ShareBar({ percent }: { percent: number }) {
   );
 }
 
-/** What a part is made of, "Audio QC 48 · Admin review 12", with a line break only between its
+/** What a part is made of, "Audio QC 48 · SQC check 12", with a line break only between its
  * pieces, never inside one (D-158); also a key figure's note (D-159). The dot stays at the end
  * of a line, never starts one. Keyed by place, as two pieces may read the same. */
 function Pieces({ detail }: { detail: ReactNode }) {

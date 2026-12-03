@@ -17,6 +17,7 @@ moves the task to CONSENT_FIX: its moderator uploads a new scan and sends the sa
 from __future__ import annotations
 
 import logging
+import secrets
 import tempfile
 import uuid
 from collections.abc import Mapping
@@ -77,20 +78,27 @@ logger = logging.getLogger("app.audio_qc")
 QC_ASSIGNABLE = frozenset(
     {"DRAFT", "ASSIGNED", "IN_PROGRESS", "RECORDED", "AUDIO_QC", "CONSENT_FIX", "ON_HOLD"}
 )
-# A pass goes to the project admin for the final approval (D-092), or approves the task where the
-# project says QC pass is the final approval (D-138). D-118: pass or reject only; no return.
-# D-146: or, when only a signed consent form is wrong, back to the moderator for a new one.
+# A pass approves the task, or sends it to the SQC check when it is among the project's random
+# share (D-178, replacing the admin review of D-092 and D-138). D-118: pass or reject only; no
+# return. D-146: or, when only a signed consent form is wrong, back to the moderator for a new one.
 SEND_BACK = "SEND_BACK_CONSENT"
 CONSENT_FIX = "CONSENT_FIX"
-DECISIONS = {"PASS": "ADMIN_REVIEW", "FAIL": "REJECTED", SEND_BACK: CONSENT_FIX}
+SQC_STATUS = "SQC_REVIEW"
 QC_FINAL_STATUS = "APPROVED"
-QC_FINAL_NOTE = "Approved by the QC decision: QC pass is the final approval in this project."
+DECISIONS = {"PASS": QC_FINAL_STATUS, "FAIL": "REJECTED", SEND_BACK: CONSENT_FIX}
+QC_FINAL_NOTE = "Approved by the QC decision."
+SQC_NOTE = "QC passed; picked at random for the SQC check."
+
+
+def picked_for_sqc(project: Project) -> bool:
+    """A QC pass goes to the SQC check with the project's chance (0 to 100 in 100)."""
+    return secrets.randbelow(100) < project.sqc_percent
 
 
 def decision_target(outcome: str, project: Project) -> str | None:
     """The status a QC decision moves the task to; None for an unknown outcome."""
-    if outcome == "PASS" and project.qc_final_approval:
-        return QC_FINAL_STATUS
+    if outcome == "PASS" and picked_for_sqc(project):
+        return SQC_STATUS
     return DECISIONS.get(outcome)
 
 
@@ -454,8 +462,8 @@ def decide(
     ip: str | None,
     answers: Mapping[str, Any] | None = None,
 ) -> AudioQcResult:
-    """The QC Executive's decision (AQC-008) with the QC checklist's answers (D-146): PASS sends
-    the task to the project admin, or approves it where QC pass is the final approval (D-138);
+    """The QC Executive's decision (AQC-008) with the QC checklist's answers (D-146): PASS approves
+    the task, or sends it to the SQC check when the project's random share picks it (D-178);
     FAIL rejects it (D-118: no return); SEND_BACK_CONSENT sends it to its moderator for a new
     signed consent form. Stored with the answers, reason, comment, time and reviewer; the task
     moves in the same commit."""
@@ -546,6 +554,7 @@ def decide(
         "outcome": outcome,
         "reason_code": reason_code,
         "task_status": target,
+        "sqc": target == SQC_STATUS,
         "failing": [
             f"{f['side']}:{f['key']}" if f["side"] else f["key"] for f in snapshot["failing"]
         ],
@@ -572,6 +581,8 @@ def decide(
     note = comment or f"Audio QC: {outcome}"
     if target == QC_FINAL_STATUS:
         note = f"{QC_FINAL_NOTE} {comment}".strip()
+    elif target == SQC_STATUS:
+        note = f"{SQC_NOTE} {comment}".strip()
     elif outcome == SEND_BACK:
         note = f"Consent form to fix: {' and '.join(to_fix)}. {comment}"
     tasks.transition(
@@ -832,7 +843,7 @@ def view(db: Session, principal: Principal, task_id: uuid.UUID) -> dict[str, Any
     project = db.get_one(Project, task.project_id)
     return {
         "task_status": task.status,
-        "pass_approves": project.qc_final_approval,
+        "sqc_percent": project.sqc_percent,
         "qc_user_id": qc_user.id if qc_user else None,
         "qc_name": qc_user.display_name if qc_user else None,
         "can_decide": is_qc and task.status == "AUDIO_QC",

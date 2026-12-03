@@ -26,6 +26,7 @@ from app.modules.projects.models import (
     DEFAULT_REQUIRED_SPEAKER_DETAILS,
     DEFAULT_SPEAKER_MAX_AGE,
     DEFAULT_SPEAKER_MIN_AGE,
+    DEFAULT_SQC_PERCENT,
     DEFAULT_TASK_HOLD_HOURS,
     Project,
     ProjectAudioRule,
@@ -69,9 +70,9 @@ _NULLABLE_WITH_DEFAULT = (
     "target_conversations",
 )
 # A member's work that still needs them (PROJ-06): a moderator's task until it goes to QC (or back
-# to them for a consent form), a QC Executive's until it is decided or waits for the admin.
+# to them for a consent form), a QC Executive's until it is decided or waits for the SQC.
 _MODERATOR_WORK = ("ASSIGNED", "IN_PROGRESS", "RECORDED", "ON_HOLD", "CONSENT_FIX")
-_QC_DONE = (*TERMINAL, "ADMIN_REVIEW")
+_QC_DONE = (*TERMINAL, "SQC_REVIEW")
 _TASK_CODES_NAMED = 5
 PROJECT_CHANGED = (
     "Someone else saved this project after you opened it. Reload the page to see their changes, "
@@ -165,9 +166,9 @@ class ProjectInput:
     phone_visibility_policy: str
     consent_policy_version: str
     consent_text: str = ""
-    # A QC pass approves the task, with no admin review (D-138). Tasks already waiting for admin
-    # review stay there when this changes.
-    qc_final_approval: bool = False
+    # The share of QC passes picked at random for the SQC check (D-178). None makes a new project
+    # DEFAULT_SQC_PERCENT and keeps a project's own. Tasks already waiting stay when it changes.
+    sqc_percent: int | None = None
     # Task rules (D-143): at most this many conversations per speaker (None = no limit), and
     # each pair of speakers only once. They apply to tasks made from now on.
     max_conversations_per_speaker: int | None = 3
@@ -252,6 +253,7 @@ _KEPT_WHEN_LEFT_OUT: dict[str, Callable[[Any], object]] = {
     "task_hold_hours": lambda hours: hours or None,
     "payment_details_required": bool,
     "moderator_participants_need_approval": bool,
+    "sqc_percent": int,
 }
 # Long settings an audit entry carries only when they changed.
 _AUDITED_WHEN_CHANGED = (
@@ -357,7 +359,7 @@ def _snapshot(p: Project) -> dict[str, object]:
         "phone_visibility_policy": p.phone_visibility_policy,
         "consent_policy_version": p.consent_policy_version,
         "consent_text": p.consent_text,
-        "qc_final_approval": p.qc_final_approval,
+        "sqc_percent": p.sqc_percent,
         "max_conversations_per_speaker": p.max_conversations_per_speaker,
         "unique_pairs": p.unique_pairs,
         "task_hold_hours": p.task_hold_hours,
@@ -441,6 +443,7 @@ def create_project(
         "consent_mode": "ONLINE",
         "payment_details_required": True,
         "moderator_participants_need_approval": False,
+        "sqc_percent": DEFAULT_SQC_PERCENT,
         **_values(data),
     }
     for name in _NULLABLE_WITH_DEFAULT:
@@ -768,7 +771,7 @@ def _require_no_open_work(db: Session, project: Project, user_id: uuid.UUID) -> 
     """A member whose tasks here still need them stays until those are reassigned or done
     (PROJ-06): out of the project they could no longer open them, and nobody else would have
     them. 409 MEMBER_HAS_OPEN_TASKS names the first few. A moderator whose tasks went on to QC,
-    or a QC Executive whose tasks wait for the admin, may go."""
+    or a QC Executive whose tasks wait for the SQC check, may go."""
     codes = list(
         db.scalars(
             select(Task.task_code)

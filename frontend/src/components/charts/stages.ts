@@ -20,9 +20,9 @@ export const STAGES: Stage[] = [
   { key: "approved", label: "Approved", color: "var(--icon-green)", statuses: ["APPROVED"] },
   {
     key: "waiting_qc",
-    label: "Waiting for QC or approval",
+    label: "Waiting for QC or SQC",
     color: "var(--series-waiting)",
-    statuses: ["AUDIO_QC", "ADMIN_REVIEW"],
+    statuses: ["AUDIO_QC", "SQC_REVIEW"],
   },
   {
     key: "in_progress",
@@ -41,7 +41,7 @@ export const STAGES: Stage[] = [
 ];
 
 /** Tasks counted by status, as the donut's parts: one per stage, its statuses named under it when
- * it holds more than one ("Audio QC 48 · Admin review 12"). Stages with no tasks are left out. */
+ * it holds more than one ("Audio QC 48 · SQC check 12"). Stages with no tasks are left out. */
 export function stageParts(byStatus: Record<string, number>): DonutPart[] {
   return STAGES.map((s) => {
     const inside = s.statuses.filter((st) => (byStatus[st] ?? 0) > 0);

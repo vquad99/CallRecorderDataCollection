@@ -24,6 +24,7 @@ MATRIX_ROLES = [
     Role.PROJECT_ADMIN,
     Role.MODERATOR,
     Role.QC_EXECUTIVE,
+    Role.SQC,
     Role.CLIENT_VIEWER,
 ]
 

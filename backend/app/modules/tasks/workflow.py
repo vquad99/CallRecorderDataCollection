@@ -6,6 +6,7 @@ Kinds of actor:
 - "assign": a user holding tasks.assign in the task's project (Project Admin, Super Admin)
 - "moderator": the task's active moderator assignee
 - "moderator_or_assign": either of the two (a consent form put right goes back to QC, D-146)
+- "sqc": a user holding sqc.review in the task's project (the SQC, D-178)
 - "system": only the platform's own modules (recording, audio QC); never reachable through the
   generic transition API, so a status cannot be faked by hand.
 """
@@ -48,21 +49,21 @@ _T: dict[str, dict[str, str]] = {
     },
     # D-092: the moderator listens first and sends the recording on, or records it again.
     "RECORDED": {"AUDIO_QC": "moderator", "IN_PROGRESS": "moderator", "CANCELLED": "assign"},
-    # A pass at audio QC goes to the project admin for the final word (D-092), or approves the task
-    # where the project makes QC pass the final approval (D-138); a reject is the QC Executive's
-    # decision (D-062: no manual transcription). D-118: no "return to record again" from QC or
-    # admin review, only reject; tasks returned before went back to Assigned (0026).
+    # A pass at audio QC approves the task, or, for the project's random share, waits for the SQC
+    # (D-178: the SQC check replaced the admin review of D-092 and D-138); a reject is the QC
+    # Executive's decision (D-062: no manual transcription). D-118: no "return to record again"
+    # from QC or the SQC, only reject; tasks returned before went back to Assigned (0026).
     # D-146: the audio is fine but a signed consent form is not: QC sends the task to CONSENT_FIX,
     # and once a new form is uploaded its moderator (or a project admin) sends the same recording
     # back to QC (audio_qc/service.send_back_to_qc checks the forms were replaced).
     "AUDIO_QC": {
-        "ADMIN_REVIEW": "system",
+        "SQC_REVIEW": "system",
         "APPROVED": "system",
         "REJECTED": "system",
         "CONSENT_FIX": "system",
     },
     "CONSENT_FIX": {"AUDIO_QC": "moderator_or_assign", "CANCELLED": "assign"},
-    "ADMIN_REVIEW": {"APPROVED": "assign", "REJECTED": "assign"},
+    "SQC_REVIEW": {"APPROVED": "sqc", "REJECTED": "sqc"},
     "ON_HOLD": {"CANCELLED": "assign"},  # resuming to the held status is handled below
 }
 
@@ -72,7 +73,7 @@ FORWARD_PATH = (
     "IN_PROGRESS",
     "RECORDED",
     "AUDIO_QC",
-    "ADMIN_REVIEW",
+    "SQC_REVIEW",
     "APPROVED",
 )
 
@@ -82,6 +83,7 @@ class Actor:
     system: bool = False
     can_assign: bool = False
     is_moderator: bool = False
+    can_sqc: bool = False
 
 
 SYSTEM = Actor(system=True)
@@ -99,6 +101,7 @@ def _may(kind: str, actor: Actor) -> bool:
         (kind == "assign" and actor.can_assign)
         or (kind == "moderator" and actor.is_moderator)
         or (kind == "moderator_or_assign" and (actor.can_assign or actor.is_moderator))
+        or (kind == "sqc" and actor.can_sqc)
     )
 
 

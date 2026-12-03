@@ -30,7 +30,7 @@ BODY_KEYS = (
     "phone_visibility_policy",
     "consent_policy_version",
     "consent_text",
-    "qc_final_approval",
+    "sqc_percent",
     "max_conversations_per_speaker",
     "unique_pairs",
     "consent_mode",
@@ -96,7 +96,7 @@ def test_a_new_project_starts_with_the_usual_rules_and_keeps_its_own(
     ).json()
     assert (new["speaker_min_age"], new["speaker_max_age"]) == (20, 60)
     assert new["required_speaker_details"] == list(speakers.FIELDS)
-    assert (new["qc_final_approval"], new["consent_mode"]) == (False, "ONLINE")
+    assert (new["sqc_percent"], new["consent_mode"]) == (10, "ONLINE")
     assert (new["max_conversations_per_speaker"], new["unique_pairs"]) == (3, True)
 
     pid = world["rules"].id
@@ -106,14 +106,14 @@ def test_a_new_project_starts_with_the_usual_rules_and_keeps_its_own(
         speaker_min_age=18,
         speaker_max_age=75,
         required_speaker_details=["gender", "age", "age", "recording_pincode"],
-        qc_final_approval=True,
+        sqc_percent=25,
         max_conversations_per_speaker=2,
         unique_pairs=True,
     )
     assert (changed["speaker_min_age"], changed["speaker_max_age"]) == (18, 75)
     assert changed["required_speaker_details"] == ["age", "gender", "recording_pincode"]
     # The rules moved to the Rules tab still save through the project PATCH.
-    assert (changed["qc_final_approval"], changed["consent_mode"]) == (True, "ONLINE")
+    assert (changed["sqc_percent"], changed["consent_mode"]) == (25, "ONLINE")
     assert (changed["max_conversations_per_speaker"], changed["unique_pairs"]) == (2, True)
     again = root.get(f"/api/v1/projects/{pid}").json()
     assert {k: again[k] for k in BODY_KEYS} == {k: changed[k] for k in BODY_KEYS}

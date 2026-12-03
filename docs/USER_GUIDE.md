@@ -21,6 +21,7 @@ Dates and times are in India time, written the Indian way, for example 17 Nov 20
 | Project Admin | Runs projects they belong to: participants, tasks, who records, who checks, downloads, payments | Dashboard, Projects, Tasks, Phone calls, Participants, Payments, Audit log |
 | Moderator | Adds their own participants, makes tasks from them, and records conversations on their tasks | Dashboard, Projects, Tasks, Phone calls, Participants |
 | QC Executive | Listens to recordings and approves or rejects them | Dashboard, Projects, Tasks |
+| SQC | Checks a random share of the recordings QC passed, and approves or rejects them | Dashboard, Projects, Tasks |
 | Client Viewer | Sees the progress of their projects | Dashboard, Projects |
 | Participant | The person being recorded; has no login, uses a private link | (their own private page) |
 
@@ -140,12 +141,14 @@ a page to close it.
 | 2 | Assigned | Project Admin | Chooses the Moderator (status changes by itself) |
 | 3 | In progress | Moderator | Starts the task |
 | 4 | Recorded | Moderator | The recording is saved and checked automatically; the Moderator listens, then clicks **Send to QC** (or **Record again**) |
-| 5 | Audio QC | QC Executive | Answers the QC checklist, then Pass (goes to the admin), Reject, or Send back for consent |
-| 6 | Admin review | Project Admin | Listens and gives the final word: **Approve** or **Reject** with a reason. Not the person who recorded it: another admin gives the final word |
+| 5 | Audio QC | QC Executive | Answers the QC checklist, then Pass, Reject, or Send back for consent |
+| 6 | SQC check | SQC | Only for the recordings picked at random after a pass. Listens and gives the final word: **Approve** or **Reject** with a reason. Not the QC Executive who passed it, nor anyone who recorded it |
 | 7 | Approved | - | Done; the recording can be downloaded with its consent form |
 
-If a project has **QC pass is the final approval** ticked (the project's **Rules**), step 6 is
-skipped: **Pass** at step 5 makes the task **Approved** at once.
+**Pass** at step 5 makes the task **Approved** at once, unless it is picked at random for the SQC
+check (step 6). The project's **Rules** set the share that is picked (**Recordings checked by SQC
+(%)**, 10 by default; 0: none). Tasks that waited in **Admin review** before the SQC check came
+now wait for the SQC.
 
 In a project whose **Consent** is **Upload**, QC also checks each person's signed consent form.
 When the recording is fine but a form is not, QC sends the task back: it shows **Consent form to
@@ -173,7 +176,7 @@ email,display_name,roles
 ```
 
 Roles are written as codes: `SUPER_ADMIN`, `PROJECT_ADMIN`, `MODERATOR`, `QC_EXECUTIVE`,
-`CLIENT_VIEWER` (the page lists them too). Separate several roles with a semicolon. **Download
+`CLIENT_VIEWER`, `SQC` (the page lists them too). Separate several roles with a semicolon. **Download
 sample CSV** gives a file to fill in. Click **Choose a CSV file**, then **Preview**, check the
 problems column, then click **Import N valid rows**. Up to 1000 rows.
 
@@ -342,9 +345,11 @@ browser tab asks too.
     address proof on the task page (section 7, step 3). The photographed form is their consent.
   A project made before this was fixed may have been switched from Upload to Online: its uploaded
   forms stay on file but no longer count, and those people agree online.
-- **Approval**: **QC pass is the final approval (no admin review)**. Leave it empty to keep the
-  admin's final approval. Tick it and a recording the QC Executive passes is **Approved** at
-  once. Tasks already waiting in **Admin review** stay there; approve them as usual.
+- **Approval**: **Recordings checked by SQC (%)**, 0 to 100 (10 for every project at first).
+  After QC passes a recording, this share of them, picked at random, waits for an SQC to approve
+  or reject it; the others are **Approved** at once. 0: a QC pass approves every recording.
+  Tasks already waiting stay. Add at least one SQC to the project's **Team**, or picked tasks
+  wait with nobody to check them.
 - **QC checklist**: the questions the QC Executive answers **Yes** or **No** for every
   recording (section 8). It starts with the default 28 questions (the first client's): 13 about
   the conversation (for example "The conversation is between exactly two speakers"), where **No**
@@ -595,7 +600,7 @@ before that is outside the project's speaker ages is kept; the window says they 
 a task here.
 
 Who sees the speaker details: Super Admins, Project Admins and the moderator of an open task with
-the person, like the name. QC Executives and Client Viewers do not.
+the person, like the name. QC Executives, SQCs and Client Viewers do not.
 
 **Add existing participant** (on a project's **Participants** page): adds someone who is already
 in another of your projects, instead of creating them again. Search by code or name, then click
@@ -790,7 +795,7 @@ type** filter; the column shows only for an older task of the other type.
 
 The task page is laid out so the status, both people and your next step show without
 scrolling. Under the title, a small row of steps shows where the task is (Draft, Assigned, In
-progress, Recorded, Audio QC, Admin review, Approved). On the left is your work: the box with
+progress, Recorded, Audio QC, SQC check, Approved). On the left is your work: the box with
 your next step and its button (or, when there is nothing for you to do, one line saying who acts
 next, for example "Waiting for QC: Ravi checks the recording."), then the task's records (Audio
 quality, Device details, Recordings, Phone calls). On the right, staying in view as you scroll:
@@ -1093,9 +1098,9 @@ in the project's metadata export) carries the same history in its **call** secti
 6. **Your decision** stays at the bottom of the screen while you work down the questions. Its
    line says what your answers allow, and why **Pass** is grey when it is (for example **3
    questions and 2 consent forms still to answer.**). Click:
-   - **Pass** → the task becomes **Admin review** (the admin gives final approval). In a project
-     where **QC pass is the final approval**, Pass makes it **Approved** at once; the card then
-     says **Pass approves the task: this project has no admin review.** Pass works only when
+   - **Pass** → the task becomes **Approved**, or **SQC check** when it is picked at random
+     for the SQC (the project's share). The card says so, for example **Pass approves the task,
+     or sends it to the SQC check (10% of passes, picked at random).** Pass works only when
      every required question is answered, no answer fails and (Upload projects) both consent
      forms are **Yes**. Both people must also have consent as it counts now: after a project
      was switched to **Online**, a signed form no longer counts and Pass waits until they agree.
@@ -1109,7 +1114,7 @@ in the project's metadata export) carries the same history in its **call** secti
    Reject asks for a **Reason** (a **Comment** is needed when the reason is "Other"). Passing a
    recording the automatic check failed asks **Why does it pass?**.
 
-Everyone who sees the task (the admin at **Admin review** too) finds the newest decision's
+Everyone who sees the task (the SQC at **SQC check** too) finds the newest decision's
 answers under **QC checklist**: what was decided, by whom and when; **Show every answer** shows
 the same tables, each answer with a tick (it lets the recording pass) or a red cross and
 **Fails**; an observation shows the word only.
@@ -1125,18 +1130,24 @@ again** are not shown to you.
 
 The automatic check never approves or rejects anything by itself; a person always decides.
 
-### Project Admin: final approval
+### SQC: the SQC check
 
-A task that passed QC shows **Admin review**. Open it: the **Final approval** card says **QC passed
-this recording. Listen, then approve or reject it.** Click **Listen**, then **Approve**, or
-**Reject** (it asks for a **Reason** and a **Comment**). After **Approve** the task is **Approved**
-and ready to download.
+After QC passes a recording, the project's share of them (picked at random) waits for an SQC:
+status **SQC check**. An SQC sees these tasks in **Tasks** (set **Status: SQC check**), and the
+tasks they decided before. Open one: the **SQC check** card says **QC passed this recording and
+it was picked at random for the SQC check. Listen, then approve or reject it.** Click **Listen**,
+then **Approve**, or **Reject** (it asks for a **Reason** and a **Comment**). After **Approve** the
+task is **Approved** and ready to download; **Reject** makes it **Rejected** (final), as at QC.
+The QC Executive who passed the recording, and anyone who recorded it, cannot also check it.
+
+The SQC role is given on **Users** (code `SQC`), and the person is added to the project's
+**Team**. Admins are not SQC people: a Super Admin or Project Admin does not approve at this step.
 
 **Many at once** (Tasks list): tick the tasks (or the box at the top of the list for the whole
 page). A bar appears with:
 
-- **Approve selected (N)**: approves the ticked tasks that are waiting for admin review; the others
-  are skipped and named.
+- **Approve selected (N)**: approves the ticked tasks that are waiting for the SQC check; the
+  others are skipped and named.
 - **Clear selection**: removes the ticks.
 
 ### Export a project
@@ -1257,7 +1268,7 @@ always cover every row. A new choice or search starts again at the first page.
 Participants file also has each person's **account_holder**, **account_number**, **ifsc** and
 **upi_id**, to pay from (empty when not given).
 
-Moderators, QC Executives and Client Viewers do not see payments.
+Moderators, QC Executives, SQCs and Client Viewers do not see payments.
 
 ---
 

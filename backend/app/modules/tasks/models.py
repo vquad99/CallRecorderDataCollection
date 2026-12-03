@@ -26,7 +26,8 @@ TASK_STATUSES = (
     "IN_PROGRESS",
     "RECORDED",
     "AUDIO_QC",
-    "ADMIN_REVIEW",
+    # A random share of QC passes waits for the SQC's approval (D-178; ADMIN_REVIEW before).
+    "SQC_REVIEW",
     "APPROVED",
     "REJECTED",
     "CANCELLED",

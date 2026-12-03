@@ -107,9 +107,10 @@ export function TasksPage({
     projects.state.status === "loaded"
       ? Object.fromEntries(projects.state.data.items.map((p) => [p.id, p.code]))
       : {};
-  // Many tasks at once (D-093): approve the ones waiting for admin review, each through the
+  // Many tasks at once (D-093): approve the ones waiting for the SQC check, each through the
   // single-task checks. Exports are per project, on the project's Export tab (D-094).
-  const canSelect = can("tasks.assign");
+  // The SQC approves several checked recordings at once (D-178; the admins did before).
+  const canSelect = can("sqc.review");
   // The selection belongs to the list it was made in: another filter or page starts empty.
   const listKey = JSON.stringify([projectId, status, mode, search, page]);
   const [selection, setSelection] = useState<{ key: string; ids: string[] }>({ key: "", ids: [] });
@@ -124,7 +125,7 @@ export function TasksPage({
   const showsPeople = can("tasks.assign");
   const showsMode = !fixedMode || rows.some((t) => t.recording_mode !== fixedMode);
   const chosen = rows.filter((t) => selected.includes(t.id));
-  const waiting = chosen.filter((t) => t.status === "ADMIN_REVIEW");
+  const waiting = chosen.filter((t) => t.status === "SQC_REVIEW");
   const toggle = (id: string) =>
     setSelected(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
 
@@ -144,7 +145,7 @@ export function TasksPage({
       setSelected([]);
       return (
         `${done} approved.` +
-        (skipped ? ` ${skipped} skipped: not waiting for admin review.` : "") +
+        (skipped ? ` ${skipped} skipped: not waiting for the SQC check.` : "") +
         (failed.length ? ` Not approved: ${failed.join("; ")}.` : "")
       );
     }, "approve");

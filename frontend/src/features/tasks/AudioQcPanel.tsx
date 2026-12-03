@@ -215,8 +215,8 @@ function hint(j: Judgement, consentCheck: boolean): string {
   return "Every answer lets the recording pass.";
 }
 
-/** Pass sends the recording to the project admin, or approves the task where QC pass is the
- * final approval (D-138); Reject asks why and ends the task; Send back for consent (projects that
+/** Pass approves the task, or sends it to the SQC check when the project's random share picks it
+ * (D-178); Reject asks why and ends the task; Send back for consent (projects that
  * take signed forms) returns it to the moderator for a new form (D-146). The checklist's answers
  * go with each; Pass and Send back wait until they allow it. D-158: the parts of the checklist's
  * section, the decision first, right under its title bar. */
@@ -321,9 +321,9 @@ function Decision({
       </section>
       <p className="muted">
         Listen, then tick Yes or No for every question; your answers are kept as you go.{" "}
-        {view.pass_approves
-          ? "Pass approves the task: this project has no admin review."
-          : "Pass sends it to the project admin for final approval."}{" "}
+        {view.sqc_percent > 0
+          ? `Pass approves the task, or sends it to the SQC check (${view.sqc_percent}% of passes, picked at random).`
+          : "Pass approves the task."}{" "}
         Reject ends the task.
         {consentCheck
           ? " Send back for consent returns it to the moderator for a new signed form; the recording stays."

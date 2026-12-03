@@ -8,7 +8,7 @@ export type TaskStatus =
   | "IN_PROGRESS"
   | "RECORDED"
   | "AUDIO_QC"
-  | "ADMIN_REVIEW"
+  | "SQC_REVIEW"
   | "APPROVED"
   | "REJECTED"
   | "CANCELLED"
@@ -22,7 +22,7 @@ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   RECORDED: "Recorded",
   AUDIO_QC: "Audio QC",
   CONSENT_FIX: "Consent form to fix",
-  ADMIN_REVIEW: "Admin review",
+  SQC_REVIEW: "SQC check",
   APPROVED: "Approved",
   REJECTED: "Rejected",
   CANCELLED: "Cancelled",

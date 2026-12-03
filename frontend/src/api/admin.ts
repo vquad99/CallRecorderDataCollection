@@ -38,6 +38,7 @@ export const ROLE_LABELS: Record<string, string> = {
   MODERATOR: "Moderator",
   QC_EXECUTIVE: "QC Executive",
   CLIENT_VIEWER: "Client Viewer",
+  SQC: "SQC",
 };
 export const ROLE_CODES = Object.keys(ROLE_LABELS);
 

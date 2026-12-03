@@ -124,8 +124,9 @@ export interface ProjectRules {
   task_hold_hours: number | null;
   /** Consent online, or a scanned signed form uploaded by staff (D-144). */
   consent_mode: ConsentMode;
-  /** A QC pass approves the task, with no admin review (D-138). */
-  qc_final_approval: boolean;
+  /** The share of QC passes (0 to 100) picked at random for the SQC check; the others are
+   * approved at the pass (D-178). */
+  sqc_percent: number;
   /** What the QC Executive answers Yes or No for each recording (D-146); the first client's list
    * at the start. */
   qc_checklist: ChecklistItem[];

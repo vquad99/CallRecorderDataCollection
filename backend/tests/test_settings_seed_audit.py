@@ -82,7 +82,7 @@ def test_a_hosted_check_copy_may_seed_only_when_asked_and_with_a_long_password(
     monkeypatch.setenv("ALLOW_DEMO_SEED", "true")
     with pytest.raises(SeedRefused, match="16 characters"):
         seed_dev(staging, "twelve-chars")
-    assert len(seed_dev(staging, "a-much-longer-demo-password")) == 5
+    assert len(seed_dev(staging, "a-much-longer-demo-password")) == 6
 
 
 def test_the_first_admin_is_created_once_in_any_environment(
@@ -130,9 +130,9 @@ def test_seed_creates_one_account_per_role_and_is_idempotent(
     with pytest.raises(SeedRefused, match="DEMO_PASSWORD"):
         seed_dev(settings, "short")
     created = seed_dev(settings, "demo-password-123")
-    assert len(created) == 5
+    assert len(created) == 6  # the SQC since D-178
     assert seed_dev(settings, "demo-password-123") == []
-    assert len(db.scalars(select(User)).all()) == 5
+    assert len(db.scalars(select(User)).all()) == 6
     api: Api = new_api()
     assert api.login("demo.moderator@example.org", "demo-password-123").status_code == 200
     assert [p["code"] for p in api.get("/api/v1/projects").json()["items"]] == ["DEMO"]

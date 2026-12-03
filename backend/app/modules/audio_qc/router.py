@@ -51,8 +51,8 @@ class ResultOut(BaseModel):
 
 class AudioQcOut(BaseModel):
     task_status: str
-    # A pass approves the task: the project has no admin review (D-138).
-    pass_approves: bool
+    # The share of passes picked at random for the SQC check (D-178); 0: a pass approves.
+    sqc_percent: int
     qc_user_id: uuid.UUID | None
     qc_name: str | None
     can_decide: bool

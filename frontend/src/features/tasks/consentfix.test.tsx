@@ -33,7 +33,7 @@ const FIX = {
 
 const QC_VIEW = {
   task_status: "CONSENT_FIX",
-  pass_approves: false,
+  sqc_percent: 10,
   qc_user_id: "q9",
   qc_name: "Quinn QC",
   can_decide: false,

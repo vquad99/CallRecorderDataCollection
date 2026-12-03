@@ -449,7 +449,7 @@ a.fact-code:hover {
   color: #fff;
   content: "\2713";
 }
-/* Listening and the actions in the moderator's and the admin's cards (D-092). */
+/* Listening and the actions in the moderator's and the SQC's cards (D-092, D-178). */
 .record-card__listen {
   margin-top: 10px;
 }
@@ -857,7 +857,7 @@ a.fact-code:hover {
     flex-basis: 100%;
     order: 1;
   }
-  /* Listen as wide as the buttons under it (Check your recording, Final approval). */
+  /* Listen as wide as the buttons under it (Check your recording, SQC check). */
   .record-card__listen .button {
     width: 100%;
   }

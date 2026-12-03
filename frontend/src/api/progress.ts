@@ -56,7 +56,7 @@ export interface ConversationNeed {
   label: string;
   target: number | null;
   approved: number;
-  /** Open tasks: not started, in progress, waiting for QC or approval. */
+  /** Open tasks: not started, in progress, waiting for QC or SQC. */
   in_pipeline: number;
   still_to_make: number | null;
 }

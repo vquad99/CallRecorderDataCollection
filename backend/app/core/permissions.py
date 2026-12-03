@@ -16,6 +16,8 @@ class Role(StrEnum):
     MODERATOR = "MODERATOR"
     QC_EXECUTIVE = "QC_EXECUTIVE"
     CLIENT_VIEWER = "CLIENT_VIEWER"
+    # Checks a random share of the recordings QC passes, the final word on them (D-178).
+    SQC = "SQC"
 
 
 class Perm(StrEnum):
@@ -43,6 +45,9 @@ class Perm(StrEnum):
     RECORDINGS_VIEW = "recordings.view"
     RECORDINGS_DOWNLOAD = "recordings.download"
     AUDIO_QC_REVIEW = "audio_qc.review"
+    # Approves or rejects a recording picked for the SQC check (D-178): the SQC only, never an
+    # admin.
+    SQC_REVIEW = "sqc.review"
     ASR_VIEW = "asr.view"
     ASR_MANAGE = "asr.manage"
     EXPORTS_CREATE = "exports.create"
@@ -54,9 +59,9 @@ class Perm(StrEnum):
 
 # Mirrors docs/ARCHITECTURE.md section 5 (checked by tests/test_permissions.py). Super Admin holds
 # every permission except starting calls and recording face-to-face, which belong to the assigned
-# moderator only.
+# moderator only, and the SQC check, which belongs to the SQC (D-178).
 ROLE_PERMISSIONS: dict[Role, frozenset[Perm]] = {
-    Role.SUPER_ADMIN: frozenset(Perm) - {Perm.CALLS_START, Perm.RECORDINGS_CREATE},
+    Role.SUPER_ADMIN: frozenset(Perm) - {Perm.CALLS_START, Perm.RECORDINGS_CREATE, Perm.SQC_REVIEW},
     Role.PROJECT_ADMIN: frozenset(
         {
             Perm.PROJECTS_VIEW,
@@ -103,6 +108,17 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Perm]] = {
             Perm.TASKS_VIEW,
             Perm.RECORDINGS_VIEW,
             Perm.AUDIO_QC_REVIEW,
+            Perm.DASHBOARD_VIEW,
+            Perm.NOTES_VIEW,
+        }
+    ),
+    Role.SQC: frozenset(
+        {
+            Perm.PROJECTS_VIEW,
+            Perm.PARTICIPANTS_VIEW,
+            Perm.TASKS_VIEW,
+            Perm.RECORDINGS_VIEW,
+            Perm.SQC_REVIEW,
             Perm.DASHBOARD_VIEW,
             Perm.NOTES_VIEW,
         }

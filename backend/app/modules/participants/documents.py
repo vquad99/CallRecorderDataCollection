@@ -77,7 +77,7 @@ KIND_PATHS = {"consent-form": CONSENT_FORM, "address-proof": ADDRESS_PROOF}
 # A moderator puts a signed form right before their task's recording goes to QC ...
 BEFORE_QC = ("ASSIGNED", "IN_PROGRESS", "ON_HOLD", "RECORDED")
 # ... unless a task with the person has passed QC already ...
-PASSED_QC = ("ADMIN_REVIEW", "APPROVED")
+PASSED_QC = ("SQC_REVIEW", "APPROVED")
 # ... or when QC sends their task back for it (D-146).
 CONSENT_FIX = "CONSENT_FIX"
 IN_QC = "AUDIO_QC"

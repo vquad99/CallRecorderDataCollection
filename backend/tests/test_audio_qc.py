@@ -7,13 +7,13 @@ Requirements: AQC-001, AQC-002, AQC-006, AQC-007, AQC-008, AQC-009, TASK-002, TA
 from __future__ import annotations
 
 import json
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 from sqlalchemy import select, update
 
 from app.modules.audio_qc import service as audio_qc
-from app.modules.audio_qc.models import AudioQcResult
 from app.modules.audit.models import AuditLog
 from app.modules.projects.models import ProjectAudioRule
 from app.modules.recordings import worker_dispatch
@@ -173,15 +173,23 @@ def test_a_finished_recording_is_checked_and_waits_for_a_decision(world: dict[st
     )
 
 
-def test_a_qc_pass_goes_to_the_admin_who_approves_it(
-    world: dict[str, Any],
-) -> None:
+def test_a_qc_pass_picked_for_the_sqc_check_waits_for_the_sqc(world: dict[str, Any]) -> None:
+    """D-178: a pass picked for the SQC check waits in SQC_REVIEW; only an SQC of the project
+    gives the final word (not an admin, not the QC Executive); the SQC sees the task while it
+    waits and after deciding it, and no other task."""
+    db = world["db"]
+    world["project"].sqc_percent = 100
+    db.commit()
+    make_user(db, "sqc@example.org", ["SQC"], projects=[world["project"]])
+    make_user(db, "far@example.org", ["SQC"])
     _record(world)
     tid = world["task"]["id"]
     qc = _assign_qc(world)
     view = qc.get(f"/api/v1/tasks/{tid}/audio-qc").json()
-    assert view["can_decide"] is True
-    decided = qc.post(f"/api/v1/tasks/{tid}/audio-qc/decision", json=passing(qc, tid))
+    assert (view["can_decide"], view["sqc_percent"]) == (True, 100)
+    decided = qc.post(
+        f"/api/v1/tasks/{tid}/audio-qc/decision", json=passing(qc, tid, comment="Clear")
+    )
     assert decided.status_code == 200, decided.text
     latest = decided.json()["results"][0]
     assert (latest["automated"], latest["outcome"], latest["reviewer_name"]) == (
@@ -189,19 +197,33 @@ def test_a_qc_pass_goes_to_the_admin_who_approves_it(
         "PASS",
         "qc",
     )
-    # D-092: a pass goes to the project admin, who gives the final approval.
+    assert decided.json()["task_status"] == "SQC_REVIEW"
     pa: Api = world["pa"]
-    assert pa.get(f"/api/v1/tasks/{tid}").json()["status"] == "ADMIN_REVIEW"
-    assert qc.post(f"/api/v1/tasks/{tid}/transition", json={"to": "APPROVED"}).status_code == 403
-    approved = pa.post(f"/api/v1/tasks/{tid}/transition", json={"to": "APPROVED"})
-    assert approved.json()["status"] == "APPROVED"
-    db = world["db"]
-    stored = db.scalar(select(AudioQcResult).where(AudioQcResult.automated.is_(False)))
-    assert stored.reviewer_id is not None
-    assert stored.created_at is not None
-    assert db.scalar(select(AuditLog.id).where(AuditLog.action == "audio_qc.decision"))
-    again = qc.post(f"/api/v1/tasks/{tid}/audio-qc/decision", json={"outcome": "PASS"})
-    assert again.json()["error"]["code"] == "TASK_NOT_IN_QC"
+    sqc, far = world["api"]("sqc@example.org"), world["api"]("far@example.org")
+    second = _second_task(world)
+    assert [t["id"] for t in sqc.get("/api/v1/tasks").json()["items"]] == [tid]
+    assert sqc.get(f"/api/v1/tasks/{second}").status_code == 404
+    assert far.get(f"/api/v1/tasks/{tid}").status_code == 404
+    assert sqc.get(f"/api/v1/tasks/{tid}").json()["allowed_transitions"] == [
+        "APPROVED",
+        "REJECTED",
+    ]
+    assert sqc.get(f"/api/v1/tasks/{tid}/recordings").status_code == 200
+    assert sqc.get(f"/api/v1/tasks/{tid}/audio-qc").json()["can_decide"] is False
+    for api in (pa, qc):
+        tried = api.post(f"/api/v1/tasks/{tid}/transition", json={"to": "APPROVED"})
+        assert tried.status_code == 403, tried.text
+    approved = sqc.post(f"/api/v1/tasks/{tid}/transition", json={"to": "APPROVED"})
+    assert approved.json()["status"] == "APPROVED", approved.text
+    assert sqc.get(f"/api/v1/tasks/{tid}").status_code == 200, "still theirs after deciding it"
+    moves = [e for e in pa.get(f"/api/v1/tasks/{tid}/timeline").json() if e["kind"] == "status"]
+    assert [(e["from_status"], e["to_status"], e["actor"]) for e in moves[-2:]] == [
+        ("AUDIO_QC", "SQC_REVIEW", "qc"),
+        ("SQC_REVIEW", "APPROVED", "sqc"),
+    ]
+    assert moves[-2]["comment"] == f"{audio_qc.SQC_NOTE} Clear"
+    entry = db.scalar(select(AuditLog.after_summary).where(AuditLog.action == "audio_qc.decision"))
+    assert '"sqc": true' in (entry or "")
 
 
 def test_only_the_assigned_qc_executive_decides(world: dict[str, Any]) -> None:
@@ -463,23 +485,16 @@ def test_nobody_is_assigned_when_no_qc_executive_can_take_it(world: dict[str, An
     assert world["pa"].get(f"/api/v1/tasks/{tid}/audio-qc").json()["qc_name"] is None
 
 
-def test_where_qc_pass_is_the_final_approval_a_pass_approves_the_task(
+def test_the_share_for_the_sqc_check_is_the_projects_and_zero_approves_every_pass(
     world: dict[str, Any],
 ) -> None:
-    """D-138: with the project's option on, a QC pass approves the task with no admin review;
-    a task already waiting for the admin is not moved when the option changes."""
+    """D-178: the share of passes sent to the SQC check is a project setting (0 to 100; a PATCH
+    that leaves it out keeps it); a task already waiting for the SQC stays when it changes; at
+    0 a pass approves the task."""
     pa: Api = world["pa"]
     pid, tid = world["project"].id, world["task"]["id"]
     project = pa.get(f"/api/v1/projects/{pid}").json()
-    assert project["qc_final_approval"] is False
-    _record(world)
-    qc = _assign_qc(world)
-    assert qc.get(f"/api/v1/tasks/{tid}/audio-qc").json()["pass_approves"] is False
-    passed = qc.post(
-        f"/api/v1/tasks/{tid}/audio-qc/decision", json=passing(qc, tid, comment="Clear")
-    )
-    assert passed.json()["task_status"] == "ADMIN_REVIEW"
-
+    assert project["sqc_percent"] == 0, "a test's project (conftest)"
     fields = (
         "name",
         "description",
@@ -494,38 +509,81 @@ def test_where_qc_pass_is_the_final_approval_a_pass_approves_the_task(
         "max_conversations_per_speaker",
         "unique_pairs",
     )
-    turned = pa.patch(
-        f"/api/v1/projects/{pid}",
-        json={**{k: project[k] for k in fields}, "qc_final_approval": True},
-    )
-    assert turned.json()["qc_final_approval"] is True
+    body = {k: project[k] for k in fields}
+    too_many = pa.patch(f"/api/v1/projects/{pid}", json={**body, "sqc_percent": 101})
+    assert too_many.status_code == 422
+    turned = pa.patch(f"/api/v1/projects/{pid}", json={**body, "sqc_percent": 100})
+    assert turned.json()["sqc_percent"] == 100
     db = world["db"]
     changed = db.scalar(select(AuditLog.after_summary).where(AuditLog.action == "project.updated"))
-    assert "qc_final_approval" in str(changed)
-    # The task already waiting for the admin stays there, and the admin still decides it.
-    assert pa.get(f"/api/v1/tasks/{tid}").json()["status"] == "ADMIN_REVIEW"
-    assert pa.post(f"/api/v1/tasks/{tid}/transition", json={"to": "APPROVED"}).status_code == 200
+    assert "sqc_percent" in str(changed)
+    assert pa.patch(f"/api/v1/projects/{pid}", json=body).json()["sqc_percent"] == 100
+    _record(world)
+    qc = _assign_qc(world)
+    passed = qc.post(f"/api/v1/tasks/{tid}/audio-qc/decision", json=passing(qc, tid))
+    assert passed.json()["task_status"] == "SQC_REVIEW"
+    assert pa.patch(f"/api/v1/projects/{pid}", json={**body, "sqc_percent": 0}).status_code == 200
+    assert pa.get(f"/api/v1/tasks/{tid}").json()["status"] == "SQC_REVIEW", "stays"
 
     second = _second_task(world)
     world["mod"].post(f"/api/v1/tasks/{second}/transition", json={"to": "IN_PROGRESS"})
     _record(world, 4, second)
     view = qc.get(f"/api/v1/tasks/{second}/audio-qc").json()
-    assert (view["can_decide"], view["pass_approves"]) == (True, True)
+    assert (view["can_decide"], view["sqc_percent"]) == (True, 0)
     decided = qc.post(
         f"/api/v1/tasks/{second}/audio-qc/decision", json=passing(qc, second, comment="Clear")
     )
     assert decided.json()["task_status"] == "APPROVED"
     moves = [e for e in pa.get(f"/api/v1/tasks/{second}/timeline").json() if e["kind"] == "status"]
-    assert "ADMIN_REVIEW" not in [e["to_status"] for e in moves]
+    assert "SQC_REVIEW" not in [e["to_status"] for e in moves]
     last = moves[-1]
     assert (last["from_status"], last["to_status"], last["actor"]) == ("AUDIO_QC", "APPROVED", "qc")
     assert last["comment"] == f"{audio_qc.QC_FINAL_NOTE} Clear"
-    # A reject is still a reject.
-    third = _second_task(world)
-    world["mod"].post(f"/api/v1/tasks/{third}/transition", json={"to": "IN_PROGRESS"})
-    _record(world, 5, third)
-    failed = qc.post(
-        f"/api/v1/tasks/{third}/audio-qc/decision",
-        json={"outcome": "FAIL", "reason_code": "AUDIO_QUALITY"},
+
+
+def test_the_sqc_rejects_with_a_reason_but_not_a_recording_they_passed_at_qc(
+    world: dict[str, Any],
+) -> None:
+    """D-178: the SQC's reject ends the task like a QC reject, with a reason from the list; a
+    person who is both QC Executive and SQC does not check for SQC what they passed at QC."""
+    db, pa = world["db"], world["pa"]
+    world["project"].sqc_percent = 100
+    db.commit()
+    make_user(db, "sqc@example.org", ["SQC"], projects=[world["project"]])
+    _record(world)
+    tid = world["task"]["id"]
+    both = make_user(db, "both@example.org", ["QC_EXECUTIVE", "SQC"], projects=[world["project"]])
+    handed = pa.post(
+        f"/api/v1/tasks/{tid}/assign-qc", json={"user_id": str(both.id), "reason": "test"}
     )
-    assert failed.json()["task_status"] == "REJECTED"
+    assert handed.status_code == 200, handed.text
+    checker = world["api"]("both@example.org")
+    passed = checker.post(f"/api/v1/tasks/{tid}/audio-qc/decision", json=passing(checker, tid))
+    assert passed.json()["task_status"] == "SQC_REVIEW", passed.text
+    own = checker.post(f"/api/v1/tasks/{tid}/transition", json={"to": "APPROVED"})
+    assert (own.status_code, own.json()["error"]["code"]) == (422, "SAME_PERSON")
+    sqc = world["api"]("sqc@example.org")
+    no_reason = sqc.post(f"/api/v1/tasks/{tid}/transition", json={"to": "REJECTED"})
+    assert no_reason.json()["error"]["code"] == "REASON_REQUIRED"
+    rejected = sqc.post(
+        f"/api/v1/tasks/{tid}/transition",
+        json={"to": "REJECTED", "reason_code": "AUDIO_QUALITY", "comment": "Echo"},
+    )
+    assert rejected.json()["status"] == "REJECTED", rejected.text
+
+
+def test_the_pick_for_the_sqc_check_follows_the_projects_chance(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """D-178: a pass goes to the SQC check when a draw from 0 to 99 falls below the share."""
+    for share, drawn, picked in (
+        (10, 0, True),
+        (10, 9, True),
+        (10, 10, False),
+        (10, 99, False),
+        (0, 0, False),
+        (100, 99, True),
+    ):
+        monkeypatch.setattr("app.modules.audio_qc.service.secrets.randbelow", lambda n, d=drawn: d)
+        project = cast(Any, SimpleNamespace(sqc_percent=share))
+        assert audio_qc.picked_for_sqc(project) is picked, (share, drawn)

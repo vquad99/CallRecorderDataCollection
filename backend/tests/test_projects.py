@@ -469,14 +469,14 @@ def test_a_member_with_open_tasks_stays_until_they_are_reassigned(admin: Api, db
     set_status(db, second["id"], "AUDIO_QC")
     assert admin.delete(f"{members}/{mod.id}").status_code == 204
 
-    # A QC Executive with a recording to check stays; once it waits for the admin, may go.
+    # A QC Executive with a recording to check stays; once it waits for the SQC, may go.
     db.add(TaskAssignment(task_id=uuid.UUID(second["id"]), user_id=qc.id, role_code="QC_EXECUTIVE"))
     db.commit()
     waiting = admin.delete(f"{members}/{qc.id}")
     assert waiting.json()["error"]["message"].startswith(
         f"qc still has 1 open task in this project ({second['task_code']}). Reassign it"
     )
-    set_status(db, second["id"], "ADMIN_REVIEW")
+    set_status(db, second["id"], "SQC_REVIEW")
     assert admin.delete(f"{members}/{qc.id}").status_code == 204
 
 

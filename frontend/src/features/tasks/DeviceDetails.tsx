@@ -37,7 +37,7 @@ const SHOWS_DEVICES: readonly string[] = [
   "RECORDED",
   "AUDIO_QC",
   "CONSENT_FIX",
-  "ADMIN_REVIEW",
+  "SQC_REVIEW",
   "APPROVED",
   "REJECTED",
   "CANCELLED",

@@ -89,34 +89,35 @@ Legend: **F** full, **O** own (member) projects only, **A** items assigned to th
 **S** read-only on explicitly shared project results, **R** read, **-** none.
 TA-ROLE-01 is generated from this table.
 
-| Capability (permission code) | Super Admin | Project Admin | Moderator | QC Executive | Client Viewer |
-|---|---|---|---|---|---|
-| System settings, integrations, provider accounts (`settings.manage`) | F | - | - | - | - |
-| Create/disable users, assign roles (`users.manage`) | F | - | - | - | - |
-| Project membership (`projects.members`) | F | O | - | - | - |
-| Create projects (`projects.create`) | F | - | - | - | - |
-| Edit project settings (`projects.manage`) | F | O | - | - | - |
-| Participant IDs, language, dialect (`participants.view`) | F | O | A, own people (D-174) | A (IDs) | S (IDs) |
-| Participant phone number (`participants.contact`) | F | O | A, if project policy allows | - | - |
-| Participant contact export (`participants.export`) | F | O, explicit grant | - | - | - |
-| Consent records (`consent.view`) | F | O | A | - | - |
-| Create / assign / reassign tasks (`tasks.assign`) | F | O | - | - | - |
-| Add participants of their own, seen by them and the project's admins only (`participants.add_own`, D-174) | F | - | O | - | - |
-| Make tasks for themself from their own participants (`tasks.create_own`, D-174) | F | - | O | - | - |
-| See tasks (`tasks.view`) | F | O | A | A | - |
-| Start / control calls (`calls.start`) | - | - | A | - | - |
-| End participant conference (`calls.end`) | F | O | A | - | - |
-| Face-to-face recording (`recordings.create`) | - | - | A | - | - |
-| Play audio (`recordings.view`) | F | O | A | A | S (final assets) |
-| Download audio (`recordings.download`) | F | O | - | - | S (final assets) |
-| Audio QC decision (`audio_qc.review`) | F | O (R) | - | A | - |
-| Exports (`exports.create`) | F | O | - | - | S (no personal data) |
-| Dashboards (`dashboard.view`) | F | O | own work | own work | S |
-| Audit log (`audit.view`) | F | O | - | - | - |
-| Webhook event viewer (`webhooks.view`) | F | - | - | - | - |
-| Delete assets (`assets.delete`) | F | O (request only) | - | - | - |
-| Internal staff notes (`notes.view`) | F | O | A | A | - |
-| Payments: rates and amounts per person (`payments.manage`, D-137) | F | O | - | - | - |
+| Capability (permission code) | Super Admin | Project Admin | Moderator | QC Executive | SQC | Client Viewer |
+|---|---|---|---|---|---|---|
+| System settings, integrations, provider accounts (`settings.manage`) | F | - | - | - | - | - |
+| Create/disable users, assign roles (`users.manage`) | F | - | - | - | - | - |
+| Project membership (`projects.members`) | F | O | - | - | - | - |
+| Create projects (`projects.create`) | F | - | - | - | - | - |
+| Edit project settings (`projects.manage`) | F | O | - | - | - | - |
+| Participant IDs, language, dialect (`participants.view`) | F | O | A, own people (D-174) | A (IDs) | A (IDs) | S (IDs) |
+| Participant phone number (`participants.contact`) | F | O | A, if project policy allows | - | - | - |
+| Participant contact export (`participants.export`) | F | O, explicit grant | - | - | - | - |
+| Consent records (`consent.view`) | F | O | A | - | - | - |
+| Create / assign / reassign tasks (`tasks.assign`) | F | O | - | - | - | - |
+| Add participants of their own, seen by them and the project's admins only (`participants.add_own`, D-174) | F | - | O | - | - | - |
+| Make tasks for themself from their own participants (`tasks.create_own`, D-174) | F | - | O | - | - | - |
+| See tasks (`tasks.view`) | F | O | A | A | A (waiting for or decided by them) | - |
+| Start / control calls (`calls.start`) | - | - | A | - | - | - |
+| End participant conference (`calls.end`) | F | O | A | - | - | - |
+| Face-to-face recording (`recordings.create`) | - | - | A | - | - | - |
+| Play audio (`recordings.view`) | F | O | A | A | A | S (final assets) |
+| Download audio (`recordings.download`) | F | O | - | - | - | S (final assets) |
+| Audio QC decision (`audio_qc.review`) | F | O (R) | - | A | - | - |
+| SQC check: approve or reject a recording QC passed and the project's share picked (`sqc.review`, D-178) | - | - | - | - | O | - |
+| Exports (`exports.create`) | F | O | - | - | - | S (no personal data) |
+| Dashboards (`dashboard.view`) | F | O | own work | own work | own work | S |
+| Audit log (`audit.view`) | F | O | - | - | - | - |
+| Webhook event viewer (`webhooks.view`) | F | - | - | - | - | - |
+| Delete assets (`assets.delete`) | F | O (request only) | - | - | - | - |
+| Internal staff notes (`notes.view`) | F | O | A | A | A | - |
+| Payments: rates and amounts per person (`payments.manage`, D-137) | F | O | - | - | - | - |
 
 Proposed, not stated by the sources: only Super Admin creates users and projects (D-010).
 

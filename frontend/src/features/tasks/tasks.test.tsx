@@ -360,17 +360,17 @@ describe("tasks", () => {
     );
   });
 
-  it("gives the admin a final approval after QC passed (D-092)", async () => {
+  it("gives the SQC the final word on a recording picked for the SQC check (D-178)", async () => {
     const review = {
       ...task,
-      status: "ADMIN_REVIEW",
+      status: "SQC_REVIEW",
       recording_mode: "FACE_TO_FACE",
       can_assign: true,
       is_moderator: false,
       allowed_transitions: ["APPROVED", "REJECTED"],
     };
     const { calls } = fakeApi(
-      signedInAs(["tasks.view", "tasks.assign", "recordings.view"], {
+      signedInAs(["tasks.view", "sqc.review", "recordings.view"], {
         "GET /api/v1/tasks/t1": () => [200, review],
         "GET /api/v1/tasks/t1/timeline": () => [200, timeline],
         "GET /api/v1/tasks/t1/recordings": () => [200, []],
@@ -386,7 +386,7 @@ describe("tasks", () => {
       }),
     );
     renderAt("/tasks/t1");
-    expect(await screen.findByRole("heading", { name: "Final approval" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "SQC check" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Approve" }));
     await waitFor(() =>
       expect(calls.find((c) => c.path.endsWith("/transition"))?.body).toEqual({
@@ -397,7 +397,7 @@ describe("tasks", () => {
     );
   });
 
-  it("approves many tasks at once (D-093)", async () => {
+  it("lets the SQC approve many checked tasks at once (D-093, D-178)", async () => {
     const row = (id: string, code: string, status: string) => ({
       id,
       task_code: code,
@@ -409,8 +409,8 @@ describe("tasks", () => {
       created_at: "2026-11-09T00:00:00Z",
     });
     const items = [
-      row("t1", "T000001", "ADMIN_REVIEW"),
-      row("t2", "T000002", "ADMIN_REVIEW"),
+      row("t1", "T000001", "SQC_REVIEW"),
+      row("t2", "T000002", "SQC_REVIEW"),
       row("t3", "T000003", "ASSIGNED"),
     ];
     const ready = {
@@ -422,7 +422,7 @@ describe("tasks", () => {
       assets: [{ id: "as1", kind: "FTF_DERIVED_PCM" }],
     };
     const { calls } = fakeApi(
-      signedInAs(["tasks.view", "tasks.assign", "recordings.download"], {
+      signedInAs(["tasks.view", "sqc.review", "recordings.download"], {
         "GET /api/v1/projects": () => [
           200,
           { items: [{ id: "p1", code: "VOICE" }], total: 1, page: 1, page_size: 100 },
@@ -445,7 +445,7 @@ describe("tasks", () => {
     expect(screen.getByText("3 selected")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Approve selected (2)" }));
     expect(
-      await screen.findByText("2 approved. 1 skipped: not waiting for admin review."),
+      await screen.findByText("2 approved. 1 skipped: not waiting for the SQC check."),
     ).toBeInTheDocument();
     expect(calls.filter((c) => c.path.endsWith("/transition")).map((c) => c.body)).toEqual([
       { to: "APPROVED", reason_code: null, comment: "" },
@@ -853,17 +853,17 @@ describe("task page in plain words (UI review 2026-11-17)", () => {
     expect(screen.queryByRole("link", { name: "Open the recorder" })).not.toBeInTheDocument();
   });
 
-  it("lets the admin reject at the final approval, with a reason and a comment (D-118)", async () => {
+  it("lets the SQC reject, with a reason and a comment (D-118, D-178)", async () => {
     const review = {
       ...task,
-      status: "ADMIN_REVIEW",
+      status: "SQC_REVIEW",
       recording_mode: "FACE_TO_FACE",
       can_reassign: false,
       allowed_transitions: ["APPROVED", "REJECTED"],
       reasons: { REJECTED: ["AUDIO_QUALITY", "OTHER"] },
     };
     const { calls } = fakeApi(
-      signedInAs(["tasks.view", "tasks.assign", "recordings.view"], {
+      signedInAs(["tasks.view", "sqc.review", "recordings.view"], {
         "GET /api/v1/tasks/t1": () => [200, review],
         "GET /api/v1/tasks/t1/timeline": () => [200, timeline],
         "GET /api/v1/tasks/t1/recordings": () => [200, []],
@@ -879,7 +879,9 @@ describe("task page in plain words (UI review 2026-11-17)", () => {
     );
     renderAt("/tasks/t1");
     expect(
-      await screen.findByText("QC passed this recording. Listen, then approve or reject it."),
+      await screen.findByText(
+        /^QC passed this recording and it was picked at random for the SQC check\./,
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/send it back/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
@@ -1171,7 +1173,7 @@ describe("a cancelled task keeps its records (FEW-10)", () => {
   };
   const qcView = (results: unknown[]) => ({
     task_status: "CANCELLED",
-    pass_approves: false,
+    sqc_percent: 10,
     qc_user_id: null,
     qc_name: null,
     can_decide: false,
@@ -1295,7 +1297,8 @@ describe("the task list (UXW-05, UXA-11, PERF-09)", () => {
     expect(within(first).getByText("P000196 · P000197")).toBeInTheDocument();
     expect(within(await line("T000002")).getByText("Not assigned")).toHaveClass("muted");
     const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
-    expect(headers.slice(1)).toEqual([
+    // No tick column: only the SQC approves several at once (D-178).
+    expect(headers).toEqual([
       "Task",
       "Project",
       "Participants",

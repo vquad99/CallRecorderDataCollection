@@ -680,7 +680,7 @@ def test_a_moderator_puts_a_form_right_only_before_qc_or_at_a_consent_fix(
     # The address proof is not what QC checks: the admin still uploads it.
     assert put(pa, kok, a["id"], "address-proof", PDF).status_code == 201
 
-    set_status(db, tid, "ADMIN_REVIEW")
+    set_status(db, tid, "SQC_REVIEW")
     late = put(mod, kok, a["id"], "consent-form", JPEG, name="swap.jpg")
     assert late.status_code == 403, "QC passed it: only an admin replaces it now"
     assert mod.get(docs_url(kok, a["id"])).json()["may_upload_consent_form"] is False

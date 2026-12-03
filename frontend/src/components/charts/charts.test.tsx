@@ -26,7 +26,7 @@ describe("dashboard figures", () => {
     const parts = stageParts({
       APPROVED: 5,
       AUDIO_QC: 3,
-      ADMIN_REVIEW: 1,
+      SQC_REVIEW: 1,
       IN_PROGRESS: 2,
       ON_HOLD: 1,
       CONSENT_FIX: 1,
@@ -35,7 +35,7 @@ describe("dashboard figures", () => {
     });
     expect(parts.map((p) => [p.label, p.n, p.detail])).toEqual([
       ["Approved", 5, undefined],
-      ["Waiting for QC or approval", 4, "Audio QC 3 · Admin review 1"],
+      ["Waiting for QC or SQC", 4, "Audio QC 3 · SQC check 1"],
       ["In progress", 4, "In progress 2 · On hold 1 · Consent form to fix 1"],
       ["Not started", 4, "Assigned 4"],
     ]);
@@ -208,14 +208,14 @@ describe("tables in sections (D-158)", () => {
         head="Stage"
         countHead="Tasks"
         emptyText="No tasks yet."
-        parts={stageParts({ AUDIO_QC: 48, ADMIN_REVIEW: 12 })}
+        parts={stageParts({ AUDIO_QC: 48, SQC_REVIEW: 12 })}
       />,
     );
-    const stage = screen.getByRole("rowheader", { name: /Waiting for QC or approval/ });
-    expect(stage).toHaveTextContent("Waiting for QC or approvalAudio QC 48 · Admin review 12");
+    const stage = screen.getByRole("rowheader", { name: /Waiting for QC or SQC/ });
+    expect(stage).toHaveTextContent("Waiting for QC or SQCAudio QC 48 · SQC check 12");
     expect(Array.from(stage.querySelectorAll(".nowrap")).map((s) => s.textContent)).toEqual([
       "Audio QC 48",
-      "Admin review 12",
+      "SQC check 12",
     ]);
   });
 

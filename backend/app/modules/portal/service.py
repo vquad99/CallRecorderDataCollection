@@ -52,7 +52,7 @@ SESSION_STATES = {
     "ON_HOLD": "Planned",
     "RECORDED": "Recorded, being checked",
     "AUDIO_QC": "Recorded, being checked",
-    "ADMIN_REVIEW": "Recorded, being checked",
+    "SQC_REVIEW": "Recorded, being checked",
     "CONSENT_FIX": "Recorded, being checked",
     "APPROVED": "Accepted",
     "REJECTED": "Not used",

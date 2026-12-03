@@ -156,7 +156,7 @@ def set_rules(world: dict[str, Any], **rules: Any) -> Any:
             "phone_visibility_policy",
             "consent_policy_version",
             "consent_text",
-            "qc_final_approval",
+            "sqc_percent",
             "max_conversations_per_speaker",
             "unique_pairs",
         )

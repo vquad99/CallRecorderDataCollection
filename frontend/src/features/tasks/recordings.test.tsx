@@ -161,7 +161,7 @@ describe("replaced recordings and the task's files", () => {
   });
 
   it("offers no task download before approval", async () => {
-    open([...ALL_PERMISSIONS, "exports.create"], "ADMIN_REVIEW");
+    open([...ALL_PERMISSIONS, "exports.create"], "SQC_REVIEW");
     renderAt("/tasks/t1");
     expect(await screen.findByText("Recording 1", {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Download task files" })).toBeNull();

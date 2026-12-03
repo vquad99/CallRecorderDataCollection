@@ -40,7 +40,7 @@ const FLOW: readonly work.TaskStatus[] = [
   "IN_PROGRESS",
   "RECORDED",
   "AUDIO_QC",
-  "ADMIN_REVIEW",
+  "SQC_REVIEW",
   "APPROVED",
 ];
 const status = (s: string) => labelFor(TASK_STATUS_LABELS, s);
@@ -248,11 +248,12 @@ function RecordCard({ task, onChange }: { task: work.TaskDetail; onChange: OnTas
   );
 }
 
-/** The project admin's final word after QC passed the recording (D-092, D-118). */
-function AdminReviewCard({ task, onChange }: { task: work.TaskDetail; onChange: OnTaskChange }) {
+/** The SQC's final word on a recording QC passed and the project's random share picked (D-178;
+ * the admin review of D-092 before). Reject ends the task, as at QC (D-118). */
+function SqcCard({ task, onChange }: { task: work.TaskDetail; onChange: OnTaskChange }) {
   const confirm = useConfirm();
   const { busy, error, run } = useAction();
-  if (task.status !== "ADMIN_REVIEW" || !task.allowed_transitions.includes("APPROVED")) return null;
+  if (task.status !== "SQC_REVIEW" || !task.allowed_transitions.includes("APPROVED")) return null;
   const reject = () =>
     confirm.ask({
       title: `Reject the recording of task ${task.task_code}?`,
@@ -268,8 +269,8 @@ function AdminReviewCard({ task, onChange }: { task: work.TaskDetail; onChange: 
     });
   return (
     <WorkCard
-      id="admin-review-title"
-      title="Final approval"
+      id="sqc-title"
+      title="SQC check"
       after={
         <>
           <ErrorNotice error={error} />
@@ -300,7 +301,10 @@ function AdminReviewCard({ task, onChange }: { task: work.TaskDetail; onChange: 
         </div>
       }
     >
-      <p className="muted">QC passed this recording. Listen, then approve or reject it.</p>
+      <p className="muted">
+        QC passed this recording and it was picked at random for the SQC check. Listen, then approve
+        or reject it.
+      </p>
       <div className="record-card__listen">
         <ListenLatest taskId={task.id} />
       </div>
@@ -565,7 +569,7 @@ const HAS_RECORDINGS: readonly string[] = [
   "RECORDED",
   "AUDIO_QC",
   "CONSENT_FIX",
-  "ADMIN_REVIEW",
+  "SQC_REVIEW",
   "APPROVED",
   "REJECTED",
   "CANCELLED",
@@ -697,8 +701,8 @@ function nextStep(task: work.TaskDetail, qcName: string | null | undefined): str
         : "Waiting for a QC Executive to be assigned.";
     case "CONSENT_FIX":
       return "Waiting for a new signed consent form.";
-    case "ADMIN_REVIEW":
-      return "QC passed the recording. Waiting for the project admin's final approval.";
+    case "SQC_REVIEW":
+      return "QC passed the recording and it was picked for the SQC check. Waiting for an SQC.";
     case "APPROVED":
       return "Approved. Nothing more to do on this task.";
     case "REJECTED":
@@ -772,7 +776,7 @@ function TaskBody({
     moderates ||
     waitingConsent ||
     (task.status === "CONSENT_FIX" && Boolean(task.consent_fix)) ||
-    (task.status === "ADMIN_REVIEW" && task.allowed_transitions.includes("APPROVED")) ||
+    (task.status === "SQC_REVIEW" && task.allowed_transitions.includes("APPROVED")) ||
     decides ||
     (fills && devices.asked);
   const qcName = audio.state.status === "loaded" ? audio.state.data?.qc_name : null;
@@ -794,7 +798,7 @@ function TaskBody({
           )
         ) : null}
         <ConsentFixCard task={task} onChange={onChange} />
-        <AdminReviewCard task={task} onChange={onChange} />
+        <SqcCard task={task} onChange={onChange} />
         {decides ? qcPanel : null}
         {fills ? deviceCard : null}
       </div>

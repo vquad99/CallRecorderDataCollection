@@ -186,8 +186,8 @@ describe("dashboard filters", () => {
     // The tasks by stage, each status named under its stage.
     const stages = screen.getByRole("table", { name: "Tasks by status" });
     expect(row(stages, "Approved")).toEqual(["Approved", "22", "55%"]);
-    expect(row(stages, /^Waiting for QC or approval/)).toEqual([
-      "Waiting for QC or approvalAudio QC 6",
+    expect(row(stages, /^Waiting for QC or SQC/)).toEqual([
+      "Waiting for QC or SQCAudio QC 6",
       "6",
       "15%",
     ]);

@@ -11,7 +11,7 @@ const TONES: Record<string, Tone> = {
   RECORDED: "progress",
   AUDIO_QC: "warning",
   CONSENT_FIX: "warning",
-  ADMIN_REVIEW: "info",
+  SQC_REVIEW: "info",
   APPROVED: "success",
   REJECTED: "danger",
   CANCELLED: "neutral",

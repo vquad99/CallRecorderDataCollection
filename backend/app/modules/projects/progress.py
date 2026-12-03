@@ -65,7 +65,7 @@ from app.modules.tasks.pairing import NOT_COUNTED
 
 NOT_STARTED = ("DRAFT", "ASSIGNED")
 IN_PROGRESS = ("IN_PROGRESS", "RECORDED", "ON_HOLD", "CONSENT_FIX")
-WAITING_QC = ("AUDIO_QC", "ADMIN_REVIEW")
+WAITING_QC = ("AUDIO_QC", "SQC_REVIEW")
 OPEN = NOT_STARTED + IN_PROGRESS + WAITING_QC
 MAX_DISTRICT_ROWS = 30  # districts shown when the project lists none
 OTHER, NOT_GIVEN, ALL = "OTHER", "NOT_GIVEN", "ALL"
@@ -820,7 +820,7 @@ STAGES = (
 STATUS_WORDS = {
     "APPROVED": "Approved",
     "AUDIO_QC": "Audio QC",
-    "ADMIN_REVIEW": "Admin review",
+    "SQC_REVIEW": "SQC check",
     "IN_PROGRESS": "In progress",
     "RECORDED": "Recorded",
     "ON_HOLD": "On hold",

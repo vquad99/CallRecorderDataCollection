@@ -70,7 +70,7 @@ const project = {
   phone_visibility_policy: "ADMINS_ONLY",
   consent_policy_version: "1",
   consent_text: "",
-  qc_final_approval: false,
+  sqc_percent: 10,
   max_conversations_per_speaker: 3,
   unique_pairs: true,
   consent_mode: "ONLINE",

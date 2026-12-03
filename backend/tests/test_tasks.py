@@ -29,7 +29,8 @@ def world(db: Any, new_api: Any) -> dict[str, Any]:
     mod2 = make_user(db, "mod2@example.org", ["MODERATOR"], projects=[project])
     outsider = make_user(db, "out@example.org", ["MODERATOR"])
     make_user(db, "pa@example.org", ["PROJECT_ADMIN"], projects=[project])
-    apis = {n: new_api() for n in ("pa", "mod", "mod2")}
+    make_user(db, "sqc@example.org", ["SQC"], projects=[project])
+    apis = {n: new_api() for n in ("pa", "mod", "mod2", "sqc")}
     for n, a in apis.items():
         assert a.login(f"{n}@example.org").status_code == 200
     a = make_participant(apis["pa"], project.id, "Asha", "+919876543210")
@@ -151,7 +152,7 @@ def test_platform_only_steps_cannot_be_set_through_the_api(world: dict[str, Any]
     for status, target in [
         ("DRAFT", "ASSIGNED"),
         ("IN_PROGRESS", "RECORDED"),
-        ("AUDIO_QC", "ADMIN_REVIEW"),
+        ("AUDIO_QC", "SQC_REVIEW"),
         ("AUDIO_QC", "APPROVED"),
     ]:
         set_status(db, tid, status)
@@ -417,9 +418,10 @@ def test_bulk_task_upload_reports_a_line_with_extra_values(world: dict[str, Any]
     assert "more values" in rows[0]["message"]
 
 
-def test_the_moderator_listens_first_then_qc_then_the_admin(world: dict[str, Any], db: Any) -> None:
-    """D-092: RECORDED waits for the moderator (send to QC or record again); a QC pass goes to
-    ADMIN_REVIEW, where only someone who assigns tasks approves, rejects or returns."""
+def test_the_moderator_listens_first_then_qc_then_the_sqc(world: dict[str, Any], db: Any) -> None:
+    """D-092: RECORDED waits for the moderator (send to QC or record again); a QC pass picked
+    for the SQC check waits in SQC_REVIEW, where only the SQC approves or rejects (D-178): not
+    the moderator, not an admin; nobody returns it (D-118)."""
     tid = _create(world).json()["id"]
     world["pa"].post(f"/api/v1/tasks/{tid}/assign", json={"user_id": str(world["mod_user"].id)})
     set_status(db, tid, "RECORDED")
@@ -432,15 +434,16 @@ def test_the_moderator_listens_first_then_qc_then_the_admin(world: dict[str, Any
     ), "only the task's moderator sends it to QC"
     no_check = world["mod"].post(f"/api/v1/tasks/{tid}/transition", json={"to": "AUDIO_QC"})
     assert no_check.json()["error"]["code"] == "CHECK_PENDING"
-    set_status(db, tid, "ADMIN_REVIEW")
-    mod_try = world["mod"].post(f"/api/v1/tasks/{tid}/transition", json={"to": "APPROVED"})
-    assert mod_try.status_code == 403
-    back = world["pa"].post(
+    set_status(db, tid, "SQC_REVIEW")
+    for who in ("mod", "pa"):
+        tried = world[who].post(f"/api/v1/tasks/{tid}/transition", json={"to": "APPROVED"})
+        assert tried.status_code == 403, who
+    back = world["sqc"].post(
         f"/api/v1/tasks/{tid}/transition",
         json={"to": "RETURNED", "reason_code": "RE_RECORD", "comment": ""},
     )
     assert back.json()["error"]["code"] == "VALIDATION_ERROR", "no such status any more (D-118)"
-    done = world["pa"].post(f"/api/v1/tasks/{tid}/transition", json={"to": "APPROVED"})
+    done = world["sqc"].post(f"/api/v1/tasks/{tid}/transition", json={"to": "APPROVED"})
     assert done.json()["status"] == "APPROVED"
 
 
@@ -579,13 +582,13 @@ def test_a_draft_put_on_hold_and_then_assigned_resumes_as_assigned(
 def test_approval_needs_both_people_s_consent_as_it_counts_now(
     world: dict[str, Any], db: Any
 ) -> None:
-    """Audit SECB-03: at admin review, approval is refused (409 CONSENT_MISSING) while a person
+    """Audit SECB-03: at the SQC check, approval is refused (409 CONSENT_MISSING) while a person
     has no consent that counts in the project now (here withdrawn, as a project switched from
     signed forms to online consent can leave them); who may approve is checked first."""
     pa, mod = world["pa"], world["mod"]
     tid = _create(world, mode="FACE_TO_FACE", b="c").json()["id"]
     pa.post(f"/api/v1/tasks/{tid}/assign", json={"user_id": str(world["mod_user"].id)})
-    set_status(db, tid, "ADMIN_REVIEW")
+    set_status(db, tid, "SQC_REVIEW")
     db.add(
         ConsentRecord(
             participant_id=uuid.UUID(world["c"]["id"]),
@@ -604,15 +607,16 @@ def test_approval_needs_both_people_s_consent_as_it_counts_now(
         return api.post(f"/api/v1/tasks/{tid}/transition", json={"to": "APPROVED"})
 
     assert approve(mod).status_code == 403, "who may approve comes first"
-    refused = approve(pa)
+    sqc = world["sqc"]
+    refused = approve(sqc)
     assert (refused.status_code, refused.json()["error"]["code"]) == (409, "CONSENT_MISSING")
     assert refused.json()["error"]["message"].startswith(
         "Participant B has no consent that counts in this project now."
     )
-    assert pa.get(f"/api/v1/tasks/{tid}").json()["status"] == "ADMIN_REVIEW"
+    assert pa.get(f"/api/v1/tasks/{tid}").json()["status"] == "SQC_REVIEW"
     assert "APPROVED" not in _history(db, tid)
     agree(pa, world["project"].id, world["c"]["id"])
-    assert approve(pa).json()["status"] == "APPROVED"
+    assert approve(sqc).json()["status"] == "APPROVED"
 
 
 def test_the_task_page_knows_its_project_and_whether_it_can_be_deleted(

@@ -48,7 +48,7 @@ PROJECT_FIELDS = (
     "phone_visibility_policy",
     "consent_policy_version",
     "consent_text",
-    "qc_final_approval",
+    "sqc_percent",
     "max_conversations_per_speaker",
     "unique_pairs",
     "consent_mode",
@@ -260,7 +260,7 @@ def test_pass_needs_every_required_answer_and_none_failing(world: dict[str, Any]
     assert world["pa"].get(f"/api/v1/tasks/{tid}").json()["status"] == "AUDIO_QC"
     passed = _decide(qc, tid, outcome="PASS", answers={**observed, "consent": {"A": "no"}})
     assert passed.status_code == 200, passed.text
-    assert passed.json()["task_status"] == "ADMIN_REVIEW"
+    assert passed.json()["task_status"] == "APPROVED"
     stored = world["db"].scalar(select(AudioQcResult).where(AudioQcResult.automated.is_(False)))
     snap = stored.checklist
     assert snap["consent_check"] is False
@@ -453,7 +453,7 @@ def test_send_back_for_consent_then_a_new_scan_then_back_to_qc_then_pass(
     assert view["latest"]["participants"][0]["consent"] == "no"
     passed = _decide(qc, tid, **passing(qc, tid))
     assert passed.status_code == 200, passed.text
-    assert passed.json()["task_status"] == "ADMIN_REVIEW"
+    assert passed.json()["task_status"] == "APPROVED"
     latest = _view(pa, tid)["latest"]
     assert latest["outcome"] == "PASS"
     current = pa.get(f"/api/v1/tasks/{tid}").json()["participant_a"]["consent_form"]
@@ -461,10 +461,11 @@ def test_send_back_for_consent_then_a_new_scan_then_back_to_qc_then_pass(
     assert current["file_name"] == "again.jpg"
 
 
-def test_a_send_back_where_qc_pass_is_the_final_approval(world: dict[str, Any]) -> None:
-    """D-138 with D-146: the pass after the new form approves the task straight away."""
+def test_a_send_back_then_a_pass_picked_for_the_sqc_check(world: dict[str, Any]) -> None:
+    """D-178 with D-146: the pass after the new form goes to the SQC check where the project
+    sends every pass there."""
     _uploads(world)
-    world["project"].qc_final_approval = True
+    world["project"].sqc_percent = 100
     world["db"].commit()
     a = world["pa"].get(f"/api/v1/tasks/{world['task']['id']}").json()["participant_a"]["id"]
     test_audio_qc._record(world)
@@ -476,7 +477,7 @@ def test_a_send_back_where_qc_pass_is_the_final_approval(world: dict[str, Any]) 
     assert put(world["pa"], world["project"].id, a, "consent-form", PDF).status_code == 201
     back = world["pa"].post(f"/api/v1/tasks/{tid}/consent-fix/send-to-qc", json={})
     assert back.json()["status"] == "AUDIO_QC", back.text
-    assert _decide(qc, tid, **passing(qc, tid)).json()["task_status"] == "APPROVED"
+    assert _decide(qc, tid, **passing(qc, tid)).json()["task_status"] == "SQC_REVIEW"
 
 
 def _forms_only(world: dict[str, Any], *participant_ids: str) -> None:
@@ -525,16 +526,14 @@ def test_after_a_switch_to_online_the_person_must_agree_online(world: dict[str, 
     assert (blocked.status_code, _error(blocked)) == (409, "CONSENT_MISSING")
     agree(pa, world["project"].id, b)
     passed = _decide(qc, tid, **passing(qc, tid))
-    assert passed.json()["task_status"] == "ADMIN_REVIEW", passed.text
+    assert passed.json()["task_status"] == "APPROVED", passed.text
 
 
 def test_qc_cannot_pass_a_task_whose_consent_no_longer_counts(world: dict[str, Any]) -> None:
-    """SECB-03: a task waiting in QC when the project switched to Online, where QC pass is the
-    final approval: the pass is refused while consent is missing; a reject is not."""
+    """SECB-03: a task waiting in QC when the project switched to Online, where a QC pass
+    approves the task: the pass is refused while consent is missing; a reject is not."""
     a, b = _uploads(world)
     _forms_only(world, a, b)
-    world["project"].qc_final_approval = True
-    world["db"].commit()
     test_audio_qc._record(world)
     tid = world["task"]["id"]
     qc = test_audio_qc._assign_qc(world)

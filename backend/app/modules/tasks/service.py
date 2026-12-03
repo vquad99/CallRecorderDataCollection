@@ -12,9 +12,9 @@ import logging
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
-from sqlalchemy import and_, exists, func, or_, select, text
+from sqlalchemy import Exists, and_, exists, func, or_, select, text
 from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm import Session
 
@@ -111,6 +111,7 @@ def actor_from(
     return workflow.Actor(
         can_assign=principal.can_in_project(Perm.TASKS_ASSIGN, task.project_id),
         is_moderator=moderator is not None and moderator.user_id == principal.user_id,
+        can_sqc=principal.can_in_project(Perm.SQC_REVIEW, task.project_id),
     )
 
 
@@ -132,7 +133,34 @@ def get_task(db: Session, principal: Principal, task_id: uuid.UUID) -> Task:
         db, task.id, principal.user_id
     ):
         return task
+    if principal.can_in_project(Perm.SQC_REVIEW, task.project_id) and (
+        task.status == "SQC_REVIEW" or db.scalar(select(sqc_decided(principal.user_id, task.id)))
+    ):
+        return task
     raise not_found("Task")
+
+
+def _qc_passed_by(db: Session, task: Task) -> uuid.UUID | None:
+    """Who passed the task's recording at QC and sent it to the SQC check (D-178)."""
+    return db.scalar(
+        select(TaskStatusHistory.actor_id)
+        .where(
+            TaskStatusHistory.task_id == task.id,
+            TaskStatusHistory.from_status == "AUDIO_QC",
+            TaskStatusHistory.to_status == "SQC_REVIEW",
+        )
+        .order_by(TaskStatusHistory.created_at.desc())
+        .limit(1)
+    )
+
+
+def sqc_decided(user_id: uuid.UUID, task_id: Any) -> Exists:
+    """The task left the SQC check by this person's word (D-178): an SQC keeps seeing it."""
+    return exists().where(
+        TaskStatusHistory.task_id == task_id,
+        TaskStatusHistory.from_status == "SQC_REVIEW",
+        TaskStatusHistory.actor_id == user_id,
+    )
 
 
 @dataclass(frozen=True)
@@ -158,7 +186,13 @@ def list_tasks(
     if not principal.is_super_admin:
         query = query.where(in_projects(principal, Task.project_id))
         if not principal.can(Perm.TASKS_ASSIGN):
-            query = query.where(mine)
+            # An SQC sees the tasks waiting for the SQC check and the ones they decided (D-178).
+            seen = (
+                or_(mine, Task.status == "SQC_REVIEW", sqc_decided(principal.user_id, Task.id))
+                if principal.can(Perm.SQC_REVIEW)
+                else mine
+            )
+            query = query.where(seen)
     if f.mine:
         query = query.where(mine)
     if f.project_id:
@@ -305,17 +339,20 @@ def transition(
             comment=comment,
         )
         # The final word on a recording is never its maker's: D-088 keeps them out of QC, and the
-        # admin review is held to the same rule (D-163), for a Super Admin too.
-        if (
-            task.status == "ADMIN_REVIEW"
-            and actor_id is not None
-            and actor_id in recording_people(db, task)
-        ):
-            raise AppError(
-                "The person who records a session cannot give it the final approval",
-                code="SAME_PERSON",
-                status_code=422,
-            )
+        # SQC check is held to the same rule (D-163), nor its QC's (D-178).
+        if task.status == "SQC_REVIEW" and actor_id is not None:
+            if actor_id in recording_people(db, task):
+                raise AppError(
+                    "The person who records a session cannot give it the final approval",
+                    code="SAME_PERSON",
+                    status_code=422,
+                )
+            if actor_id == _qc_passed_by(db, task):
+                raise AppError(
+                    "The QC Executive who passed this recording cannot also check it for SQC",
+                    code="SAME_PERSON",
+                    status_code=422,
+                )
         _record_transition(db, task, target, actor_id, reason_code, comment, ip)
         if target == "AUDIO_QC":
             auto_assign_qc(db, task)
@@ -932,7 +969,7 @@ def _assign_moderator(
 
 
 # Statuses with a recording made: consent missing there stops the recording's approval.
-_RECORDED = frozenset({"RECORDED", "AUDIO_QC", "CONSENT_FIX", "ADMIN_REVIEW"})
+_RECORDED = frozenset({"RECORDED", "AUDIO_QC", "CONSENT_FIX", "SQC_REVIEW"})
 
 
 def consent_missing_error(missing: list[str], *, approving: bool = False) -> AppError:

@@ -24,11 +24,11 @@ Kept as `CHECK` constraints; the code's tuples are the source (for example `TASK
 
 | Values of | Values |
 |---|---|
-| role codes | SUPER_ADMIN, PROJECT_ADMIN, MODERATOR, QC_EXECUTIVE, CLIENT_VIEWER (TRANSCRIBER removed by migration 0008, D-062) |
+| role codes | SUPER_ADMIN, PROJECT_ADMIN, MODERATOR, QC_EXECUTIVE, CLIENT_VIEWER, SQC (0046, D-178) (TRANSCRIBER removed by migration 0008, D-062) |
 | users.status | ACTIVE, DISABLED |
 | projects.status | DRAFT, ACTIVE, PAUSED, COMPLETED, ARCHIVED |
 | recording mode | TELEPHONY, FACE_TO_FACE |
-| tasks.status | DRAFT, ASSIGNED, IN_PROGRESS, RECORDED, AUDIO_QC, CONSENT_FIX (0036, D-146), ADMIN_REVIEW (0016), APPROVED, REJECTED, CANCELLED, ON_HOLD. The planned transcription states were never used (D-062) and RETURNED was removed (0026, D-118) |
+| tasks.status | DRAFT, ASSIGNED, IN_PROGRESS, RECORDED, AUDIO_QC, CONSENT_FIX (0036, D-146), SQC_REVIEW (0046, D-178; ADMIN_REVIEW from 0016 before, still in old history), APPROVED, REJECTED, CANCELLED, ON_HOLD. The planned transcription states were never used (D-062) and RETURNED was removed (0026, D-118) |
 | consent_records.status | GIVEN, REFUSED, WITHDRAWN |
 | calls.state | DIALLING, DIAL_FAILED, CANCELLED, WAITING_FOR_RECORDING, NEEDS_MATCH, FETCH_FAILED, RECORDED (D-101) |
 | recordings.state | RECORDING, INTERRUPTED, UPLOADED, PROCESSING, READY, FAILED, DISCARDED |
@@ -200,8 +200,8 @@ migration adds the permission `payments.manage` for Super Admin and Project Admi
 
 ## QC pass as the final approval (migration 0031, D-138)
 
-`projects.qc_final_approval` (boolean, default false): when true, a QC pass approves the task and
-the admin review step is skipped.
+`projects.qc_final_approval` (boolean, default false): when true, a QC pass approved the task and
+the admin review step was skipped. Dropped by 0046 (D-178), below.
 
 ## Speaker details and pairing rules (migration 0033, D-143)
 
@@ -362,3 +362,16 @@ back to 0041 drops the column.
 is on, a person a moderator adds is linked with `approved_at` empty and waits for an admin's
 approval; no task is made with them until it is stamped. Every link that was there is filled with
 the migration's time, so nobody already added waits. Going back to 0044 drops the three columns.
+
+## SQC check (migration 0046, D-178)
+
+Role `SQC` with the permission `sqc.review` (only that role) and projects.view,
+participants.view, tasks.view, recordings.view, dashboard.view, notes.view.
+`projects.sqc_percent` (smallint, default 10, check 0 to 100): the share of QC passes picked at
+random for the SQC check; the others are approved at the pass. It replaces
+`projects.qc_final_approval`, which is dropped (every project starts at 10).
+Task status ADMIN_REVIEW becomes SQC_REVIEW: tasks waiting for an admin's approval move to it,
+each with a history row by the platform; `held_from` is changed the same way; old history keeps
+ADMIN_REVIEW. Going back to 0045: SQC_REVIEW tasks return to ADMIN_REVIEW (with a history row),
+the role, its user-role rows and the permission are removed, `qc_final_approval` comes back as
+true where the share was 0, and the share is dropped.

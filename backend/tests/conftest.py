@@ -258,13 +258,16 @@ def make_project(
     unique_pairs: bool = False,
     device_fields: tuple[str, ...] = (),
     payment_details_required: bool = False,
+    sqc_percent: int = 0,
 ) -> Any:
     """A project. Its pairing rules (D-143) are off unless asked for: many tests make several
     tasks with the same two people; tests/test_pairing_rules.py turns them on. It asks no device
     details (D-147) unless given, so a recording goes to QC without them; tests/test_devices.py
     asks them (a project made through the API asks all five, as a real one does). It needs no
     bank details or UPI ID (D-176) unless asked for; tests/test_participant_payment.py asks (a
-    project made through the API needs them, as a real one does)."""
+    project made through the API needs them, as a real one does). A QC pass approves the task
+    (sqc_percent 0) unless a share for the SQC check is given (D-178), so no test depends on
+    the random pick."""
     from app.modules.projects.models import Project
 
     project = Project(
@@ -277,6 +280,7 @@ def make_project(
         unique_pairs=unique_pairs,
         device_fields=list(device_fields),
         payment_details_required=payment_details_required,
+        sqc_percent=sqc_percent,
     )
     db.add(project)
     db.commit()

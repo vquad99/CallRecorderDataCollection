@@ -819,7 +819,7 @@
   min-width: 3.2em;
   text-align: right;
 }
-/* What a stage is made of: "Audio QC 48 · Admin review 12", each part on one line (D-158). */
+/* What a stage is made of: "Audio QC 48 · SQC check 12", each part on one line (D-158). */
 .share-table__detail {
   display: block;
   color: var(--muted);

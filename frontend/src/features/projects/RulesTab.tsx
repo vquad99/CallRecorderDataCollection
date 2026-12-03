@@ -1,5 +1,5 @@
-// A project's rules (D-145): what it asks of its speakers, how consent is given, who gives the
-// final approval, what QC checks (D-146), what the moderator fills and reads (device details
+// A project's rules (D-145): what it asks of its speakers, how consent is given, how many QC
+// passes the SQC checks (D-178), what QC checks (D-146), what the moderator fills and reads (device details
 // and reminders, D-147), the audio, progress and target settings (D-148), and how exports are laid
 // out and named (D-149). Every rule a client sets is a project setting; the defaults (the first
 // client's numbers) are only what a new project starts with. One section per kind of rule
@@ -466,16 +466,25 @@ function ConsentRules({ draft }: SectionProps) {
   );
 }
 
+/** After a QC pass, a random share waits for the SQC; the others are approved (D-178). */
 function ApprovalRules({ draft, change }: SectionProps) {
   return (
-    <>
-      <Tick
-        label="QC pass is the final approval (no admin review)"
-        hint="When ticked, a recording the QC Executive passes is approved at once. Tasks already waiting for admin review stay there."
-        checked={draft.qc_final_approval}
-        onChange={(on) => change({ qc_final_approval: on })}
+    <div className="form-grid">
+      <TextField
+        label="Recordings checked by SQC (%)"
+        type="number"
+        min={0}
+        max={100}
+        step={1}
+        hint="After QC passes a recording, this share of them, picked at random, waits for an SQC to approve or reject it; the others are approved at once. 0: QC pass approves every recording. Tasks already waiting stay."
+        value={draft.sqc_percent}
+        onChange={(e) =>
+          change({
+            sqc_percent: Math.min(100, Math.max(0, Math.trunc(Number(e.target.value) || 0))),
+          })
+        }
       />
-    </>
+    </div>
   );
 }
 
@@ -1315,7 +1324,7 @@ const SECTIONS: Record<string, SectionEntry> = {
   },
   // Shown only: chosen when the project was made (D-173).
   consent: { Section: ConsentRules, fields: [], wrong: () => false },
-  approval: { Section: ApprovalRules, fields: ["qc_final_approval"], wrong: () => false },
+  approval: { Section: ApprovalRules, fields: ["sqc_percent"], wrong: () => false },
   "qc-checklist": {
     Section: QcChecklistRules,
     fields: ["qc_checklist"],

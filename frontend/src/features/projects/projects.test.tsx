@@ -69,7 +69,7 @@ const project = {
   phone_visibility_policy: "ADMINS_ONLY",
   consent_policy_version: "1",
   consent_text: "",
-  qc_final_approval: false,
+  sqc_percent: 10,
   max_conversations_per_speaker: 3,
   unique_pairs: true,
   consent_mode: "ONLINE",
@@ -136,14 +136,14 @@ describe("project detail", () => {
   it("keeps the rules off the Overview form and sends them back as they are (D-145)", async () => {
     const { calls } = fakeApi(
       signedInAs(["projects.view", "projects.manage"], {
-        "GET /api/v1/projects/p1": () => [200, { ...project, qc_final_approval: true }],
+        "GET /api/v1/projects/p1": () => [200, { ...project, sqc_percent: 25 }],
         "PATCH /api/v1/projects/p1": (body) => [200, { ...project, ...(body as object) }],
       }),
     );
     renderAt("/projects/p1");
     const name = await screen.findByLabelText(/^Name/);
     // The pairing, consent and approval rules moved to the Rules tab.
-    expect(screen.queryByRole("checkbox", { name: /QC pass is the final approval/ })).toBeNull();
+    expect(screen.queryByLabelText("Recordings checked by SQC (%)")).toBeNull();
     expect(screen.queryByLabelText("Conversations per speaker (at most)")).toBeNull();
     expect(screen.queryByRole("checkbox", { name: "Each pair of speakers only once" })).toBeNull();
     expect(screen.queryByRole("radio", { name: /^Online/ })).toBeNull();
@@ -161,7 +161,7 @@ describe("project detail", () => {
         phone_visibility_policy: "ADMINS_ONLY",
         consent_policy_version: "1",
         consent_text: "",
-        qc_final_approval: true,
+        sqc_percent: 25,
         max_conversations_per_speaker: 3,
         unique_pairs: true,
         task_hold_hours: 0, // D-168: never (empty) goes as 0; the server keeps a rule left out
@@ -279,7 +279,7 @@ describe("project detail", () => {
       payment_details_required: false,
       moderator_participants_need_approval: true,
       consent_mode: "ONLINE", // the other sections go back as they are
-      qc_final_approval: false,
+      sqc_percent: 10,
     });
     // Empty means no limit; an empty take-back time means never, sent as 0 (the server keeps a
     // rule that is left out, D-168).
@@ -304,20 +304,20 @@ describe("project detail", () => {
     expect(within(consent).queryByRole("radio")).toBeNull();
     expect(screen.queryByRole("button", { name: "Save rules" })).toBeNull();
 
-    // Approval.
+    // Approval: the share of QC passes the SQC checks (D-178).
     await userEvent.click(within(menu).getByRole("link", { name: "Approval" }));
-    const qc = await screen.findByRole("checkbox", {
-      name: "QC pass is the final approval (no admin review)",
-    });
-    expect(qc).not.toBeChecked();
-    await userEvent.click(qc);
+    const share = await screen.findByLabelText("Recordings checked by SQC (%)");
+    expect(share).toHaveValue(10);
+    await userEvent.clear(share);
+    await userEvent.type(share, "25");
+    expect(share).toHaveValue(25);
     await userEvent.click(screen.getByRole("button", { name: "Save rules" }));
     await waitFor(() => expect(patches()).toHaveLength(3));
     expect(patches()[2]?.body).toMatchObject({
       speaker_min_age: 18,
       max_conversations_per_speaker: null,
       consent_mode: "ONLINE", // as it is: it never changes (D-173)
-      qc_final_approval: true,
+      sqc_percent: 25,
     });
   });
 
@@ -813,7 +813,7 @@ describe("project detail", () => {
     // The rules are set on the Rules tab once the project exists (D-145): the server's defaults.
     expect(screen.getByText(/Change them on the project.s/)).toHaveTextContent("Rules tab");
     expect(screen.queryByLabelText("Conversations per speaker (at most)")).toBeNull();
-    expect(screen.queryByRole("checkbox", { name: /QC pass is the final approval/ })).toBeNull();
+    expect(screen.queryByLabelText("Recordings checked by SQC (%)")).toBeNull();
     // One recording type, chosen by the admin (D-153), and the way participants give consent
     // (D-173): both chosen here, once; nothing is sent until they are.
     const type = screen.getByRole("group", { name: /Recording type/ });
@@ -859,7 +859,7 @@ describe("project detail", () => {
       "required_speaker_details",
       "max_conversations_per_speaker",
       "unique_pairs",
-      "qc_final_approval",
+      "sqc_percent",
     ])
       expect(sent).not.toHaveProperty(rule);
     expect(screen.getByRole("heading", { name: "Projects" })).toBeInTheDocument();

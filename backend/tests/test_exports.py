@@ -36,7 +36,6 @@ def test_a_project_exports_its_recordings_and_a_progress_report(world: dict[str,
         == 200
     )
     pa: Api = world["pa"]
-    assert pa.post(f"/api/v1/tasks/{tid}/transition", json={"to": "APPROVED"}).status_code == 200
     base = f"/api/v1/projects/{world['project'].id}"
 
     summary = pa.get(f"{base}/export/summary", params={"content": "audio"}).json()
@@ -113,7 +112,6 @@ def test_each_participant_is_credited_with_half_of_an_approved_conversation(
         ).status_code
         == 200
     )
-    assert pa.post(f"/api/v1/tasks/{tid}/transition", json={"to": "APPROVED"}).status_code == 200
 
     after = people()
     for name in ("Asha", "Bina"):

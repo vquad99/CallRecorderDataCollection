@@ -15,6 +15,7 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     Numeric,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -34,6 +35,8 @@ from app.modules.recordings.models import ASSET_KINDS
 # The longest a task may be left with one moderator before it is taken back (D-168): 30 days.
 MAX_TASK_HOLD_HOURS = 720
 DEFAULT_TASK_HOLD_HOURS = 48
+# The share of QC passes a new project picks at random for the SQC check (D-178).
+DEFAULT_SQC_PERCENT = 10
 PROJECT_STATUSES = ("DRAFT", "ACTIVE", "PAUSED", "COMPLETED", "ARCHIVED")
 RECORDING_MODES = ("TELEPHONY", "FACE_TO_FACE")
 PHONE_POLICIES = ("ADMINS_ONLY", "ASSIGNED_MODERATOR")
@@ -84,6 +87,7 @@ class Project(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             f"task_hold_hours IS NULL OR task_hold_hours BETWEEN 1 AND {MAX_TASK_HOLD_HOURS}",
             name="task_hold_hours_range",
         ),
+        CheckConstraint("sqc_percent BETWEEN 0 AND 100", name="sqc_percent_range"),
         CheckConstraint(_in("consent_mode", CONSENT_MODES), name="consent_mode_allowed"),
         CheckConstraint(
             f"speaker_min_age BETWEEN {MIN_AGE} AND {MAX_AGE}"
@@ -152,10 +156,9 @@ class Project(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # ONLINE: the form is emailed and answered on the personal page; UPLOAD: staff upload each
     # participant's scanned signed form, which counts as consent (D-144, participants/consent.py).
     consent_mode: Mapped[str] = mapped_column(String(10), nullable=False, server_default="ONLINE")
-    # A QC pass approves the task: no admin review in this project (D-138).
-    qc_final_approval: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, server_default=text("false")
-    )
+    # The share of QC passes (0 to 100 in 100) picked at random for the SQC check; the others
+    # are approved at the pass (D-178, replacing D-138's "QC pass is the final approval").
+    sqc_percent: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="10")
     # Task rules (D-143, tasks/pairing.py): at most this many conversations per speaker in the
     # project (empty = no limit), and each pair of speakers only once.
     max_conversations_per_speaker: Mapped[int | None] = mapped_column(Integer, server_default="3")

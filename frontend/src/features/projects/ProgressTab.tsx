@@ -682,10 +682,10 @@ function Body({ data, asOf }: { data: ProjectProgress; asOf: string }) {
           <dt>Conversations still to make</dt>
           <dd>
             The target less the approved conversations and the open tasks (not started, in progress,
-            waiting for QC or approval). Each conversation needs two speakers; each speaker gives at
-            most the project&apos;s conversations per speaker (rejected and cancelled ones aside)
-            and, when the project says so, talks with each other speaker only once. More speakers
-            needed: the fewest more people with whom the registered ones could give them all.
+            waiting for QC or SQC). Each conversation needs two speakers; each speaker gives at most
+            the project&apos;s conversations per speaker (rejected and cancelled ones aside) and,
+            when the project says so, talks with each other speaker only once. More speakers needed:
+            the fewest more people with whom the registered ones could give them all.
           </dd>
           <dt>Speakers and shares</dt>
           <dd>

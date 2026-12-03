@@ -177,7 +177,7 @@ class ProjectDetail(ProjectSummary):
     phone_visibility_policy: str
     consent_policy_version: str
     consent_text: str
-    qc_final_approval: bool
+    sqc_percent: int
     max_conversations_per_speaker: int | None
     unique_pairs: bool
     task_hold_hours: int | None
@@ -226,7 +226,7 @@ def detail(p: Project) -> ProjectDetail:
         phone_visibility_policy=p.phone_visibility_policy,
         consent_policy_version=p.consent_policy_version,
         consent_text=p.consent_text,
-        qc_final_approval=p.qc_final_approval,
+        sqc_percent=p.sqc_percent,
         max_conversations_per_speaker=p.max_conversations_per_speaker,
         unique_pairs=p.unique_pairs,
         task_hold_hours=p.task_hold_hours,
@@ -305,7 +305,9 @@ class ProjectBody(BaseModel):
     phone_visibility_policy: Literal["ADMINS_ONLY", "ASSIGNED_MODERATOR"] = "ADMINS_ONLY"
     consent_policy_version: str = Field(default="1", min_length=1, max_length=50)
     consent_text: str = Field(default="", max_length=20_000)
-    qc_final_approval: bool = False
+    # The share of QC passes (0 to 100) picked at random for the SQC check (D-178). Left out: a
+    # new project gets 10, and a change keeps the project's own.
+    sqc_percent: int | None = Field(default=None, ge=0, le=100)
     # Task rules (D-143): null = no limit on conversations per speaker.
     max_conversations_per_speaker: int | None = Field(default=3, ge=1, le=1000)
     unique_pairs: bool = True

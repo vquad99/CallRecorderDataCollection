@@ -336,7 +336,8 @@ def test_the_task_participant_indexes_come_and_go(test_database_url: str) -> Non
 
 def test_payments_and_the_qc_final_approval_option_come_and_go(test_database_url: str) -> None:
     """0030 (D-137): payment rates and payments.manage for the Super Admin and the Project
-    Admin; 0031 (D-138): every project starts with "QC pass is the final approval" off."""
+    Admin; 0031 (D-138): "QC pass is the final approval", replaced by the SQC share in 0046
+    (D-178), which every project starts at 10."""
     from sqlalchemy.orm import Session
 
     grants = (
@@ -355,9 +356,9 @@ def test_payments_and_the_qc_final_approval_option_come_and_go(test_database_url
         assert [r for (r,) in conn.execute(text(grants))] == ["PROJECT_ADMIN", "SUPER_ADMIN"]
         assert (
             conn.execute(
-                text("SELECT qc_final_approval FROM projects WHERE id = :p"), {"p": project_id}
+                text("SELECT sqc_percent FROM projects WHERE id = :p"), {"p": project_id}
             ).scalar_one()
-            is False
+            == 10
         )
         conn.execute(
             text("INSERT INTO payment_rates (project_id, moderator_rate) VALUES (:p, 2.5)"),
@@ -369,6 +370,63 @@ def test_payments_and_the_qc_final_approval_option_come_and_go(test_database_url
         assert "payment_rates" not in inspect(conn).get_table_names()
         columns = {c["name"] for c in inspect(conn).get_columns("projects")}
         assert "qc_final_approval" not in columns
+    engine.dispose()
+
+
+def test_the_admin_review_becomes_the_sqc_check(test_database_url: str) -> None:
+    """0046 (D-178): tasks waiting for the admin's approval wait for the SQC instead, each with a
+    history entry; every project sends 10% of QC passes to the SQC check, whatever its "QC pass
+    is the final approval" was; the SQC role holds sqc.review, the Super Admin does not. Going
+    back moves them back, and a project at 0% gets "QC pass is the final approval" again."""
+    reset_schema(test_database_url)
+    cfg = alembic_config(test_database_url)
+    command.upgrade(cfg, "0045")
+    engine = create_engine(test_database_url)
+    with engine.begin() as conn:
+        project_id = _project_row(conn, "MIG")
+        conn.execute(text("UPDATE projects SET qc_final_approval = true"))
+        a = _participant_row(conn, "P900001")
+        b = _participant_row(conn, "P900002")
+        task_id = conn.execute(
+            text(
+                "INSERT INTO tasks (task_code, project_id, recording_mode, status, priority, "
+                "participant_a_id, participant_b_id) VALUES ('T900001', :p, 'TELEPHONY', "
+                "'ADMIN_REVIEW', 'NORMAL', :a, :b) RETURNING id"
+            ),
+            {"p": project_id, "a": a, "b": b},
+        ).scalar_one()
+    status = text("SELECT status FROM tasks WHERE id = :t")
+    moves = text(
+        "SELECT from_status, to_status, actor_id FROM task_status_history WHERE task_id = :t "
+        "ORDER BY created_at"
+    )
+    holders = text(
+        "SELECT r.code FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id "
+        "JOIN roles r ON r.id = rp.role_id WHERE p.code = 'sqc.review' ORDER BY r.code"
+    )
+    command.upgrade(cfg, "head")
+    with engine.begin() as conn:
+        assert conn.execute(status, {"t": task_id}).scalar_one() == "SQC_REVIEW"
+        assert [tuple(r) for r in conn.execute(moves, {"t": task_id})] == [
+            ("ADMIN_REVIEW", "SQC_REVIEW", None)
+        ]
+        assert conn.execute(text("SELECT sqc_percent FROM projects")).scalar_one() == 10
+        assert [r for (r,) in conn.execute(holders)] == ["SQC"]
+        conn.execute(text("UPDATE projects SET sqc_percent = 0"))
+    for sql, match in (
+        ("UPDATE projects SET sqc_percent = 101", "sqc_percent_range"),
+        ("UPDATE tasks SET status = 'ADMIN_REVIEW'", "status_allowed"),
+    ):
+        with pytest.raises(Exception, match=match), engine.begin() as conn:
+            conn.execute(text(sql))
+    command.downgrade(cfg, "0045")
+    with engine.begin() as conn:
+        assert conn.execute(status, {"t": task_id}).scalar_one() == "ADMIN_REVIEW"
+        assert len(conn.execute(moves, {"t": task_id}).all()) == 2
+        assert conn.execute(text("SELECT qc_final_approval FROM projects")).scalar_one() is True
+        assert conn.execute(text("SELECT count(*) FROM roles WHERE code = 'SQC'")).scalar_one() == 0
+        assert list(conn.execute(holders)) == []
+    command.upgrade(cfg, "head")
     engine.dispose()
 
 

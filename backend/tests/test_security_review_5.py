@@ -239,29 +239,34 @@ def test_no_second_recording_while_the_last_one_is_being_processed(
 def test_the_person_who_recorded_a_task_cannot_give_it_the_final_approval(
     qc_world: dict[str, Any],
 ) -> None:
-    world, db, pa = qc_world, qc_world["db"], qc_world["pa"]
+    # The final word is the SQC's since D-178: every pass is picked for the check here.
+    world, db = qc_world, qc_world["db"]
+    world["project"].sqc_percent = 100
+    db.commit()
     tid = world["task"]["id"]
     test_audio_qc._record(world)
     qc = test_audio_qc._assign_qc(world)
     passed = qc.post(f"/api/v1/tasks/{tid}/audio-qc/decision", json=test_audio_qc.passing(qc, tid))
-    assert passed.status_code == 200, passed.text
-    # The project admin is also the one who made the recording.
-    pa_id = pa.get("/api/v1/auth/me").json()["id"]
+    assert passed.json()["task_status"] == "SQC_REVIEW", passed.text
+    # The SQC is also the one who made the recording.
+    recorder = make_user(db, "sqc-rec@example.org", ["SQC"], projects=[world["project"]])
     db.execute(
-        text("UPDATE recordings SET created_by = :u WHERE task_id = :t"), {"u": pa_id, "t": tid}
+        text("UPDATE recordings SET created_by = :u WHERE task_id = :t"),
+        {"u": str(recorder.id), "t": tid},
     )
     db.commit()
+    sqc = world["api"]("sqc-rec@example.org")
     for target in ("APPROVED", "REJECTED"):
         body: dict[str, Any] = {"to": target}
         if target == "REJECTED":
             body |= {"reason_code": "AUDIO_QUALITY"}
-        refused = pa.post(f"/api/v1/tasks/{tid}/transition", json=body)
+        refused = sqc.post(f"/api/v1/tasks/{tid}/transition", json=body)
         assert refused.status_code == 422, refused.text
         assert refused.json()["error"]["code"] == "SAME_PERSON"
-    # Another admin gives the final word.
-    make_user(db, "root@example.org", ["SUPER_ADMIN"])
-    root = world["api"]("root@example.org")
-    approved = root.post(f"/api/v1/tasks/{tid}/transition", json={"to": "APPROVED"})
+    # Another SQC gives the final word.
+    make_user(db, "sqc-other@example.org", ["SQC"], projects=[world["project"]])
+    other = world["api"]("sqc-other@example.org")
+    approved = other.post(f"/api/v1/tasks/{tid}/transition", json={"to": "APPROVED"})
     assert approved.status_code == 200, approved.text
 
 

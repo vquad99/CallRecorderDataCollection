@@ -21,6 +21,8 @@ The sign-in addresses and passwords are sent to you separately; they are never w
 repository. The `@dubdesk.live` addresses have no mailbox, so **Forgot your password?** does not
 work for these four accounts; ask us for a new password instead.
 
+The SQC check needs an account with the SQC role in Test project: ask us for one.
+
 One person can test every role: sign out (top right) and sign in as the next role.
 
 ## Main test: one recording from start to finish
@@ -40,8 +42,8 @@ One person can test every role: sign out (top right) and sign in as the next rol
 | 11 | Moderator | On the same screen, fill the **Device details** of both people if asked and click **Save device details**. Click **Listen**, then **Send to QC**. | Status **Audio QC**. |
 | 12 | Project Admin | Open the task. | The **Summary** shows Test QC Executive: QC is assigned by itself. **Audio quality → Assign QC** changes it. |
 | 13 | QC Executive | **Tasks** → open the task. Read the check results. Click **Listen**. | The recording plays. |
-| 14 | QC Executive | Under **QC checklist**, click **Yes** or **No** for every question. Under **Your decision**, click **Pass**. | Status **Admin review**. |
-| 15 | Project Admin | Open the task. In **Final approval**, click **Listen**, then **Approve**. | Status **Approved**. |
+| 14 | QC Executive | Under **QC checklist**, click **Yes** or **No** for every question. Under **Your decision**, click **Pass**. | Status **Approved**, or **SQC check** if it was picked at random for the SQC check (the share is on the project's **Rules**). |
+| 15 | SQC | Only if the status is **SQC check**: open the task. In **SQC check**, click **Listen**, then **Approve**. | Status **Approved**. |
 | 16 | Project Admin | **Recordings →** the download icon in the row (**Download with consent form**). | Three files download: the audio (.wav), the consent record (.html) and the details file (.json). |
 | 17 | Client Viewer | Open the **Dashboard**. | **Collection progress** shows the recorded and approved time. |
 

@@ -354,6 +354,7 @@ fixed:
 |---|---|---|
 | A recording is finished only while its task is being recorded; no second one while the last is processed | `recordings/service.py` | tests/test_security_review_5.py |
 | Whoever recorded a task does not give it the final approval | `tasks/service.py` `transition` | same |
+| The QC Executive who passed a recording does not also check it for SQC (D-178) | `tasks/service.py` `transition` | tests/test_audio_qc.py |
 | A reset or invitation link works once, even sent twice at once | `auth/service.py` `reset_password` | same |
 | One phone number, one exports limit and one daily duplicate limit, even for requests sent at once | `participants/service.py`, `exports/jobs.py` | same |
 | A database clash is 409, and the values it quotes never reach the log | `core/errors.py`, `core/logging.py` | same |

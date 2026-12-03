@@ -38,7 +38,7 @@ Status = Literal[
     "IN_PROGRESS",
     "RECORDED",
     "AUDIO_QC",
-    "ADMIN_REVIEW",
+    "SQC_REVIEW",
     "APPROVED",
     "REJECTED",
     "CANCELLED",
@@ -460,7 +460,7 @@ def transition(
         # Then the device details the project asks, for both people (D-147).
         devices.ensure_complete(db, task)
         audio_qc.ensure_checked(db, task)
-    if task.status == "ADMIN_REVIEW" and body.to == "APPROVED":
+    if task.status == "SQC_REVIEW" and body.to == "APPROVED":
         # Who may approve first, then whether both people's consent still counts (SECB-03): a
         # project switched from signed forms to online consent while the task was in QC can
         # leave a person with none (409 CONSENT_MISSING).

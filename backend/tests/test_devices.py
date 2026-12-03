@@ -92,7 +92,7 @@ def _patch(api: Api, pid: Any, **changes: Any) -> Any:
             "phone_visibility_policy",
             "consent_policy_version",
             "consent_text",
-            "qc_final_approval",
+            "sqc_percent",
             "max_conversations_per_speaker",
             "unique_pairs",
             "consent_mode",
