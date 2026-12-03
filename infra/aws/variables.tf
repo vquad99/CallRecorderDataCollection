@@ -99,6 +99,17 @@ variable "web_ingress_cidrs" {
   ]
 }
 
+variable "existing_bucket" {
+  description = "Name of a recordings bucket the client made themselves, in this account and region. Empty: this set-up makes its own (<name>-recordings-<account id>). Set: nothing about that bucket is created or changed here; the server's role is given access to it (docs/DEPLOYMENT_AWS.md 4.1)."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.existing_bucket == "" || can(regex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", var.existing_bucket))
+    error_message = "existing_bucket is a bucket name (3 to 63 lower-case letters, digits, dots or hyphens), not an ARN or an access point."
+  }
+}
+
 variable "recordings_versioning" {
   description = "Keep a deleted or overwritten file for recordings_noncurrent_days before it is gone for good."
   type        = bool

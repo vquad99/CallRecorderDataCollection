@@ -17,6 +17,7 @@ Status: `terraform fmt -check` and `terraform validate` pass (Terraform 1.17.2, 
 | Admin access | Group `ccp-admins` with policy `ccp-admin-session`: a shell on this server through Session Manager, nothing else. Users from `admin_iam_users` join it |
 | Database | RDS PostgreSQL 16 `ccp-db`: db.t4g.small, 20 GB gp3 encrypted (grows to 100 GB), automated backups 7 days, not public, deletion protection, final snapshot on delete |
 | Files | S3 bucket `ccp-recordings-<account id>`: private (Block Public Access, ACLs off), SSE-S3, HTTPS only, versioning with deleted versions gone after 30 days, unfinished uploads removed after 7 days |
+| Files, the client's own bucket | With `existing_bucket` set, no bucket is made and nothing in that bucket is changed: only the server's role gets its rights in it. Its settings are the client's (docs/DEPLOYMENT_AWS.md 4.1, D-171) |
 | Logs | CloudWatch Logs `/ccp/app` (containers) and `/ccp/operations` (deploys, backups, the weekly file check), 30 days |
 | Alarms | Email (SNS topic `ccp-alarms`) on: server status check failed, CPU above 85% for 15 minutes, memory above 90% for 10 minutes, disk above 80% or no disk figures (agent stopped), database free space under 2 GB, a deploy, backup or file check FAILED, no backup stored for 26 hours. RDS's own events for `ccp-db` (availability, failover, failure, low storage, maintenance) go to the same topic. What to do for each: `docs/DEPLOYMENT_AWS.md` 10.4 |
 

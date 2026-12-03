@@ -6,13 +6,39 @@
 # retention: the app still deletes files when a project's rules say so; the deletion becomes final
 # recordings_noncurrent_days later. No rule here ever deletes or moves a current file: what is kept
 # is the app's decision only.
+#
+# existing_bucket (D-171): a bucket the client made themselves is used as it is. Nothing about it is
+# created or changed here (its settings, policy and lifecycle rules are the client's, see
+# docs/DEPLOYMENT_AWS.md 4.1); the server's role is given the same rights in it.
+
+locals {
+  own_bucket  = var.existing_bucket == ""
+  bucket_name = local.own_bucket ? aws_s3_bucket.recordings[0].bucket : data.aws_s3_bucket.existing[0].bucket
+  bucket_arn  = local.own_bucket ? aws_s3_bucket.recordings[0].arn : data.aws_s3_bucket.existing[0].arn
+}
+
+# Looked up, so a wrong name, a bucket this account cannot see, or one in another region stops the
+# plan instead of the first upload.
+data "aws_s3_bucket" "existing" {
+  count  = local.own_bucket ? 0 : 1
+  bucket = var.existing_bucket
+
+  lifecycle {
+    postcondition {
+      condition     = self.bucket_region == var.region
+      error_message = "existing_bucket is in another region than the server (var.region)."
+    }
+  }
+}
 
 resource "aws_s3_bucket" "recordings" {
+  count  = local.own_bucket ? 1 : 0
   bucket = "${var.name}-recordings-${data.aws_caller_identity.current.account_id}"
 }
 
 resource "aws_s3_bucket_public_access_block" "recordings" {
-  bucket                  = aws_s3_bucket.recordings.id
+  count                   = local.own_bucket ? 1 : 0
+  bucket                  = aws_s3_bucket.recordings[0].id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -20,14 +46,16 @@ resource "aws_s3_bucket_public_access_block" "recordings" {
 }
 
 resource "aws_s3_bucket_ownership_controls" "recordings" {
-  bucket = aws_s3_bucket.recordings.id
+  count  = local.own_bucket ? 1 : 0
+  bucket = aws_s3_bucket.recordings[0].id
   rule {
     object_ownership = "BucketOwnerEnforced"
   }
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "recordings" {
-  bucket = aws_s3_bucket.recordings.id
+  count  = local.own_bucket ? 1 : 0
+  bucket = aws_s3_bucket.recordings[0].id
   rule {
     apply_server_side_encryption_by_default {
       sse_algorithm = "AES256"
@@ -36,15 +64,16 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "recordings" {
 }
 
 resource "aws_s3_bucket_versioning" "recordings" {
-  count  = var.recordings_versioning ? 1 : 0
-  bucket = aws_s3_bucket.recordings.id
+  count  = local.own_bucket && var.recordings_versioning ? 1 : 0
+  bucket = aws_s3_bucket.recordings[0].id
   versioning_configuration {
     status = "Enabled"
   }
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "recordings" {
-  bucket = aws_s3_bucket.recordings.id
+  count  = local.own_bucket ? 1 : 0
+  bucket = aws_s3_bucket.recordings[0].id
 
   # Uploads that stopped half-way (a big file sent in parts) only cost money.
   rule {
@@ -84,7 +113,7 @@ data "aws_iam_policy_document" "recordings_bucket" {
       type        = "*"
       identifiers = ["*"]
     }
-    resources = [aws_s3_bucket.recordings.arn, "${aws_s3_bucket.recordings.arn}/*"]
+    resources = [local.bucket_arn, "${local.bucket_arn}/*"]
     condition {
       test     = "Bool"
       variable = "aws:SecureTransport"
@@ -94,7 +123,8 @@ data "aws_iam_policy_document" "recordings_bucket" {
 }
 
 resource "aws_s3_bucket_policy" "recordings" {
-  bucket     = aws_s3_bucket.recordings.id
+  count      = local.own_bucket ? 1 : 0
+  bucket     = aws_s3_bucket.recordings[0].id
   policy     = data.aws_iam_policy_document.recordings_bucket.json
   depends_on = [aws_s3_bucket_public_access_block.recordings]
 }
@@ -105,7 +135,7 @@ data "aws_iam_policy_document" "recordings_access" {
   statement {
     sid       = "Bucket"
     actions   = ["s3:ListBucket", "s3:GetBucketLocation"]
-    resources = [aws_s3_bucket.recordings.arn]
+    resources = [local.bucket_arn]
   }
   statement {
     sid = "Objects"
@@ -116,7 +146,7 @@ data "aws_iam_policy_document" "recordings_access" {
       "s3:AbortMultipartUpload",
       "s3:ListMultipartUploadParts",
     ]
-    resources = ["${aws_s3_bucket.recordings.arn}/*"]
+    resources = ["${local.bucket_arn}/*"]
   }
 }
 

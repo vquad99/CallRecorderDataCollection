@@ -14,7 +14,7 @@ VERIFIED. Correct this file when you walk through it.
 |---|---|---|
 | Web (nginx: the app, `/api` to the API), API, worker, exports worker, Redis, Caddy (HTTPS) | Docker containers on one EC2 server `ccp-server`: t3.medium (2 CPUs, 4 GB), Ubuntu 24.04 LTS, 40 GB encrypted disk, a fixed public address (Elastic IP) | us: `deploy/aws/` |
 | Database | RDS PostgreSQL 16 `ccp-db`: db.t4g.small, 20 GB encrypted (grows to 100 GB), automated backups 7 days, not public, reachable only from the server | AWS: patches, backups, disk |
-| Files (recordings, originals, exports, the app's own database dumps) | S3 bucket `ccp-recordings-<account id>`: private, encrypted, versioning; the server reaches it with its own role, no keys | AWS |
+| Files (recordings, originals, exports, the app's own database dumps) | S3 bucket `ccp-recordings-<account id>`, or the bucket the client made themselves (4.1): private, encrypted, versioning; the server reaches it with its own role, no keys | AWS |
 | Logs | CloudWatch Logs: `/ccp/app` (containers), `/ccp/operations` (deploys, backups, the weekly file check); 30 days | AWS |
 | Alarms | CloudWatch alarms and RDS's own events, emailed to one address (10.4) | AWS |
 | Shell on the server | Session Manager (browser or AWS CLI); no SSH port open | AWS |
@@ -122,6 +122,34 @@ alarm arrives.
 Right after the apply, two alarms show ALARM because no figures exist yet: `ccp-server-disk-80`
 turns OK a few minutes after step 5 starts the CloudWatch agent, and `ccp-backup-missing` the
 morning after the first deploy (the first nightly dump).
+
+### 4.1 A recordings bucket the client made themselves (D-171)
+
+When the client has already made the bucket (decided with the client on 2026-12-03), this set-up
+uses it and makes none. Before `terraform plan`, in `terraform.tfvars`:
+
+```hcl
+existing_bucket = "<the bucket's name, as S3's bucket list shows it>"
+```
+
+The name of the bucket, not of an access point (an access point is not needed). Terraform looks
+the bucket up, stops if it is in another region, gives the server's role the usual rights in it
+(`storage.tf`, `recordings_access`) and puts its name into `terraform output -raw env_lines`.
+Nothing about the bucket itself is created or changed, so its settings are the client's to make
+once, in the S3 console:
+
+- Permissions > Block public access: all four on.
+- Properties > Default encryption: on (SSE-S3). Bucket Versioning: enabled.
+- Permissions > Bucket policy: HTTPS only (a `Deny` of `s3:*` for everyone when
+  `aws:SecureTransport` is `false`, on the bucket and on `<bucket>/*`).
+- Management > Lifecycle rules, both for the whole bucket: delete incomplete multipart uploads
+  after 7 days; permanently delete noncurrent versions after 30 days (and expired delete markers).
+  Without the second rule every deleted or replaced file is kept, and paid for, for ever.
+
+While the app still runs outside this AWS account, it reaches the bucket with the access key of
+an IAM user that has the same rights (the two statements of `recordings_access`): the key goes
+into `STORAGE_ACCESS_KEY_ID` and `STORAGE_SECRET_ACCESS_KEY` (section 9). On the AWS server those
+two stay empty and the role is used. Either way `python -m app.cli storage-check` proves it.
 
 ## 5. First boot and the deploy key
 

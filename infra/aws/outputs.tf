@@ -26,7 +26,7 @@ output "db_password" {
 
 output "bucket_name" {
   description = "Recordings bucket for STORAGE_BUCKET in the server's .env."
-  value       = aws_s3_bucket.recordings.bucket
+  value       = local.bucket_name
 }
 
 output "log_group_app" {
@@ -45,7 +45,7 @@ output "env_lines" {
     DB_HOST=${aws_db_instance.db.address}
     STORAGE_ENDPOINT_URL=https://s3.${var.region}.amazonaws.com
     STORAGE_REGION=${var.region}
-    STORAGE_BUCKET=${aws_s3_bucket.recordings.bucket}
+    STORAGE_BUCKET=${local.bucket_name}
     AWS_LOG_GROUP=${aws_cloudwatch_log_group.app.name}
     AWS_REGION=${var.region}
   EOT
