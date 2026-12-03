@@ -26,18 +26,27 @@ test("each role reaches only its own pages and records", async ({ browser }, inf
   await test.step("a moderator sees only moderator pages", async () => {
     const page = await (await browser.newContext()).newPage();
     await signIn(page, SEEDED.moderator, SEEDED_PASSWORD);
-    expect(await menu(page)).toEqual(["Dashboard", "Projects", "Tasks", "Phone calls"]);
+    // D-174: a moderator adds their own participants and makes tasks from them.
+    expect(await menu(page)).toEqual([
+      "Dashboard",
+      "Projects",
+      "Tasks",
+      "Phone calls",
+      "Participants",
+    ]);
     for (const path of [
       "/admin/users",
       "/admin/audit",
       "/admin/settings",
       "/status",
       "/projects/new",
-      "/tasks/new",
     ]) {
       await page.goto(path);
       await expect(page.getByRole("heading", { name: "No access" }), path).toBeVisible();
     }
+    await page.goto("/tasks/new");
+    await expect(page.getByRole("heading", { name: "New task", level: 1 })).toBeVisible();
+    await expect(page.getByLabel("Moderator")).toHaveCount(0);
     await page.goto(`/tasks/${setup.taskId}`);
     await expect(page.getByRole("heading", { name: "Not found" })).toBeVisible();
     await page.goto(`/tasks/${setup.taskId}/record`);
