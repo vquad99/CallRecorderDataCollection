@@ -74,6 +74,7 @@ const project = {
   unique_pairs: true,
   consent_mode: "ONLINE",
   payment_details_required: true,
+  moderator_participants_need_approval: false,
   speaker_min_age: 20,
   speaker_max_age: 60,
   required_speaker_details: SPEAKER_FIELDS.map((f) => f.key),
@@ -166,6 +167,7 @@ describe("project detail", () => {
         task_hold_hours: 0, // D-168: never (empty) goes as 0; the server keeps a rule left out
         consent_mode: "ONLINE",
         payment_details_required: true, // D-176
+        moderator_participants_need_approval: false, // D-177
         speaker_min_age: 20,
         speaker_max_age: 60,
         required_speaker_details: project.required_speaker_details,
@@ -243,6 +245,12 @@ describe("project detail", () => {
     });
     expect(paid).toBeChecked();
     await userEvent.click(paid);
+    // D-177: an admin approves a moderator's people, off at the start.
+    const approval = screen.getByRole("checkbox", {
+      name: "People a moderator adds need an admin's approval",
+    });
+    expect(approval).not.toBeChecked();
+    await userEvent.click(approval);
 
     await userEvent.clear(youngest);
     await userEvent.type(youngest, "18");
@@ -269,6 +277,7 @@ describe("project detail", () => {
       unique_pairs: false,
       task_hold_hours: 48,
       payment_details_required: false,
+      moderator_participants_need_approval: true,
       consent_mode: "ONLINE", // the other sections go back as they are
       qc_final_approval: false,
     });

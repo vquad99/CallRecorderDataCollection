@@ -595,7 +595,9 @@ function ParticipantFormWindow({
     // In a project that takes signed forms the server's word is about emails; the uploads say
     // more.
     const told = consentMode === "UPLOAD" && done.length > 0 ? "" : ` ${added.consent_email}`;
-    onSaved(`${added.participant_code} added.${told}${done.map((d) => ` ${d}`).join("")}`);
+    // D-177: where the project asks, an admin approves a moderator's person before a task.
+    const waits = added.waiting_approval ? " An admin approves them before a task." : "";
+    onSaved(`${added.participant_code} added.${told}${done.map((d) => ` ${d}`).join("")}${waits}`);
     if (failed.length === 0) return close();
     // The person stays added; their documents window says what failed, to upload it again.
     open({

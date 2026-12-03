@@ -181,6 +181,9 @@ class ProjectInput:
     # Each person added needs bank details or a UPI ID (D-176). None makes a new project need them
     # and keeps a project's own.
     payment_details_required: bool | None = None
+    # A person a moderator adds waits for an admin's approval (D-177). None makes a new project
+    # not ask it and keeps a project's own.
+    moderator_participants_need_approval: bool | None = None
     # Speaker rules (D-145): the ages the project takes and the speaker details a person needs
     # before a task (participants/speakers.py). People already in the project keep their
     # details; the rules are checked when someone joins, is corrected or is put on a task.
@@ -248,6 +251,7 @@ _KEPT_WHEN_LEFT_OUT: dict[str, Callable[[Any], object]] = {
     # 0 is "never", stored as empty (D-168).
     "task_hold_hours": lambda hours: hours or None,
     "payment_details_required": bool,
+    "moderator_participants_need_approval": bool,
 }
 # Long settings an audit entry carries only when they changed.
 _AUDITED_WHEN_CHANGED = (
@@ -359,6 +363,7 @@ def _snapshot(p: Project) -> dict[str, object]:
         "task_hold_hours": p.task_hold_hours,
         "consent_mode": p.consent_mode,
         "payment_details_required": p.payment_details_required,
+        "moderator_participants_need_approval": p.moderator_participants_need_approval,
         "speaker_min_age": p.speaker_min_age,
         "speaker_max_age": p.speaker_max_age,
         "required_speaker_details": list(p.required_speaker_details),
@@ -435,6 +440,7 @@ def create_project(
         "task_hold_hours": DEFAULT_TASK_HOLD_HOURS,
         "consent_mode": "ONLINE",
         "payment_details_required": True,
+        "moderator_participants_need_approval": False,
         **_values(data),
     }
     for name in _NULLABLE_WITH_DEFAULT:

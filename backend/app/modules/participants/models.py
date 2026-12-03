@@ -142,6 +142,15 @@ class ParticipantProjectLink(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     added_by_moderator_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT")
     )
+    # When the person was approved in this project, and by whom (D-177). Empty: a moderator added
+    # them to a project that asks for an admin's approval, and no admin has given it yet; no task
+    # is made with them meanwhile. Every other link is approved when it is made.
+    approved_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    approved_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT")
+    )
 
 
 class ConsentRecord(UUIDPrimaryKeyMixin, TimestampMixin, Base):

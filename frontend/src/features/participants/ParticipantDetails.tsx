@@ -47,6 +47,14 @@ export function DetailsMissing() {
     </span>
   );
 }
+/** A person a moderator added who waits for an admin's approval: no task with them yet (D-177). */
+export function WaitingApproval() {
+  return (
+    <span title="A moderator added them: an admin approves them before a task is made with them.">
+      <StatusBadge tone="warning" label="Waiting for approval" />
+    </span>
+  );
+}
 const language = (p: work.Participant) =>
   `${languageLabel(p.language_code)}${p.dialect ? `, ${p.dialect}` : ""}`;
 

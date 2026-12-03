@@ -183,6 +183,7 @@ class ProjectDetail(ProjectSummary):
     task_hold_hours: int | None
     consent_mode: ConsentMode
     payment_details_required: bool
+    moderator_participants_need_approval: bool
     speaker_min_age: int
     speaker_max_age: int
     required_speaker_details: list[str]
@@ -231,6 +232,7 @@ def detail(p: Project) -> ProjectDetail:
         task_hold_hours=p.task_hold_hours,
         consent_mode=p.consent_mode,
         payment_details_required=p.payment_details_required,
+        moderator_participants_need_approval=p.moderator_participants_need_approval,
         speaker_min_age=p.speaker_min_age,
         speaker_max_age=p.speaker_max_age,
         required_speaker_details=list(p.required_speaker_details),
@@ -317,6 +319,9 @@ class ProjectBody(BaseModel):
     # Each person added needs bank details or a UPI ID, to be paid (D-176). Left out: a new
     # project needs them, and a change keeps the project's own.
     payment_details_required: bool | None = None
+    # A person a moderator adds waits for an admin's approval before a task (D-177). Left out: a
+    # new project does not ask it, and a change keeps the project's own.
+    moderator_participants_need_approval: bool | None = None
     # Speaker rules (D-145), set on the project's Rules tab: the ages it takes (any person is 1
     # to 120) and the speaker details needed before a task (field names, participants/speakers.py).
     speaker_min_age: int = Field(default=DEFAULT_SPEAKER_MIN_AGE, ge=MIN_AGE, le=MAX_AGE)

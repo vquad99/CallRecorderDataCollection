@@ -130,6 +130,9 @@ class ParticipantOut(BaseModel):
     # themselves as PaymentOut says, null for others.
     has_payment_details: bool = False
     payment: PaymentOut | None = None
+    # A moderator added them and the project asks an admin to approve them first: no task is made
+    # with them until then (D-177).
+    waiting_approval: bool = False
     # The participant's consent in this project as it counts now: their own answer on the
     # consent form (NONE: no answer yet), or UPLOADED when their signed form was uploaded in a
     # project that takes uploads (D-144); and whether they hold a working personal link. Empty
@@ -158,10 +161,14 @@ def present(
     overview: dict[uuid.UUID, tuple[str, bool]] | None = None,
     held: dict[uuid.UUID, set[str]] | None = None,
     owned: set[uuid.UUID] | None = None,
+    waiting: set[uuid.UUID] | None = None,
 ) -> ParticipantOut:
     """One participant as this caller may see them. `held` (documents.held) says which documents
-    are uploaded for a whole list at once, and `owned` (service.owned_participants) which people
-    the moderator added; without them, queries for this person."""
+    are uploaded for a whole list at once, `owned` (service.owned_participants) which people the
+    moderator added and `waiting` (service.waiting_for_approval) who waits for an admin's
+    approval; without them, queries for this person."""
+    if waiting is None:
+        waiting = service.waiting_for_approval(db, project, [p.id])
     v = service.visibility(db, principal, project, p.id, assigned_ids)
     manager = principal.can_in_project(Perm.PARTICIPANTS_MANAGE, project.id)
     if manager and held is None:
@@ -192,6 +199,7 @@ def present(
         email=cipher.decrypt(p.email_enc) if p.email_enc and v.contact else None,
         has_email=p.email_enc is not None,
         has_payment_details=p.payment_enc is not None,
+        waiting_approval=p.id in waiting,
         notes=p.notes if v.notes else None,
         deleted=p.deleted_at is not None,
         consent_visible=(
@@ -243,9 +251,11 @@ def list_participants(
     search: Annotated[str | None, Query(max_length=200)] = None,
     page: PageNumber = 1,
     page_size: PageSize = 25,
+    waiting: bool = False,
 ) -> ParticipantPage:
+    """`waiting=true`: only the people who wait for an admin's approval (D-177)."""
     project, items, total = service.list_participants(
-        db, principal, project_id, search=search, page=page, page_size=page_size
+        db, principal, project_id, search=search, page=page, page_size=page_size, waiting=waiting
     )
     # The whole list is for the people who manage participants (D-112); a moderator lists their
     # own people (D-174); everyone else meets the participants of their own tasks on those tasks.
@@ -258,8 +268,10 @@ def list_participants(
         assigned |= {p.id for p in items}  # all theirs
     overview = manage.consent_overview(db, project, [p.id for p in items])
     held = documents.held(db, project, [p.id for p in items])
+    waits = service.waiting_for_approval(db, project, [p.id for p in items])
     shown = [
-        present(db, principal, cipher, project, p, assigned, overview, held, owned) for p in items
+        present(db, principal, cipher, project, p, assigned, overview, held, owned, waits)
+        for p in items
     ]
     if principal.can_in_project(Perm.EXPORTS_CREATE, project.id):
         totals = minutes_report.per_participant(db, project.id, [p.id for p in items])
@@ -513,6 +525,21 @@ def correct_participant(
 
 class DeleteBody(BaseModel):
     reason: str = Field(min_length=3, max_length=1000)
+
+
+@router.post("/{participant_id}/approve", response_model=ParticipantOut)
+def approve_participant(
+    project_id: uuid.UUID,
+    participant_id: uuid.UUID,
+    request: Request,
+    principal: CurrentPrincipal,
+    db: DbSession,
+    cipher: Cipher,
+) -> ParticipantOut:
+    """An admin approves a person a moderator added, where the project asks it (D-177)."""
+    p = service.approve_participant(db, principal, project_id, participant_id, client_ip(request))
+    project, _ = service.get_in_project(db, principal, project_id, p.id)
+    return present(db, principal, cipher, project, p)
 
 
 @router.post("/{participant_id}/delete", response_model=ParticipantOut)

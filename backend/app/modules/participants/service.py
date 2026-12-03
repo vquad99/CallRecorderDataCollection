@@ -11,7 +11,8 @@ Others see a masked phone ("......12") or nothing.
 
 A moderator adds people of their own (D-174, participants.add_own): the link remembers them, and
 in the project they see only their own people and those on their open tasks; a person who is
-theirs counts as assigned to them for the tiers above.
+theirs counts as assigned to them for the tiers above. Where the project asks for it, such a person
+waits for an admin's approval before a task is made with them (D-177).
 """
 
 from __future__ import annotations
@@ -23,9 +24,10 @@ import uuid
 from collections.abc import Collection, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from botocore.exceptions import BotoCoreError, ClientError
-from sqlalchemy import Select, exists, func, or_, select, text, tuple_, update
+from sqlalchemy import Select, exists, false, func, null, or_, select, text, tuple_, update
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -165,6 +167,24 @@ def owned_participants(db: Session, user_id: uuid.UUID, project_id: uuid.UUID) -
     )
 
 
+def waiting_for_approval(
+    db: Session, project: Project, participant_ids: Collection[uuid.UUID]
+) -> set[uuid.UUID]:
+    """Of these people, those a moderator added who wait for an admin's approval (D-177): none
+    unless the project asks for it."""
+    if not project.moderator_participants_need_approval or not participant_ids:
+        return set()
+    return set(
+        db.scalars(
+            select(ParticipantProjectLink.participant_id).where(
+                ParticipantProjectLink.project_id == project.id,
+                ParticipantProjectLink.participant_id.in_(participant_ids),
+                ParticipantProjectLink.approved_at.is_(None),
+            )
+        )
+    )
+
+
 def owns(db: Session, user_id: uuid.UUID, participant_id: uuid.UUID, project_id: uuid.UUID) -> bool:
     return bool(
         db.scalar(
@@ -275,13 +295,19 @@ def list_participants(
     search: str | None,
     page: int,
     page_size: int,
+    waiting: bool = False,
 ) -> tuple[Project, list[Participant], int]:
+    """`waiting`: only the people who wait for an admin's approval (D-177)."""
     project = get_manageable(db, principal, project_id, Perm.PARTICIPANTS_VIEW)
     query = _in_project(project)
     own_only = sees_own_only(principal, project)
     if own_only:
         # A moderator's own people only (D-174); they see their names.
         query = query.where(ParticipantProjectLink.added_by_moderator_id == principal.user_id)
+    if waiting:
+        query = query.where(ParticipantProjectLink.approved_at.is_(None))
+        if not project.moderator_participants_need_approval:
+            query = query.where(false())  # nobody waits where the project asks no approval
     if search and search.strip():
         term = search.strip()
         by_code = Participant.participant_code.icontains(term, autoescape=True)
@@ -546,11 +572,17 @@ def create_participant(
     payment.require(details, project)
     participant.payment_enc = payment.seal(cipher, details)
     db.add(participant)
+    # A moderator's person waits for an admin's approval where the project asks it (D-177),
+    # stored empty (null(): None would let the column's default, now, approve them); everyone
+    # else is approved at once.
+    waits = own and project.moderator_participants_need_approval
+    unapproved: dict[str, Any] = {"approved_at": null()} if waits else {}
     db.add(
         ParticipantProjectLink(
             participant_id=participant.id,
             project_id=project.id,
             added_by_moderator_id=moderator,
+            **unapproved,
         )
     )
     audit.record(
@@ -568,10 +600,48 @@ def create_participant(
             "has_email": bool(data.email),
             "speaker_details_complete": speakers.complete(participant, project),
             "added_by_moderator": own,
+            "waiting_approval": waits,
             "has_payment_details": not details.empty,
         },
     )
     db.commit()
+    return participant
+
+
+def approve_participant(
+    db: Session,
+    principal: Principal,
+    project_id: uuid.UUID,
+    participant_id: uuid.UUID,
+    ip: str | None,
+) -> Participant:
+    """An admin approves a person a moderator added (D-177): tasks can be made with them from
+    now on. Someone already approved stays as they are (nothing recorded again)."""
+    project, participant = get_in_project(
+        db, principal, project_id, participant_id, Perm.PARTICIPANTS_MANAGE
+    )
+    if participant.deleted_at is not None:
+        raise AppError("This participant was deleted", code="PARTICIPANT_DELETED", status_code=409)
+    link = db.scalar(
+        select(ParticipantProjectLink).where(
+            ParticipantProjectLink.project_id == project.id,
+            ParticipantProjectLink.participant_id == participant.id,
+        )
+    )
+    if link is not None and link.approved_at is None:
+        link.approved_at = datetime.now(UTC)
+        link.approved_by = principal.user_id
+        audit.record(
+            db,
+            action="participant.approved",
+            entity_type="participant",
+            entity_id=participant.id,
+            project_id=project.id,
+            actor_id=principal.user_id,
+            ip=ip,
+            after={"participant_code": participant.participant_code},
+        )
+        db.commit()
     return participant
 
 

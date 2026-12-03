@@ -440,9 +440,13 @@ def _project_participant(
     project_id: uuid.UUID,
     participant_id: uuid.UUID,
     moderator: uuid.UUID | None = None,
+    *,
+    approval: bool = False,
 ) -> Participant:
     """The participant, in the project and not removed; with `moderator`, one they added
-    (D-174): anyone else is not there for them (422 NOT_YOUR_PARTICIPANT, nothing said of who)."""
+    (D-174): anyone else is not there for them (422 NOT_YOUR_PARTICIPANT, nothing said of who).
+    With `approval` (the project asks an admin to approve a moderator's people, D-177), someone
+    still waiting is 422 PARTICIPANT_NOT_APPROVED."""
     participant = db.get(Participant, participant_id)
     link = (
         db.scalar(
@@ -463,6 +467,13 @@ def _project_participant(
     if participant is None or link is None or participant.deleted_at is not None:
         raise AppError(
             "Participant is not in this project", code="PARTICIPANT_NOT_IN_PROJECT", status_code=422
+        )
+    if approval and link.approved_at is None:
+        raise AppError(
+            f"{participant.participant_code} is waiting for an admin's approval",
+            code="PARTICIPANT_NOT_APPROVED",
+            status_code=422,
+            details=[{"participant_code": participant.participant_code}],
         )
     return participant
 
@@ -544,8 +555,9 @@ def create_task(
             "Participant A and B must be different people", code="SAME_PARTICIPANT", status_code=422
         )
     mine = principal.user_id if own else None
-    a = _project_participant(db, project.id, data.participant_a_id, mine)
-    b = _project_participant(db, project.id, data.participant_b_id, mine)
+    approval = project.moderator_participants_need_approval
+    a = _project_participant(db, project.id, data.participant_a_id, mine, approval=approval)
+    b = _project_participant(db, project.id, data.participant_b_id, mine, approval=approval)
     require_agreed(db, project.id, [a, b], status_code=422)
     # Speaker details, conversations per speaker, each pair once (D-143): counted under a lock
     # held until this task is saved, so two at once cannot both take the last place.

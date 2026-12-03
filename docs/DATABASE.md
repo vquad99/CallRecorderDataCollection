@@ -354,3 +354,11 @@ hours is taken back (its moderator's assignment ends and it is DRAFT again). No 
 database: projects that were there stay empty, and the application gives a new project 48. Nothing
 else changes; the time a moderator has had a task is the active assignment's `created_at`. Going
 back to 0041 drops the column.
+
+## Participant approval (migration 0045, D-177)
+
+`participant_project_links.approved_at` (timestamp with time zone, default now) and `approved_by`
+(user, restrict): where `projects.moderator_participants_need_approval` (boolean, default false)
+is on, a person a moderator adds is linked with `approved_at` empty and waits for an admin's
+approval; no task is made with them until it is stamped. Every link that was there is filled with
+the migration's time, so nobody already added waits. Going back to 0044 drops the three columns.

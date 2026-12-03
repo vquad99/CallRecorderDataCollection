@@ -164,6 +164,11 @@ class Project(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     payment_details_required: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("true")
     )
+    # A person a moderator adds waits for an admin's approval before a task is made with them
+    # (D-177, participants/service.waiting_for_approval).
+    moderator_participants_need_approval: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
     # A task given to a moderator and not recorded after this many hours is taken back, to be given
     # to someone else (D-168, tasks/service.take_back_overdue). Empty = never. A project made
     # before the rule has it empty until someone sets it.

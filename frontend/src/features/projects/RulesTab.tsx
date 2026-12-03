@@ -438,6 +438,13 @@ function SpeakerRules({ draft, change }: SectionProps) {
         checked={draft.payment_details_required}
         onChange={(on) => change({ payment_details_required: on })}
       />
+      {/* D-177: nobody a moderator adds is recorded before an admin has looked at them. */}
+      <Tick
+        label="People a moderator adds need an admin's approval"
+        hint="When ticked, a person a moderator adds waits on the Participants page until an admin approves them; no task is made with them until then. People added before stay as they are."
+        checked={draft.moderator_participants_need_approval}
+        onChange={(on) => change({ moderator_participants_need_approval: on })}
+      />
     </>
   );
 }
@@ -1302,6 +1309,7 @@ const SECTIONS: Record<string, SectionEntry> = {
       "unique_pairs",
       "task_hold_hours",
       "payment_details_required",
+      "moderator_participants_need_approval",
     ],
     wrong: (d) => has(ageErrors(d)),
   },

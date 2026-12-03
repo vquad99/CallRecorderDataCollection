@@ -116,6 +116,9 @@ export interface ProjectRules {
   unique_pairs: boolean;
   /** Each person added needs bank details or a UPI ID, to be paid (D-176); on at the start. */
   payment_details_required: boolean;
+  /** A person a moderator adds waits for an admin's approval before a task (D-177); off at the
+   * start. */
+  moderator_participants_need_approval: boolean;
   /** A task not recorded after this many hours with one moderator is taken back; null = never
    * (D-168). */
   task_hold_hours: number | null;

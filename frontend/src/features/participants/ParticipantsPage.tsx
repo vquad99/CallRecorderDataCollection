@@ -29,7 +29,7 @@ import { consentAnswer, FORM_MISSING } from "../../lib/labels";
 import { speakerRulesOf } from "../../lib/speakers";
 import { languageLabel } from "../projects/choices";
 import { DocumentBadges } from "./Documents";
-import { DetailsMissing } from "./ParticipantDetails";
+import { DetailsMissing, WaitingApproval } from "./ParticipantDetails";
 import { useParticipantWindows } from "./ParticipantEditor";
 
 // The file's columns: who they are, then the speaker details (D-143), then the bank details and
@@ -172,11 +172,13 @@ export function ParticipantsPage() {
   const projects = useResource(() => listAllProjects(), []);
   const [projectId, setProjectId] = useState("");
   const [search, setSearch] = useState("");
+  // D-177: only the people who wait for an admin's approval.
+  const [waitingOnly, setWaitingOnly] = useState(false);
   const [page, setPage] = useState(1);
   const [bulkAdd, setBulkAdd] = useState(false);
   // The selection belongs to the list it was made in: another project, search or page starts
   // empty, so Remove never deletes someone who is not on the screen.
-  const listKey = JSON.stringify([projectId, search.trim(), page]);
+  const listKey = JSON.stringify([projectId, search.trim(), page, waitingOnly]);
   const [selection, setSelection] = useState<{ key: string; ids: string[] }>({ key: "", ids: [] });
   const selected = selection.key === listKey ? selection.ids : [];
   const setSelected = (ids: string[]) => setSelection({ key: listKey, ids });
@@ -190,9 +192,14 @@ export function ParticipantsPage() {
   const list = useResource(
     () =>
       projectId
-        ? work.listParticipants(projectId, { search: query, page, page_size: 25 })
+        ? work.listParticipants(projectId, {
+            search: query,
+            page,
+            page_size: 25,
+            ...(waitingOnly ? { waiting: "true" } : {}),
+          })
         : Promise.resolve(null),
-    [projectId, query, page],
+    [projectId, query, page, waitingOnly],
   );
   const { busy, error, message, run, setMessage } = useAction(list.reload);
   const confirm = useConfirm(setMessage);
@@ -210,6 +217,11 @@ export function ParticipantsPage() {
       ? detail.state.data.consent_mode
       : undefined;
   const online = mode !== "UPLOAD";
+  // The project asks an admin to approve the people a moderator adds (D-177).
+  const approvals =
+    detail.state.status === "loaded" && detail.state.data
+      ? detail.state.data.moderator_participants_need_approval
+      : false;
   const windows = useParticipantWindows({
     projectId,
     languages,
@@ -310,6 +322,7 @@ export function ParticipantsPage() {
             onChange={(e) => {
               setProjectId(e.target.value);
               setPage(1);
+              setWaitingOnly(false);
               setSelected([]);
               setOutcome(null);
             }}
@@ -328,6 +341,20 @@ export function ParticipantsPage() {
               setPage(1);
             }}
           />
+          {/* D-177: where the project asks an admin to approve a moderator's people. */}
+          {manager && approvals ? (
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={waitingOnly}
+                onChange={(e) => {
+                  setWaitingOnly(e.target.checked);
+                  setPage(1);
+                }}
+              />
+              Waiting for approval only
+            </label>
+          ) : null}
         </div>
       )}
       {all.length > 0 && !projectId ? (
@@ -480,6 +507,7 @@ export function ParticipantsPage() {
                       {p.deleted ? null : (
                         <div className="row-badges">
                           {p.speaker_details_complete === false ? <DetailsMissing /> : null}
+                          {p.waiting_approval ? <WaitingApproval /> : null}
                           {/* The consent chip may already say the form is missing (D-144). */}
                           <DocumentBadges
                             p={p}
@@ -514,6 +542,20 @@ export function ParticipantsPage() {
                             label="View"
                             onClick={() => windows.open({ kind: "details", participant: p })}
                           />
+                          {manager && p.waiting_approval ? (
+                            <IconButton
+                              icon="check"
+                              label="Approve"
+                              busy={busy === `approve-${p.id}`}
+                              disabled={busy !== null}
+                              onClick={() =>
+                                void run(async () => {
+                                  await work.approveParticipant(projectId, p.id);
+                                  return `${p.participant_code} approved: tasks can be made with them.`;
+                                }, `approve-${p.id}`)
+                              }
+                            />
+                          ) : null}
                           {manager ? (
                             <>
                               <IconButton

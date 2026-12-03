@@ -253,6 +253,7 @@ export function TaskCreatePage() {
   const phoneCalls = chosenMode === "TELEPHONY";
   const blocked = (p: Participant, chosenA = "") => {
     const used = p.pairing?.conversations ?? 0;
+    if (p.waiting_approval) return "waiting for an admin's approval"; // D-177
     // The server judges the details against the project's list (D-145).
     if (p.speaker_details_complete === false) return "details missing";
     if (phoneCalls && !p.has_phone) return "no phone number";

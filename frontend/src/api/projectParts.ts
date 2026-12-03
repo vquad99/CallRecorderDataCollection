@@ -44,6 +44,7 @@ export const projectRules = (p: Project): ProjectRules => ({
   max_conversations_per_speaker: p.max_conversations_per_speaker,
   unique_pairs: p.unique_pairs,
   payment_details_required: p.payment_details_required,
+  moderator_participants_need_approval: p.moderator_participants_need_approval,
   task_hold_hours: p.task_hold_hours,
   consent_mode: p.consent_mode,
   qc_final_approval: p.qc_final_approval,

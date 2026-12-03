@@ -21,7 +21,7 @@ import { useResource } from "../../hooks/useResource";
 import { minutes } from "../../lib/format";
 import { speakerRulesOf } from "../../lib/speakers";
 import { DocumentBadges } from "../participants/Documents";
-import { DetailsMissing } from "../participants/ParticipantDetails";
+import { DetailsMissing, WaitingApproval } from "../participants/ParticipantDetails";
 import { addedText, useParticipantWindows } from "../participants/ParticipantEditor";
 import "../participants/participants.css";
 import { languageLabel } from "./choices";
@@ -358,6 +358,7 @@ export function ParticipantsTab() {
                     {p.deleted ? null : (
                       <div className="row-badges">
                         {p.speaker_details_complete === false ? <DetailsMissing /> : null}
+                        {p.waiting_approval ? <WaitingApproval /> : null}
                         <DocumentBadges p={p} mode={project.consent_mode} />
                       </div>
                     )}
@@ -395,6 +396,20 @@ export function ParticipantsTab() {
                     ) : null}
                     {canManage ? (
                       <>
+                        {p.waiting_approval ? (
+                          <IconButton
+                            icon="check"
+                            label="Approve"
+                            busy={busy === `approve-${p.id}`}
+                            disabled={busy !== null}
+                            onClick={() =>
+                              void run(async () => {
+                                await work.approveParticipant(project.id, p.id);
+                                return `${p.participant_code} approved: tasks can be made with them.`;
+                              }, `approve-${p.id}`)
+                            }
+                          />
+                        ) : null}
                         <IconButton
                           icon="fileText"
                           label="Documents"

@@ -797,6 +797,14 @@ CASES: list[Case] = [
     ),
     case(
         "POST",
+        PP + "/approve",
+        lambda e, s: f"/api/v1/projects/{s.project}/participants/{s.participant}/approve",
+        # Approving a moderator's person (D-177): someone already approved stays as they are.
+        {SA, PA},
+        Perm.PARTICIPANTS_VIEW,
+    ),
+    case(
+        "POST",
         PP + "/delete",
         lambda e, s: f"/api/v1/projects/{s.project}/participants/{s.spare_participant}/delete",
         {SA, PA},

@@ -325,6 +325,13 @@ browser tab asks too.
     participant** (and **Add many**) then needs the bank account or a UPI ID for each person, to
     pay them. Someone added before gives them at their next **Edit**. Untick it when this project
     pays people another way.
+  - **People a moderator adds need an admin's approval**: unticked at the start. Tick it so a
+    moderator cannot start recording with people you have not checked: each person a moderator
+    adds shows **Waiting for approval** until a Super Admin or Project Admin clicks **Approve**
+    (the tick icon) on their row, on the **Participants** page or the project's **Participants**
+    tab. **Waiting for approval only** beside the search lists just them. No task is made with
+    them until then. People added before the tick, and people an admin adds, never wait.
+    Unticking it lets everyone waiting go on tasks.
 - **Consent**: how participants give consent, chosen on **New project** and shown here; it
   cannot change (for the other way, make another project). One of two:
   - **Online (participant agrees on their personal page)**: the platform emails each person the
@@ -752,6 +759,8 @@ greyed out in the list, with the reason after their name:
 - **already paired with the chosen A** (in the **Participant B** list): these two already share a
   task and the project has **Each pair of speakers only once**. Choosing another A clears a B who
   cannot be paired with them.
+- **waiting for an admin's approval**: a moderator added them in a project where an admin
+  approves such people. An admin clicks **Approve** on their row on the Participants page.
 
 The server checks the same rules when you click **Create task** and says why if it refuses.
 
@@ -863,6 +872,11 @@ everything about one of them. Then **Tasks** → **New task**: choose the projec
 own people (only they are listed); there is no moderator to choose, as the task is yours and
 assigned to you as soon as it is made. People an admin added are not listed for you: the admins
 put them on tasks.
+
+Where the project's admins approve the people a moderator adds, the message after **Add
+participant** ends with **An admin approves them before a task.** and their row shows **Waiting
+for approval** until then; on **New task** they are greyed out (**waiting for an admin's
+approval**).
 
 1. Open **Tasks** and click your task.
 2. Click **Start session** (the highlighted box near the top).
@@ -1334,7 +1348,7 @@ The link works for 30 days. If it stops working, the project team sends a new on
 | New task: a participant is not in the list | Only people who agreed to the consent form can be chosen. If their email was lost, click **Email consent form again** on the Participants page. In an Upload project, upload their signed consent form with **Documents**. |
 | An upload says "Only PDF, JPEG or PNG files can be uploaded" or "larger than 10 MB" | Scan the page again as a PDF or a photo (JPEG or PNG), at a lower resolution if it is large. |
 | An upload says "This file holds more than a scanned page" or "This file is damaged or incomplete" | The file has something besides the page in it (a script, another file) or was cut off. Scan the page again, or save it again as a plain PDF or photo. |
-| New task: a participant is greyed out | The reason is after their name: **details missing** (add them with **Edit**), **3 conversations already**, or **already paired with the chosen A**. See section 6. |
+| New task: a participant is greyed out | The reason is after their name: **details missing** (add them with **Edit**), **3 conversations already**, **already paired with the chosen A**, or **waiting for an admin's approval** (an admin clicks **Approve** on their row). See section 6. |
 | **This page could not be shown** | Click **Try again** (it reloads the page) or **Go to the start page**. The menu stays, so you can also choose another page. If it keeps happening, tell your administrator. |
 | **Cannot reach the server** | The server is restarting or the connection dropped. You are still signed in; the page tries again by itself. |
 | **You are still signed in: the server could not be reached** | Click **Sign out** again once the connection is back. |

@@ -49,6 +49,9 @@ export interface Participant extends Partial<SpeakerDetails> {
    * people who may not see them. */
   has_payment_details?: boolean;
   payment?: PaymentDetails | null;
+  /** A moderator added them and the project asks an admin to approve them first: no task is
+   * made with them until then (D-177). */
+  waiting_approval?: boolean;
   /** The participant's consent as it counts now: their own answer on the consent form (D-129;
    * "NONE" = not answered yet; WITHDRAWN only on answers from before D-129), or UPLOADED for a
    * signed form uploaded where the project takes uploads (D-144). */
@@ -291,6 +294,9 @@ export const createParticipant = (projectId: string, body: ParticipantFields) =>
   apiRequest<AddedParticipant>(pp(projectId), { method: "POST", body });
 export const correctParticipant = (projectId: string, id: string, body: ParticipantFields) =>
   apiRequest<Participant>(`${pp(projectId)}/${seg(id)}`, { method: "PATCH", body });
+/** An admin approves a person a moderator added, where the project asks it (D-177). */
+export const approveParticipant = (projectId: string, id: string) =>
+  apiRequest<Participant>(`${pp(projectId)}/${seg(id)}/approve`, { method: "POST" });
 export const deleteParticipant = (projectId: string, id: string, reason: string) =>
   apiRequest<Participant>(`${pp(projectId)}/${seg(id)}/delete`, {
     method: "POST",
