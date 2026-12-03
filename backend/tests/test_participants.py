@@ -161,6 +161,14 @@ def test_the_same_person_is_not_added_twice(world: dict[str, Any]) -> None:
         assert error["details"] == [{"participant_code": first.json()["participant_code"]}]
     family = world["pa"].post(url, json={**body, "display_label": "Usha Naik"})
     assert family.status_code == 201, "the same address with another name"
+    # Nor is someone corrected into a person already there; a person's own name may change case.
+    fix = {"language_code": "hi", "email": body["email"]}
+    usha = f"{url}/{family.json()['id']}"
+    into = world["pa"].patch(usha, json={**fix, "display_label": "Tara Naik"})
+    assert (into.status_code, into.json()["error"]["code"]) == (409, "DUPLICATE_PARTICIPANT")
+    assert world["pa"].get(usha).json()["display_label"] == "Usha Naik"
+    tara = f"{url}/{first.json()['id']}"
+    assert world["pa"].patch(tara, json={**fix, "display_label": "TARA NAIK"}).status_code == 200
     other_address = world["pa"].post(url, json={**body, "email": "tara.n@example.org"})
     assert other_address.status_code == 201, "the same name with another address"
     # The check is per project: elsewhere they are someone new there.

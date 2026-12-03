@@ -320,7 +320,8 @@ browser tab asks too.
     many hours becomes unassigned again by itself, so it can be given to someone else. A new
     project starts at 48. Leave it empty for never (a project made before this rule is empty
     until you set it). A recording or a call under way is never interrupted, and nothing is
-    taken back while the project is paused.
+    taken back while the project is paused. After **Resume** (or **Record again**) the hours count
+    from that moment.
   - **Speaker details needed before a task**: a box for each speaker detail, grouped as on the
     participant form. All are ticked at the start. **Add participant** asks for the ticked ones
     (marked *), and a task is made only for people who have them; the others may stay empty.
@@ -822,7 +823,8 @@ On a phone everything is in one column, your work first.
 - **Assign moderator**: on a task with nobody assigned, choose the Moderator and click
   **Assign**. The task becomes **Assigned**. This is refused while one of the two has not agreed
   to the consent form. To change the moderator later, open **Reassign moderator** under the
-  **Summary** and give a reason.
+  **Summary** and give a reason. This works until the recording is sent to QC: a task that is
+  **Recorded** can go to another moderator, who listens and sends it on.
 - **Take back from moderator** (under the **Summary**, on a task that is Assigned or In
   progress): give a reason and click **Take task back**. The moderator loses the task at once
   and it is unassigned (Draft) again, ready to be given to someone else; the reason is in the

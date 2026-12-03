@@ -44,6 +44,7 @@ from app.modules.auth.security import FieldCipher
 from app.modules.participants import payment, speakers
 from app.modules.participants.models import (
     ADDRESS_PROOF,
+    CONSENT_FORM,
     ConsentRecord,
     Participant,
     ParticipantDocument,
@@ -68,6 +69,7 @@ CONTACT_COLUMNS = (
 )
 # What a removed participant's address proofs are called from then on (PART-07).
 REMOVED_PROOF_NAME = "address_proof"
+REMOVED_FORM_NAME = "consent_form"
 
 
 def phone_hash(settings: Settings, phone: str) -> str:
@@ -479,18 +481,21 @@ def refuse_same_person(
     email: str,
     *,
     moderator: uuid.UUID | None = None,
+    exclude: uuid.UUID | None = None,
 ) -> None:
     """409 DUPLICATE_PARTICIPANT when the project already has someone (not removed) with this
     name and this email address, both compared without case (PART-05). The phone is optional, so
     it cannot be the only check; a family sharing one address (different names) is still allowed.
     `email` is the address as clean_email gives it. A `moderator` adding their own (D-174) is not
-    told the code of someone who is not theirs."""
+    told the code of someone who is not theirs. `exclude`: the person being corrected."""
     wanted = email.casefold()
     same_name = _in_project(project).where(
         # Both sides lower-cased by the database, so they follow the same rules.
         func.lower(Participant.display_label) == func.lower(name.strip()),
         Participant.email_enc.is_not(None),
     )
+    if exclude is not None:
+        same_name = same_name.where(Participant.id != exclude)
     for existing in db.scalars(same_name.order_by(Participant.participant_code)):
         stored = existing.email_enc
         if stored is not None and cipher.decrypt(stored).casefold() == wanted:
@@ -795,6 +800,16 @@ def correct_participant(
                 )
                 .values(revoked_at=datetime.now(UTC))
             )
+    # Corrected into someone already in the project (same name and email): refused, as on add.
+    if (participant.display_label != old_name or email_changed) and participant.email_enc:
+        refuse_same_person(
+            db,
+            cipher,
+            project,
+            participant.display_label,
+            cipher.decrypt(participant.email_enc),
+            exclude=participant.id,
+        )
     # Bank details and UPI ID: not sent = keep; otherwise replace. In a project that needs them,
     # someone saved without them gets them with their next correction, as the email (D-176).
     stored = payment.read(cipher, participant.payment_enc)
@@ -839,8 +854,8 @@ def delete_participant(
 ) -> Participant:
     """Removes personal data now (PART-009); the row stays so tasks and audit keep their links.
     Their address proofs go too, files and all (D-144); signed consent forms stay, as the record of
-    consent for what was recorded, like consent records. A file storage cannot delete now is left
-    to the storage-orphans command (O12)."""
+    consent for what was recorded, like consent records, under a plain file name. A file storage
+    cannot delete now is left to the storage-orphans command (O12)."""
     project, participant = get_in_project(
         db, principal, project_id, participant_id, Perm.PARTICIPANTS_MANAGE
     )
@@ -889,6 +904,15 @@ def delete_participant(
             .values(removed_at=participant.deleted_at, file_name=REMOVED_PROOF_NAME)
             .returning(ParticipantDocument.storage_key)
         )
+    )
+    # A signed form's file stays, but its name may carry the person's name just as well.
+    db.execute(
+        update(ParticipantDocument)
+        .where(
+            ParticipantDocument.participant_id == participant.id,
+            ParticipantDocument.kind == CONSENT_FORM,
+        )
+        .values(file_name=REMOVED_FORM_NAME)
     )
     audit.record(
         db,

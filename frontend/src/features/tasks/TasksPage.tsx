@@ -75,6 +75,13 @@ export function TasksPage({
     if (settled !== search) setFilter({ search: settled });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settled]);
+  // The address changed from elsewhere (a participant's Sessions link, Back): the box follows it.
+  // Set while rendering, as React advises for state that follows a value.
+  const [followed, setFollowed] = useState(search);
+  if (search !== followed) {
+    setFollowed(search);
+    if (search !== settled) setTyped(search);
+  }
   // Any filter chosen (not the project a project's own Tasks tab is fixed to): Clear filters
   // takes them all off and starts again at page 1 (D-158, as on the other pages).
   const narrowed = Boolean(typed.trim() || search || status || mode || (!inProject && projectId));

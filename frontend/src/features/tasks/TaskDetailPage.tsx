@@ -759,7 +759,8 @@ function TaskBody({
     <DeviceDetailsCard
       task={task}
       resource={devices}
-      onSaved={() => void work.getTask(task.id).then(replace)}
+      // A failed quiet load loads the page again, which shows the error and Try again.
+      onSaved={() => void work.getTask(task.id).then(replace, reload)}
     />
   );
   const fills = FILLS_DEVICES.includes(task.status);
@@ -823,7 +824,7 @@ function TaskBody({
       task={task}
       onChange={onChange}
       // Quietly: the page stays as it is until the new task arrives (no loading flash).
-      onTaskStale={() => void work.getTask(task.id).then(replace)}
+      onTaskStale={() => void work.getTask(task.id).then(replace, reload)}
     >
       {layout}
     </PhoneCalls>

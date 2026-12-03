@@ -225,7 +225,8 @@ consent in the project. Every project made before is `ONLINE`.
 `participant_documents`: one row per uploaded file. `participant_id`; `project_id` (set for a
 consent form, empty for an address proof - a check keeps them so); `kind` (check `CONSENT_FORM`,
 `ADDRESS_PROOF`); `storage_key` (unique; the file is in the private object storage); `file_name`
-(as uploaded, at most 200 characters); `content_type` (check `application/pdf`, `image/jpeg`,
+(as uploaded, at most 200 characters; once the participant is removed, `address_proof` or, D-179,
+`consent_form`, as an uploaded name often carries the person's name); `content_type` (check `application/pdf`, `image/jpeg`,
 `image/png`, found from the file's first bytes); `size_bytes` (check above 0; the application
 takes at most 10 MB); `sha256`; `uploaded_by`, `uploaded_at`; `replaced_at`, `replaced_by` (set
 when a newer upload of the same kind took its place; the row stays as history); `removed_at` (set

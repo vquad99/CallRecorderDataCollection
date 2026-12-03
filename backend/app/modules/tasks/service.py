@@ -34,8 +34,9 @@ from app.modules.users.service import display_names
 
 logger = logging.getLogger("app.tasks")
 
-# Statuses in which the moderator may still be changed.
-REASSIGNABLE = frozenset({"DRAFT", "ASSIGNED", "ON_HOLD"})
+# Statuses in which the moderator may still be changed. RECORDED too: the recording waits for its
+# moderator to listen and send it on, and another one can do that when they cannot.
+REASSIGNABLE = frozenset({"DRAFT", "ASSIGNED", "ON_HOLD", "RECORDED"})
 # Statuses in which the task page offers Delete (D-115), to people who assign tasks, while nothing
 # has happened on the task (work_on).
 DELETABLE = frozenset({"DRAFT", "ASSIGNED", "CANCELLED"})
@@ -725,7 +726,8 @@ def can_reassign(actor: workflow.Actor, task: Task) -> bool:
 # A task can be taken back while it is with a moderator and nothing is recorded yet.
 TAKE_BACK_FROM = frozenset({"ASSIGNED", "IN_PROGRESS"})
 _RECORDING_IN_FLIGHT = ("RECORDING", "INTERRUPTED", "UPLOADED", "PROCESSING")
-_CALL_IN_FLIGHT = ("DIALLING", "WAITING_FOR_RECORDING", "NEEDS_MATCH")
+# Every call that may still bring a recording; FETCH_FAILED too: a person retries its download.
+_CALL_IN_FLIGHT = ("DIALLING", "WAITING_FOR_RECORDING", "NEEDS_MATCH", "FETCH_FAILED")
 
 
 def can_take_back(actor: workflow.Actor, task: Task) -> bool:
@@ -825,14 +827,30 @@ def unassign_moderator(
     return task
 
 
+def _back_to_work_at(task_id: Any) -> Any:
+    """When the task last came back to its moderator's work from On hold (resumed) or Recorded
+    (record again): the clock starts again there, as on a new assignment; null when never."""
+    return (
+        select(func.max(TaskStatusHistory.created_at))
+        .where(
+            TaskStatusHistory.task_id == task_id,
+            TaskStatusHistory.from_status.in_(("ON_HOLD", "RECORDED")),
+            TaskStatusHistory.to_status.in_(TAKE_BACK_FROM),
+        )
+        .scalar_subquery()
+    )
+
+
 def take_back_overdue(db: Session, now: datetime | None = None, limit: int = 200) -> int:
     """Takes back every task left with one moderator longer than its project allows
     (`projects.task_hold_hours`, D-168): Assigned or In progress, in an ACTIVE project, given to
-    that moderator more than the hours ago, with no recording or call under way. Each task is
+    that moderator (or resumed, or sent back to record again) more than the hours ago, with no
+    recording or call under way. Each task is
     locked and looked at again before it is changed, so a start or a reassignment made meanwhile
     wins. Returns how many were taken back; run by the sweep (worker_dispatch.recover)."""
     now = now or datetime.now(UTC)
-    held_since = TaskAssignment.created_at
+    # PostgreSQL's GREATEST leaves out a null: the assignment's time when never resumed.
+    held_since = func.greatest(TaskAssignment.created_at, _back_to_work_at(Task.id))
     due = db.execute(
         select(Task.id, Project.task_hold_hours)
         .join(Project, Project.id == Task.project_id)
@@ -861,10 +879,12 @@ def take_back_overdue(db: Session, now: datetime | None = None, limit: int = 200
                 continue
             lock_task(db, task)
             assignment = active_assignee(db, task.id, Role.MODERATOR.value)
+            back = db.scalar(select(_back_to_work_at(task.id))) if assignment else None
             if (
                 task.status not in TAKE_BACK_FROM
                 or assignment is None
-                or assignment.created_at >= now - timedelta(hours=hours)
+                or max(assignment.created_at, back or assignment.created_at)
+                >= now - timedelta(hours=hours)
                 or _work_in_flight(db, task)
             ):
                 db.rollback()

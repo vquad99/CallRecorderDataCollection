@@ -94,6 +94,23 @@ describe("tasks", () => {
     expect(searches).toHaveLength(1);
   });
 
+  it("shows the search the address holds when a link changes it", async () => {
+    fakeApi(
+      signedInAs(["tasks.view"], {
+        "GET /api/v1/projects": () => [200, { items: [], total: 0, page: 1, page_size: 100 }],
+        "GET /api/v1/tasks": () => [200, { items: [task], total: 1, page: 1, page_size: 25 }],
+      }),
+    );
+    const router = renderAt("/tasks?search=P000001");
+    const box = await screen.findByLabelText("Task or participant code");
+    expect(box).toHaveValue("P000001");
+    // A participant's Sessions link, then the menu's Tasks: the box follows each.
+    act(() => void router.navigate("/tasks?search=P000002"));
+    await waitFor(() => expect(box).toHaveValue("P000002"));
+    act(() => void router.navigate("/tasks"));
+    await waitFor(() => expect(box).toHaveValue(""));
+  });
+
   it("lists tasks with project codes and filters by status", async () => {
     const { calls } = fakeApi(
       signedInAs(["tasks.view", "tasks.assign"], {

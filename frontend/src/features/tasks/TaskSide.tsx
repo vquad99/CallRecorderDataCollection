@@ -510,9 +510,14 @@ export function ParticipantsMatrix({
             participantId={opened.id}
             consentMode={task.consent_mode}
             onChanged={() =>
-              void work
-                .getTask(task.id)
-                .then((t) => onChange(t, `Documents of ${opened.participant_code} updated.`))
+              void work.getTask(task.id).then(
+                (t) => onChange(t, `Documents of ${opened.participant_code} updated.`),
+                () =>
+                  onChange(
+                    task,
+                    `Documents of ${opened.participant_code} updated. Reload the page to see the task as it is now.`,
+                  ),
+              )
             }
           />
         </Modal>

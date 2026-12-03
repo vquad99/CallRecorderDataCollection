@@ -55,20 +55,24 @@ def _bad(message: str) -> AppError:
     return AppError(message, code="INVALID_ROW", status_code=422)
 
 
-def _participant(db: Session, project_id: uuid.UUID, code: str, side: str) -> Participant:
+def _participant(db: Session, project: Project, code: str, side: str) -> Participant:
     if not code:
         raise _bad(f"Participant {side} is missing")
-    found = db.scalar(
-        select(Participant)
+    row = db.execute(
+        select(Participant, ParticipantProjectLink.approved_at)
         .join(ParticipantProjectLink, ParticipantProjectLink.participant_id == Participant.id)
         .where(
-            ParticipantProjectLink.project_id == project_id,
+            ParticipantProjectLink.project_id == project.id,
             Participant.participant_code == code.upper(),
             Participant.deleted_at.is_(None),
         )
-    )
-    if found is None:
+    ).first()
+    if row is None:
         raise _bad(f"Participant {side} ({code}) is not in this project")
+    found, approved_at = row
+    # The preview says what the import would say (D-177): no task with someone still waiting.
+    if project.moderator_participants_need_approval and approved_at is None:
+        raise _bad(f"{found.participant_code} is waiting for an admin's approval")
     return found
 
 
@@ -138,8 +142,8 @@ def import_csv(
         try:
             if csv_row.extra:
                 raise _bad("This line has more values than the first line has columns")
-            a = _participant(db, project.id, row.get("participant_a", ""), "A")
-            b = _participant(db, project.id, row.get("participant_b", ""), "B")
+            a = _participant(db, project, row.get("participant_a", ""), "A")
+            b = _participant(db, project, row.get("participant_b", ""), "B")
             if a.id == b.id:
                 raise _bad("Participant A and B must be different people")
             service.require_agreed(db, project.id, [a, b], status_code=422)

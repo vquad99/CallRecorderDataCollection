@@ -362,9 +362,14 @@ export function TaskCreatePage() {
         />
         {projectId && tooFew !== null ? (
           <p className="notice notice--info" role="status">
-            This project has {tooFew === 0 ? "no participants" : "only 1 participant"}. A task needs
-            two.{" "}
-            <Link to={`/projects/${projectId}/participants`}>Add participants to the project</Link>{" "}
+            {/* A moderator's lists hold only their own people (D-174). */}
+            {own ? "You have" : "This project has"}{" "}
+            {tooFew === 0 ? "no participants" : "only 1 participant"}
+            {own ? " in this project" : ""}. A task needs two.{" "}
+            {/* A moderator adds their own people on the Participants page (D-174). */}
+            <Link to={own ? "/participants" : `/projects/${projectId}/participants`}>
+              {own ? "Add your participants" : "Add participants to the project"}
+            </Link>{" "}
             first, then come back here.
           </p>
         ) : projectId && leftOut ? (

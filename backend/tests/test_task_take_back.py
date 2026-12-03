@@ -23,6 +23,7 @@ from app.modules.projects.models import Project
 from app.modules.recordings.models import Recording
 from app.modules.tasks import service
 from app.modules.tasks.models import Task, TaskStatusHistory
+from app.modules.telephony.models import CALL_STATES
 from tests import test_tasks
 from tests.conftest import Api, make_project, make_user, set_status
 from tests.test_projects import NEW_PROJECT
@@ -143,6 +144,12 @@ def test_a_recording_under_way_is_never_interrupted(world: dict[str, Any], db: A
     assert _status(db, tid) == "IN_PROGRESS"
 
 
+def test_every_call_that_may_still_bring_a_recording_keeps_the_task() -> None:
+    # A call whose download failed is retried by a person: its recording is not lost either.
+    done = {"DIAL_FAILED", "CANCELLED", "RECORDED"}
+    assert set(service._CALL_IN_FLIGHT) == set(CALL_STATES) - done
+
+
 def test_tasks_held_longer_than_the_project_allows_are_taken_back(
     world: dict[str, Any], db: Any
 ) -> None:
@@ -178,6 +185,24 @@ def test_tasks_held_longer_than_the_project_allows_are_taken_back(
     project.status = "PAUSED"
     db.commit()
     assert service.take_back_overdue(db, now=datetime.now(UTC) + timedelta(hours=100)) == 0
+
+
+def test_a_resumed_task_starts_the_clock_again(world: dict[str, Any], db: Any) -> None:
+    """Time on hold is not time with the moderator: after Resume the hours count from then."""
+    world["project"].task_hold_hours = 48
+    db.commit()
+    tid = _assigned(world)
+    _held_for(db, tid, 100)
+    pa = world["pa"]
+    url = f"/api/v1/tasks/{tid}/transition"
+    held = pa.post(url, json={"to": "ON_HOLD", "reason_code": "WAITING_FOR_PARTICIPANT"})
+    assert held.status_code == 200, held.text
+    assert pa.post(url, json={"to": "ASSIGNED"}).json()["status"] == "ASSIGNED"
+    assert service.take_back_overdue(db) == 0
+    assert _status(db, tid) == "ASSIGNED"
+    later = datetime.now(UTC) + timedelta(hours=49)
+    assert service.take_back_overdue(db, now=later) == 1
+    assert _status(db, tid) == "DRAFT"
 
 
 def test_the_hours_are_a_project_rule_kept_when_left_out(db: Any, new_api: Any) -> None:

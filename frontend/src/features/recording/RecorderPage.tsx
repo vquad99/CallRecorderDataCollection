@@ -9,7 +9,7 @@ import { Link, useNavigate, useParams } from "react-router";
 
 import { getProject } from "../../api/projects";
 import * as rec from "../../api/recordings";
-import { getTask, transitionTask } from "../../api/work";
+import { getTask, transitionTask, waitingFor } from "../../api/work";
 import { useAuth } from "../../auth/AuthContext";
 import { BackLink } from "../../components/BackLink";
 import { useConfirm } from "../../components/ConfirmDialog";
@@ -688,8 +688,10 @@ export function RecorderPage() {
     existing.state.status === "loaded"
       ? existing.state.data.find((r) => r.state === "RECORDING" || r.state === "INTERRUPTED")
       : undefined;
-  // D-119: no recording until both participants have consent.
-  const waitingConsent = t.consent_missing;
+  // D-119: no recording until both participants have consent; D-175: in a project that takes
+  // signed forms, and both address proofs (the server refuses it too).
+  const waitingConsent = waitingFor(t);
+  const proofsMissing = (t.address_proof_missing ?? []).length > 0;
   const canRecord =
     supported() &&
     !rateRefused &&
@@ -750,9 +752,10 @@ export function RecorderPage() {
         ) : null}
         {t.status === "IN_PROGRESS" && waitingConsent.length > 0 ? (
           <p className="notice notice--error" role="alert">
-            Participant {waitingConsent.join(" and ")} has not agreed on the consent form yet.
-            Recording starts once both have agreed (see the{" "}
-            <Link to={`/tasks/${t.id}`}>task page</Link>).
+            {proofsMissing
+              ? `Participant ${waitingConsent.join(" and ")}: the photo of the signed consent form or the address proof is missing. Recording starts once both people's are sent`
+              : `Participant ${waitingConsent.join(" and ")} has not agreed on the consent form yet. Recording starts once both have agreed`}{" "}
+            (see the <Link to={`/tasks/${t.id}`}>task page</Link>).
           </p>
         ) : null}
         {canRecord && phase === "idle" ? (

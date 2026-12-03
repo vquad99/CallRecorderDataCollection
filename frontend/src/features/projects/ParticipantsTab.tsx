@@ -206,6 +206,7 @@ export function ParticipantsTab() {
       title: `Delete ${p.participant_code}?`,
       message: "Their personal data is removed. Their code stays in the records.",
       askReason: "Why is this participant deleted?",
+      reasonMin: 3,
       confirmLabel: "Delete",
       danger: true,
       action: async ({ comment }) => {
@@ -272,6 +273,8 @@ export function ParticipantsTab() {
                 }
               } finally {
                 setRefresh((n) => n + 1);
+                // Stopped by a refusal: the ones added before it show in the list at once.
+                if (added.length > 0) list.reload();
               }
               const [first] = added;
               return added.length === 1 && first

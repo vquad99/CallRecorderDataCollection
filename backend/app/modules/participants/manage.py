@@ -218,8 +218,13 @@ def bulk(
     elif action == "send_consent":
         consent.require_online(project)
         target = project
-    elif not reason.strip():
-        raise AppError("Give a reason for removing", code="REASON_REQUIRED", status_code=422)
+    elif len(reason.strip()) < 3:
+        # As for removing one person: at least 3 characters (participants/router.py DeleteBody).
+        raise AppError(
+            "Give a reason for removing (at least 3 characters)",
+            code="REASON_REQUIRED",
+            status_code=422,
+        )
     ids = list(dict.fromkeys(participant_ids))
     if action == "send_consent":
         return target, _consent_again(db, project, ids)

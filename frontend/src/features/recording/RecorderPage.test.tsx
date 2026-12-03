@@ -269,6 +269,25 @@ describe("RecorderPage", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Allow microphone" })).not.toBeInTheDocument();
   });
+
+  it("waits for both address proofs where the project takes signed forms (D-175)", async () => {
+    vi.stubGlobal("navigator", { ...navigator, mediaDevices: { getUserMedia: vi.fn() } });
+    fakeApi(
+      signedInAs(["tasks.view", "recordings.create", "recordings.view"], {
+        "GET /api/v1/tasks/t1": () => [
+          200,
+          { ...task, consent_missing: [], address_proof_missing: ["A"] },
+        ],
+        "GET /api/v1/projects/p1": () => [200, project],
+        "GET /api/v1/tasks/t1/recordings": () => [200, []],
+      }),
+    );
+    renderAt("/tasks/t1/record");
+    expect(
+      await screen.findByText(/Participant A: the photo of the signed consent form or the address/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Allow microphone" })).not.toBeInTheDocument();
+  });
 });
 
 /** A browser's audio parts: the context keeps the rate asked for unless told otherwise. */

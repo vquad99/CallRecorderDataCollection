@@ -94,6 +94,25 @@ def test_a_moderators_new_person_waits_for_an_admins_approval(world: dict[str, A
     ] == []
 
 
+def test_a_task_file_says_who_waits_before_anything_is_added(world: dict[str, Any]) -> None:
+    """The check of a file of tasks gives the answer the import would: a row with someone who
+    waits for approval is not ready."""
+    project, pa, ravi = world["project"], world["pa"], world["ravi"]
+    asha = make_participant(ravi, project.id, "Asha")
+    anil = make_participant(ravi, project.id, "Anil")
+    body = {
+        "project_id": str(project.id),
+        "csv": "participant_a,participant_b\n"
+        f"{asha['participant_code']},{anil['participant_code']}\n",
+    }
+    check = pa.post("/api/v1/tasks/import", json=body)
+    assert check.status_code == 200, check.text
+    assert [(r["ok"], r["message"]) for r in check.json()["rows"]] == [
+        (False, f"{asha['participant_code']} is waiting for an admin's approval")
+    ]
+    assert check.json()["ready"] == 0
+
+
 def test_an_admins_people_never_wait_and_the_rule_is_off_by_default(
     world: dict[str, Any],
 ) -> None:

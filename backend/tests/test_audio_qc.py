@@ -68,6 +68,25 @@ def _record(
     return rid
 
 
+def test_a_recorded_task_goes_to_another_moderator_who_sends_it_on(world: dict[str, Any]) -> None:
+    """A recording waits for its moderator to listen and send it on; when they cannot, an admin
+    gives the task to another moderator, who does it: no task stays stuck at Recorded."""
+    db, pa = world["db"], world["pa"]
+    tid = world["task"]["id"]
+    _record(world, send=False)
+    other = make_user(db, "mod.next@example.org", ["MODERATOR"], projects=[world["project"]])
+    moved = pa.post(
+        f"/api/v1/tasks/{tid}/assign", json={"user_id": str(other.id), "reason": "left the team"}
+    )
+    assert moved.status_code == 200, moved.text
+    old = world["mod"].post(f"/api/v1/tasks/{tid}/transition", json={"to": "AUDIO_QC"})
+    assert old.status_code != 200
+    new = world["api"]("mod.next@example.org")
+    assert new.get(f"/api/v1/tasks/{tid}").json()["status"] == "RECORDED"
+    sent = new.post(f"/api/v1/tasks/{tid}/transition", json={"to": "AUDIO_QC"})
+    assert sent.status_code == 200, sent.text
+
+
 def _second_task(world: dict[str, Any], moderator_email: str = "mod@example.org") -> str:
     pa: Api = world["pa"]
     first = pa.get(f"/api/v1/tasks/{world['task']['id']}").json()

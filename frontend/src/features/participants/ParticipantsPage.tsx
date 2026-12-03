@@ -267,6 +267,7 @@ export function ParticipantsPage() {
       title: `Remove ${plural(selected.length, "participant")}?`,
       message: "Their personal data is deleted. Their codes stay in the records.",
       askReason: "Why are they removed?",
+      reasonMin: 3,
       confirmLabel: "Remove",
       danger: true,
       action: ({ comment }) => bulkAction("remove", { reason: comment }),

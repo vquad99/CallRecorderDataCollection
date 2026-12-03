@@ -30,6 +30,8 @@ export interface ConfirmOptions {
   danger?: boolean;
   /** Ask for a reason in words; the confirm button waits until one is typed. */
   askReason?: string;
+  /** The fewest characters that reason needs, where the server asks more than one. */
+  reasonMin?: number;
   /** Ask for a reason from a fixed list (code: words). "OTHER" also needs a comment. */
   reasons?: Record<string, string>;
   /** The comment's label with a reason list ("Comment" when not given). */
@@ -98,7 +100,9 @@ function ConfirmDialog({
     onClose();
   };
   const needsComment = Boolean(options.askReason) || reason === "OTHER";
-  const ready = (!options.reasons || reason !== "") && (!needsComment || comment.trim() !== "");
+  const ready =
+    (!options.reasons || reason !== "") &&
+    (!needsComment || comment.trim().length >= (options.reasonMin ?? 1));
   return (
     <dialog
       ref={ref}
@@ -137,6 +141,7 @@ function ConfirmDialog({
           <TextField
             label={options.askReason}
             required
+            {...(options.reasonMin ? { hint: `At least ${options.reasonMin} characters.` } : {})}
             value={comment}
             onChange={(e) => setComment(e.target.value)}
           />

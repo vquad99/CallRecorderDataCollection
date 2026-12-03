@@ -213,6 +213,11 @@ def test_bulk_assign_and_remove_report_each_participant(world: dict[str, Any]) -
 
     no_reason = pa.post(f"{base}/bulk", json={"action": "remove", "participant_ids": ids})
     assert no_reason.json()["error"]["code"] == "REASON_REQUIRED"
+    # At least 3 characters, as for removing one person.
+    short = pa.post(
+        f"{base}/bulk", json={"action": "remove", "participant_ids": ids, "reason": " x "}
+    )
+    assert short.json()["error"]["code"] == "REASON_REQUIRED"
     on_task = world["task"]["participant_a"]["id"]
     removed = pa.post(
         f"{base}/bulk",

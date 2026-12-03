@@ -103,4 +103,31 @@ describe("a moderator's own tasks (D-174)", () => {
     // The project's team is for the people who assign tasks: never asked here.
     expect(calls.some((c) => c.path.endsWith("/members"))).toBe(false);
   });
+
+  it("sends a moderator with too few people to their own Participants page", async () => {
+    const proj = { ...PROJECT, allows_telephony: false, allows_face_to_face: true };
+    fakeApi(
+      signedInAs(MODERATOR, {
+        "GET /api/v1/projects": () => [200, page([proj])],
+        "GET /api/v1/projects/p1": () => [200, proj],
+        "GET /api/v1/projects/p1/participants": () => [
+          200,
+          page([{ ...PARTICIPANT, consent_status: "GIVEN" }]),
+        ],
+      }),
+    );
+    renderAt("/tasks/new");
+    await userEvent.selectOptions(
+      await screen.findByLabelText("Project (active projects)", {}, wait),
+      "p1",
+    );
+    expect(
+      await screen.findByText(/You have only 1 participant in this project\. A task needs two\./),
+    ).toBeInTheDocument();
+    // The project's own Participants tab is for the people who manage participants.
+    expect(screen.getByRole("link", { name: "Add your participants" })).toHaveAttribute(
+      "href",
+      "/participants",
+    );
+  });
 });

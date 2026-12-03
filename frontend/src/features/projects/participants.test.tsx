@@ -252,6 +252,11 @@ describe("participants tab", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
     const box = within(screen.getByRole("dialog", { name: "Delete P000001?" }));
+    // The server needs 3 characters: Delete waits for them.
+    await userEvent.type(box.getByLabelText(/Why is this participant deleted/), "ok");
+    expect(box.getByText("At least 3 characters.")).toBeInTheDocument();
+    expect(box.getByRole("button", { name: "Delete" })).toBeDisabled();
+    await userEvent.clear(box.getByLabelText(/Why is this participant deleted/));
     await userEvent.type(
       box.getByLabelText(/Why is this participant deleted/),
       "Asked to be removed",

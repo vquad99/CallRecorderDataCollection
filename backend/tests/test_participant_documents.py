@@ -806,7 +806,7 @@ def test_removing_a_participant_deletes_the_address_proof_and_keeps_the_signed_f
 ) -> None:
     pa, db, kok = world["pa"], world["db"], world["kok"].id
     p = make_participant(pa, kok, "Asha", agreed=False)
-    form = put(pa, kok, p["id"], "consent-form", PDF).json()
+    form = put(pa, kok, p["id"], "consent-form", PDF, name="Consent_Asha.pdf").json()
     put(pa, kok, p["id"], "address-proof", PDF, name="Aadhaar_Asha.pdf")
     put(pa, kok, p["id"], "address-proof", PNG, name="p.png", content_type="image/png")
     removed = pa.post(
@@ -825,6 +825,7 @@ def test_removing_a_participant_deletes_the_address_proof_and_keeps_the_signed_f
     assert {d.file_name for d in proofs} == {"address_proof"}
     kept = docs[uuid.UUID(form["id"])]
     assert kept.removed_at is None
+    assert kept.file_name == "consent_form"  # the file stays; the name with "Asha" goes
     assert s3.get_object(Bucket=BUCKET, Key=kept.storage_key)["Body"].read() == PDF
     listed = pa.get(docs_url(kok, p["id"])).json()
     assert listed["address_proof"] is None
