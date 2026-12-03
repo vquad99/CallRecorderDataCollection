@@ -124,11 +124,15 @@ the old one), deploy, run `python -m app.cli rotate-keys`, then remove the old o
 
 1. A new Render account (or the AWS set-up: `deploy/aws/README.md`).
 2. New Blueprint from this repository's `render.yaml`; enter the values marked `sync: false`
-   (DEPLOYMENT.md section 3): the **same** `DATA_ENCRYPTION_KEY` and the same Wasabi keys and
-   bucket.
+   (DEPLOYMENT.md section 3): the **same** `SECRET_KEY` and `DATA_ENCRYPTION_KEY`, and the same
+   Wasabi keys and bucket. Without the old `SECRET_KEY`, a phone number already registered is no
+   longer recognised (D-169); **System status** then says `SECRET_KEY_CHANGED`.
 3. Restore the database (3.1) before the first sign-in.
 4. Point the domain at the new `ccp-web` (GoDaddy: the `A` and `CNAME` records in DEPLOYMENT.md).
 5. Checks in 2.3.
+
+A planned move to another Render account, with the old one still there to copy from, is in
+DEPLOYMENT.md, "Moving the hosted copy to another Render account" (D-169).
 
 ### 3.5 An admin cannot sign in
 
@@ -174,6 +178,8 @@ platform and no phone-call recording is being fetched: read the `ccp-api` logs f
 | N exports failed (`EXPORTS_FAILED`) | A stored file did not match its checksum, or storage was down | Project > Export: the reason is under the export's name. A checksum mismatch means a stored file is damaged: `python -m app.cli verify-assets` |
 | N phone numbers belong to people in other projects (`DUPLICATE_PROBING`) | Someone added (or tried to add) many participants whose phone numbers are already in projects they cannot see: possibly testing numbers (D-160) | Audit log, action `participant.duplicate_refused`: it names who. Each person is stopped after 20 a day (429 `DUPLICATE_LIMIT`). If it is real work, a Super Admin links those people to the project |
 | Two-step sign-in for admins is switched off (`ADMIN_TWO_STEP_OFF`) | `REQUIRE_ADMIN_MFA=false` on the live site: the emergency switch of section 3 | Fix what needed it, then set `REQUIRE_ADMIN_MFA=true` on `ccp-api`; the alert clears at the next check |
+| `SECRET_KEY` is not the one this data was made with (`SECRET_KEY_CHANGED`) | The copy was moved to another server or restored, and `SECRET_KEY` was generated anew instead of carried over (D-169) | Set the earlier `SECRET_KEY` on `ccp-api` (the worker copies it) and deploy. Until then a phone number already registered is accepted a second time; participants added meanwhile carry fingerprints of the wrong key, so look through them for duplicates afterwards |
+| Stored phone numbers cannot be read (`ENCRYPTION_KEY_WRONG`) | `DATA_ENCRYPTION_KEY` is not the key the data was stored with (a move or a restore, D-169) | Set the key the data came with (section 3.3). Do not save contact details until it is right |
 
 Other situations:
 

@@ -248,7 +248,9 @@ def migrate(settings: Settings) -> None:
 
     config = Config(str(Path(__file__).resolve().parent.parent / "alembic.ini"))
     owner = settings.migration_database_url or settings.database_url
-    config.set_main_option("sqlalchemy.url", owner.get_secret_value())
+    # "%" starts a substitution in alembic's settings format, and a password that has to be
+    # encoded in the address ("%40" for "@") contains it: doubled here, read back single (D-169).
+    config.set_main_option("sqlalchemy.url", owner.get_secret_value().replace("%", "%%"))
     command.upgrade(config, "head")
 
 

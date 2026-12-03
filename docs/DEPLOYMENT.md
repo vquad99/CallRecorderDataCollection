@@ -77,6 +77,11 @@ deploy.
 Values marked `sync: false` are entered in the dashboard on `ccp-api`, never in `render.yaml`;
 Render asks for them only when a Blueprint is first created and ignores them on later syncs:
 
+- `SECRET_KEY` (32 characters or more): the fingerprints that find a phone number already
+  registered are made with it. A first install makes its own
+  (`python -c "import secrets; print(secrets.token_urlsafe(48))"`); a copy that takes over
+  existing data (another account, a restore) is given the **same** value as before (D-169). Keep a
+  copy next to the encryption key.
 - `DATA_ENCRYPTION_KEY`: the line in `render_data_encryption_key` (where the secret files are kept:
   HANDOVER.md section 5; keep a copy: without it stored phone numbers and emails cannot be read).
 - `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`: Wasabi keys.
@@ -108,6 +113,101 @@ Notes:
   refused by Cloudflare before it reaches Render (403, error 1000).
 - Free plans are not used: a free Postgres is deleted after 30 days and private services and
   workers have no free plan.
+
+### Moving the hosted copy to another Render account (D-169)
+
+Render cannot move services or a database from one account (workspace) to another; its own answer
+is to create them again in the other one (render.com/docs/faq, read 2026-12-03). So a move is: the
+same Blueprint in the new account, the database copied across, then the address switched. The files
+do not move: both accounts use the same Wasabi bucket and the same `staging/` prefix. People keep
+their passwords and two-step sign-in, because every row comes across.
+
+**The two keys must be the same.** Copy `SECRET_KEY` and `DATA_ENCRYPTION_KEY` from the old
+`ccp-api` > Environment. With another `DATA_ENCRYPTION_KEY`, stored phone numbers and email
+addresses cannot be read. With another `SECRET_KEY` nothing fails, which is worse: the fingerprints
+that find a phone number already registered stop matching, so the same person could be added
+twice. The Blueprint therefore asks for `SECRET_KEY` instead of generating it, and the self-check
+reports `SECRET_KEY_CHANGED` or `ENCRYPTION_KEY_WRONG` on **System status** when a copy's keys do
+not fit its data.
+
+Before the day (the live site keeps running):
+
+1. New account: a payment method, and GitHub connected with access to this repository (Account
+   Settings > Git Deployment Credentials). Without it a push does not deploy.
+2. New > Blueprint > this repository, branch `main`. Render lists the five resources and asks for
+   every value marked `sync: false`. Enter each from the old account's `ccp-api` > Environment (the
+   list is above; `PUBLIC_APP_URL` stays `https://dubdesk.live`). Then compare the two Environment
+   pages line by line: a value added by hand later (`ALERT_EMAIL`, for one) is not in the
+   Blueprint and must be added by hand again.
+3. Wait until all five are live and `https://<the new ccp-web>.onrender.com/health/ready` answers.
+   Do not sign in there and do not create anything: its database is replaced on the day. Left
+   alone it touches no stored file (the app only removes a file that one of its own database rows
+   names).
+4. The computer that will copy the database needs Python 3 and PostgreSQL 16's client tools
+   (`pg_dump`, `pg_restore`, `psql`), and you need its public address (the copy goes through it,
+   over TLS, and nothing is written to its disk).
+5. Old account > `ccp-db` > Recovery: see that point-in-time recovery is offered. It is the way
+   back if the old database is harmed.
+6. A rehearsal with the real database and no downtime (recommended: it proves the copy works on
+   Render itself and tells how long it takes). New account: **Suspend** `ccp-api` and
+   `ccp-worker` and **leave them suspended until the window**. Then steps 4 to 6 of the window
+   with `python deploy/render/copy_database.py --busy-ok` (the old site is still running). The
+   comparison may name a few tables that changed meanwhile (sign-ins, sessions); that is expected.
+   **Never let the new `ccp-api` or `ccp-worker` run on copied data while the old site is live:**
+   two copies would work on the same files and fetch the same phone-call recordings. For the same
+   reason, push nothing to `main` between the rehearsal and the window (whether a push starts a
+   suspended service is not in Render's documentation), or keep the two close together.
+
+The window (the site is offline; allow an hour):
+
+1. Both accounts show the same commit as the last deploy.
+2. Old account: **Suspend** `ccp-web` (the site goes offline), then `ccp-worker` and `ccp-api`.
+   Work left half-done (a recording in processing, a call recording not fetched yet, an export) is
+   picked up in the new account by the app's own recovery sweep.
+3. New account: **Suspend** `ccp-api` and `ccp-worker`, so nothing uses the database while it is
+   replaced.
+4. On both `ccp-db`: Networking (Access Control) > add the computer's address as `<ip>/32`, nothing
+   wider. Copy each one's **External Database URL** (Connect).
+5. On that computer, in the repository:
+
+   ```sh
+   python deploy/render/copy_database.py
+   ```
+
+   It asks for the old address, then the new one (neither is shown), prints one line about each
+   (tables, users, projects), and waits for the word `COPY`. After a rehearsal the new database
+   holds the rehearsal's copy: add `--replace` (the word is then `REPLACE`). Check that FROM is
+   the old database and TO the new one. It must end with
+   `copy: all N tables match (rows and checksums)`. It
+   refuses a target that already has projects (swapped addresses), two databases at different
+   migrations, and a side the app is still connected to. If the copy fails, the new database is
+   unchanged (one transaction) and the way back is step 2 undone: resume the old services.
+   `python deploy/render/copy_database.py compare` compares again without copying.
+6. Take the address off both allow lists again.
+7. New account: **Resume** `ccp-api` and `ccp-worker`, then `ccp-api` > Manual Deploy > Deploy
+   latest commit (its migrate step runs on the copied data).
+8. The address: old `ccp-web` > Settings > Custom Domains: delete `dubdesk.live` and
+   `www.dubdesk.live`. New `ccp-web`: add both. At GoDaddy change `CNAME www` to the new
+   `ccp-web-....onrender.com`; `A @ 216.24.57.1` is Render's address for every account (check it
+   against what Render shows). Wait until Render says the domain is verified and its certificate
+   issued.
+9. Checks: OPERATIONS_RUNBOOK.md 2.3, and on **System status** nothing under **Needs attention**
+   (in particular neither `SECRET_KEY_CHANGED` nor `ENCRYPTION_KEY_WRONG`). In the new `ccp-api` >
+   Shell: `python -m app.cli verify-assets --deep 20` (every file the database knows is in the
+   bucket) and, when `ALERT_EMAIL` is set, `python -m app.cli alert-test`.
+
+Afterwards:
+
+- The way back is only clean until people work on the new copy: resume the old services and put
+  the address back. After that, going back means copying the other way (the same tool with the
+  addresses swapped and `--replace`).
+- Keep the old account suspended for a few days, then delete its services, the database last:
+  Render keeps no backup of a deleted database. Whether a suspended service or database is still
+  charged is not in Render's documentation: look at the old account's billing page.
+- What does not come across: queued work and sign-in counters in Redis (the sweep sends waiting
+  work again), Render's logs and metrics, and the old database's recovery history (the new one's
+  starts on the day).
+- Write the new `CNAME` target into this file and HANDOVER.md.
 
 ### Settings that live in two places
 

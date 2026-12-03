@@ -13,7 +13,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import select, text, update
 
 from app import cli
@@ -269,6 +271,52 @@ def test_what_it_looks_for_in_recordings_and_calls(w: dict[str, Any]) -> None:
     # The parts the platform depends on.
     down = operations.find_problems(db, settings, {"storage": "error", "redis": "error"})
     assert {"STORAGE_UNREACHABLE", "REDIS_UNREACHABLE"} <= {p.code for p in down}
+
+
+def test_keys_that_do_not_fit_the_stored_data_are_found(w: dict[str, Any]) -> None:
+    """After a move to another server or a restore (D-169). A different SECRET_KEY is silent
+    without this: stored phone fingerprints stop matching, so a number already registered would
+    be accepted again. A different encryption key leaves stored numbers unreadable."""
+    db, settings = w["db"], w["app"].state.settings
+    fine = {"storage": "ok", "redis": "ok"}
+
+    def codes(using: Any) -> set[str]:
+        return {p.code for p in operations.find_problems(db, using, fine)}
+
+    assert db.scalar(text("SELECT count(*) FROM participants WHERE phone_hash IS NOT NULL")) >= 2
+    assert codes(settings) == set()
+
+    other_secret = settings.model_copy(
+        update={"secret_key": SecretStr("another-servers-generated-secret-0123456789")}
+    )
+    found = operations.find_problems(db, other_secret, fine)
+    assert [p.code for p in found] == ["SECRET_KEY_CHANGED"]
+    assert "no longer recognised as a duplicate" in found[0].summary
+
+    old_key = settings.data_encryption_key.get_secret_value()
+    new_key = Fernet.generate_key().decode()
+    assert codes(settings.model_copy(update={"data_encryption_key": SecretStr(new_key)})) == {
+        "ENCRYPTION_KEY_WRONG"
+    }
+    # A key change under way (new key first, the old one still listed) reads everything.
+    rotating = settings.model_copy(
+        update={"data_encryption_key": SecretStr(f"{new_key},{old_key}")}
+    )
+    assert codes(rotating) == set()
+
+    # One odd row among good ones is not a changed key: nothing is reported.
+    db.execute(
+        text(
+            "UPDATE participants SET phone_hash = 'not-a-fingerprint' WHERE id = (SELECT id "
+            "FROM participants WHERE phone_hash IS NOT NULL ORDER BY created_at DESC LIMIT 1)"
+        )
+    )
+    db.commit()
+    assert codes(settings) == set()
+    # With no stored number there is nothing to check, whatever the keys.
+    db.execute(text("UPDATE participants SET phone_e164_enc = NULL, phone_hash = NULL"))
+    db.commit()
+    assert codes(other_secret) == set()
 
 
 def test_more_of_a_problem_is_told_within_the_hour_but_not_more_often(

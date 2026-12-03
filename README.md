@@ -18,6 +18,7 @@ backend/      FastAPI application, Alembic migrations, pytest tests
 frontend/     React + TypeScript (Vite), Vitest and Playwright tests, browser journeys
 infra/        Docker Compose for local services, backup scripts, AWS Terraform (infra/aws/)
 deploy/aws/   the AWS server's own files (D-132)
+deploy/render/  the database copy for a move to another Render account (D-169)
 render.yaml   the live copy on Render
 tools/        repository checks used by CI
 docs/         documentation (below)
@@ -83,7 +84,7 @@ B-numbers; both are in DECISIONS.md (last group).
 | Document | For |
 |---|---|
 | [HANDOVER.md](docs/HANDOVER.md) | What is live: hosting, domain, email, storage, where secrets are kept, accounts, costs, open items, handover steps |
-| [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Environments, the Render set-up and its settings, operations commands, background queues |
+| [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Environments, the Render set-up and its settings, moving it to another Render account, operations commands, background queues |
 | [DEPLOYMENT_AWS.md](docs/DEPLOYMENT_AWS.md) | Moving the live copy to the client's AWS account and running it there (written, not done yet) |
 | [OPERATIONS_RUNBOOK.md](docs/OPERATIONS_RUNBOOK.md) | Rollback, disaster recovery, and what to do when an alert or incident comes |
 

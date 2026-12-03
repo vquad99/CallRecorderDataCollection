@@ -8,7 +8,9 @@ for things that need a person:
 - RECORDINGS_STUCK: uploads waiting for processing far longer than recovery should allow;
 - CALLS_NEED_PERSON: phone calls whose recording a person must pick or fetch again;
 - CALLS_WAITING, EXPORTS_WAITING: work nothing has taken up (the worker is not running);
-- EXPORTS_FAILED: exports that failed in the last day.
+- EXPORTS_FAILED: exports that failed in the last day;
+- ENCRYPTION_KEY_WRONG, SECRET_KEY_CHANGED: this copy's keys do not fit the data it holds (after a
+  move to another server or a restore, D-169).
 
 What it finds is kept in `operation_alerts` and shown on the Super Admin's System status page.
 When ALERT_EMAIL is set, one email names everything that is wrong: when something new appears,
@@ -21,6 +23,7 @@ when it is old (D-167).
 
 from __future__ import annotations
 
+import hmac
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -32,8 +35,11 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.email import EmailSender, OutgoingEmail
 from app.modules.audit.models import AuditLog
+from app.modules.auth.security import FieldCipher
 from app.modules.exports.models import ExportJob
 from app.modules.operations.models import OperationAlert
+from app.modules.participants.models import Participant
+from app.modules.participants.service import phone_hash
 from app.modules.recordings.models import Recording
 from app.modules.settings.models import SystemSetting
 from app.modules.telephony.models import Call
@@ -62,6 +68,51 @@ def _plural(n: int, one: str, many: str) -> str:
 
 # Refused duplicates from other projects in a day before the people who run the platform hear.
 DUPLICATE_PROBES_ALERT = 20
+# How many stored phone numbers the key check reads (the newest ones).
+KEY_CHECK_ROWS = 5
+
+
+def _keys_problem(db: Session, settings: Settings) -> Problem | None:
+    """Do this copy's keys fit the data it holds (D-169)? After a move to another server or a
+    restore, a different DATA_ENCRYPTION_KEY leaves stored numbers unreadable, and a different
+    SECRET_KEY is silent: every stored phone fingerprint stops matching, so a number already
+    registered would be accepted a second time. Reads the newest few stored numbers and reports
+    only when none of them fits: a changed key breaks them all."""
+    stored = db.execute(
+        select(Participant.phone_e164_enc, Participant.phone_hash)
+        .where(Participant.phone_e164_enc.is_not(None), Participant.phone_hash.is_not(None))
+        .order_by(Participant.created_at.desc())
+        .limit(KEY_CHECK_ROWS)
+    ).all()
+    if not stored:
+        return None
+    cipher = FieldCipher(settings.data_encryption_key.get_secret_value())
+    readable = fitting = 0
+    for encrypted, fingerprint in stored:
+        if encrypted is None or fingerprint is None:  # the query leaves these out
+            continue
+        try:
+            phone = cipher.decrypt(encrypted)
+        except ValueError:
+            continue
+        readable += 1
+        fitting += hmac.compare_digest(phone_hash(settings, phone), fingerprint)
+    if readable == 0:
+        return Problem(
+            "ENCRYPTION_KEY_WRONG",
+            1,
+            "Stored phone numbers cannot be read: DATA_ENCRYPTION_KEY is not the key they were "
+            "stored with. Set the key this data came with.",
+        )
+    if fitting == 0:
+        return Problem(
+            "SECRET_KEY_CHANGED",
+            1,
+            "SECRET_KEY is not the one this data was made with: a phone number already "
+            "registered is no longer recognised as a duplicate. Set the SECRET_KEY the data "
+            "came with.",
+        )
+    return None
 
 
 def find_problems(db: Session, settings: Settings, checks: dict[str, Any]) -> list[Problem]:
@@ -78,6 +129,9 @@ def find_problems(db: Session, settings: Settings, checks: dict[str, Any]) -> li
                 "Switch it back on as soon as the problem that needed it is fixed.",
             )
         )
+    keys = _keys_problem(db, settings)
+    if keys is not None:
+        problems.append(keys)
     if checks.get("storage") == "error":
         problems.append(
             Problem(

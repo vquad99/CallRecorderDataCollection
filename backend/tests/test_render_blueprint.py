@@ -24,6 +24,9 @@ from tests.conftest import TEST_FERNET_KEY, build_settings
 ROOT = Path(__file__).resolve().parents[2]
 BLUEPRINT = yaml.safe_load((ROOT / "render.yaml").read_text())
 SECRETS = {
+    # Entered, never generated: a copy that takes over existing data needs the same value, or
+    # phone numbers already registered stop being recognised (D-169).
+    "SECRET_KEY",
     "DATA_ENCRYPTION_KEY",
     "STORAGE_ACCESS_KEY_ID",
     "STORAGE_SECRET_ACCESS_KEY",
@@ -56,7 +59,7 @@ def test_no_secret_is_written_in_the_repository() -> None:
     env = _env(_service("ccp-api"))
     for key in SECRETS:
         assert env[key] == {"key": key, "sync": False}, f"{key} must be entered in Render"
-    assert env["SECRET_KEY"] == {"key": "SECRET_KEY", "generateValue": True}
+    assert not any(e.get("generateValue") for e in env.values()), "nothing is made by Render"
     assert env["DATABASE_URL"]["fromDatabase"]["property"] == "connectionString"
     assert env["APP_ENV"]["value"] == "production"
     assert env["ALLOW_DEMO_SEED"]["value"] == "false", "no demo accounts"
@@ -82,6 +85,22 @@ def test_the_web_server_reaches_the_api_on_the_port_it_listens_on() -> None:
 def test_each_deploy_migrates_and_bootstraps_before_going_live() -> None:
     # A single command with no quotes or shell operators: Render ran a quoted sh -c as one word.
     assert _service("ccp-api")["preDeployCommand"] == "python -m app.cli prepare-deploy"
+
+
+def test_a_database_password_with_encoded_characters_still_migrates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Found while rehearsing the move to another account (D-169): "%40" in the address stopped
+    the migrate step with "invalid interpolation syntax" before it reached the database."""
+    from alembic import command
+
+    seen: list[str | None] = []
+    monkeypatch.setattr(
+        command, "upgrade", lambda config, _: seen.append(config.get_main_option("sqlalchemy.url"))
+    )
+    url = "postgresql+psycopg://ccp:p%40ss%2Fw%3Ard%251@db.example.org:5432/ccp"
+    cli.migrate(build_settings(database_url=url))
+    assert seen == [url], "the address reaches the migrations as it was entered"
 
 
 @pytest.mark.db
@@ -158,6 +177,7 @@ def _filled(service: dict[str, Any], entered: dict[str, str]) -> dict[str, str]:
 
 
 ENTERED = {
+    "SECRET_KEY": "entered-once-and-kept-0123456789-abcdefghij",
     "DATA_ENCRYPTION_KEY": TEST_FERNET_KEY,
     "PUBLIC_APP_URL": "https://collect.example.org",
     "STORAGE_ACCESS_KEY_ID": "AKIAEXAMPLE",

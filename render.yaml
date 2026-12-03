@@ -3,7 +3,7 @@
 # `ccp-staging` in the dubdesk Render account (manual sync); address https://dubdesk.live.
 # Written from render.com/docs/blueprint-spec and validated against render.com/schema/render.yaml.json.
 # Values marked `sync: false` are entered once in the dashboard, never here. Region Singapore = same
-# region as the Wasabi bucket.
+# region as the Wasabi bucket. Moving to another Render account: docs/DEPLOYMENT.md (D-169).
 #
 # Shape: a public web service (nginx: the built app + proxy to the API); a PRIVATE API; a background
 # worker that turns uploads into delivery files and runs the automatic audio check; a private Key
@@ -78,8 +78,13 @@ services:
           type: keyvalue
           name: ccp-redis
           property: connectionString
+      # Entered once by hand, like the encryption key (D-169): the fingerprints that find a phone
+      # number already registered are made with it, so a copy that takes over existing data
+      # (another account, a restore) must be given the SAME value; a freshly generated one would
+      # stop recognising every stored number, without any error. 32 characters or more. A first
+      # install makes its own: python -c "import secrets; print(secrets.token_urlsafe(48))"
       - key: SECRET_KEY
-        generateValue: true
+        sync: false
       # A Fernet key (32 bytes, URL-safe base64); Render's generated values may not be URL-safe,
       # so it is entered once by hand. Losing it makes stored phone numbers unreadable.
       - key: DATA_ENCRYPTION_KEY
