@@ -139,7 +139,8 @@ Before the day (the live site keeps running):
    list is above; `PUBLIC_APP_URL` stays `https://dubdesk.live`). Then compare the two Environment
    pages line by line: a value added by hand later (`ALERT_EMAIL`, for one) is not in the
    Blueprint and must be added by hand again.
-3. Wait until all five are live and `https://<the new ccp-web>.onrender.com/health/ready` answers.
+3. Wait until all five are live and `https://<the new ccp-web>.onrender.com/health/live` answers
+   (`/health/ready` is closed to the internet, so it says 403 from outside).
    Do not sign in there and do not create anything: its database is replaced on the day. Left
    alone it touches no stored file (the app only removes a file that one of its own database rows
    names).
@@ -185,7 +186,9 @@ The window (the site is offline; allow an hour):
    `python deploy/render/copy_database.py compare` compares again without copying.
 6. Take the address off both allow lists again.
 7. New account: **Resume** `ccp-api` and `ccp-worker`, then `ccp-api` > Manual Deploy > Deploy
-   latest commit (its migrate step runs on the copied data).
+   latest commit (its migrate step runs on the copied data). Before touching the address, sign in
+   at `https://<the new ccp-web>.onrender.com` with your usual password and code: **System
+   status** must say Ready, with nothing under **Needs attention**.
 8. The address: old `ccp-web` > Settings > Custom Domains: delete `dubdesk.live` and
    `www.dubdesk.live`. New `ccp-web`: add both. At GoDaddy change `CNAME www` to the new
    `ccp-web-....onrender.com`; `A @ 216.24.57.1` is Render's address for every account (check it
