@@ -95,6 +95,7 @@ def start(
             status_code=422,
         )
     tasks.require_consent(db, task)
+    tasks.require_address_proof(db, task)
     open_one = open_recording(db, task.id)
     if open_one is not None:
         raise _recording_open(open_one.id)

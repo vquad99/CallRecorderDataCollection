@@ -74,6 +74,8 @@ const ICONS = {
   userMinus: "UserMinus",
   filterX: "FunnelSimpleX",
   phoneX: "PhoneX",
+  // D-175: the photo of a signed consent form and an address proof, taken on the task page.
+  camera: "Camera",
 };
 // Every icon gets "regular". These also get "fill": the side menu's current page, and the icons
 // shown in tiles (page titles, figures).

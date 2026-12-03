@@ -250,7 +250,6 @@ export function ParticipantForm({
     initial.email !== undefined && !f.email?.trim() ? "Email address" : null,
     f.language_code.trim() ? null : "Language",
     ...(isNew ? missingSpeakerDetails(f, rules.required) : []),
-    needsForm && !files.consentForm ? "Signed consent form (scan)" : null,
   ].filter((name): name is string => name !== null);
   const wrong =
     Boolean(phoneError) ||
@@ -352,9 +351,8 @@ export function ParticipantForm({
           <div className="form-grid">
             {needsForm ? (
               <FileField
-                label="Signed consent form (scan)"
-                hint="Their consent in this project: no consent form is emailed."
-                required
+                label="Signed consent form (scan, optional)"
+                hint="Their consent in this project: no consent form is emailed. Without it, the moderator photographs it when the session starts."
                 file={files.consentForm}
                 onChange={(file) => setFiles({ ...files, consentForm: file })}
               />

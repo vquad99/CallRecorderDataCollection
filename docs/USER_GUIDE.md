@@ -326,9 +326,9 @@ browser tab asks too.
   - **Online (participant agrees on their personal page)**: the platform emails each person the
     consent form when they join, and they agree online (section 5, **Consent**). Every project
     made before this option is Online.
-  - **Upload (scanned signed form)**: nothing is emailed. The person signs a paper consent form;
-    you scan it and upload it when you add them (section 5, **Signed consent forms**). The
-    uploaded form is their consent.
+  - **Signed paper form (photographed at the session)**: nothing is emailed. The person signs a
+    paper consent form; when the session starts, the moderator takes a photo of it and of their
+    address proof on the task page (section 7, step 3). The photographed form is their consent.
   A project made before this was fixed may have been switched from Upload to Online: its uploaded
   forms stay on file but no longer count, and those people agree online.
 - **Approval**: **QC pass is the final approval (no admin review)**. Leave it empty to keep the
@@ -552,8 +552,8 @@ as no effective speech and the page says how many.
   it waits for (**Still to fill: Email address, Age, ...**) or **Correct the fields marked in
   red.**
 - **Documents** (PDF, JPEG or PNG, at most 10 MB each):
-  - **Signed consent form (scan)**: only in a project whose **Consent** is **Upload**, and
-    required there.
+  - **Signed consent form (scan, optional)**: only in a project whose **Consent** is a signed
+    paper form. Without it, the moderator photographs the form when the session starts.
   - **Address proof (optional now, needed before delivery)**: in every project. It belongs to the
     person, so it is the same in all their projects.
 
@@ -626,15 +626,16 @@ rows.
    emailed, masked (ka•••@example.org).
 7. You can make a task only with people who have agreed (see section 6).
 
-### Signed consent forms (projects whose Consent is Upload)
+### Signed consent forms (projects whose Consent is a signed paper form)
 
 1. Nothing is emailed. The message after adding someone says **This project takes a signed
    consent form uploaded by staff: no consent form is emailed. Upload it with Documents.**, unless
    you uploaded the form with **Add participant**.
-2. The uploaded form is their consent: the **Consent form** column shows **Form uploaded**, and
-   you can make tasks with them. Someone who already agreed online (for example before the
-   project was switched to Upload) still counts.
-3. Without either, the row shows **Consent form missing**, and no task can be made with them.
+2. The form on file is their consent: the **Consent form** column shows **Form uploaded**.
+   Someone who already agreed online (for example before the project was switched) still counts.
+3. Without either, the row shows **Consent form missing**. You can still make a task with them:
+   the moderator photographs the form, and the address proof, when the session starts (section
+   7, step 3). Calling and recording wait for both.
 4. **Email consent form again** is not offered in these projects.
 5. A project admin uploads or replaces a signed consent form at any time, except while a task
    with the person is being checked by QC: the form stays as QC sees it until QC decides. A
@@ -858,11 +859,16 @@ put them on tasks.
    manage participants can click **Email consent form again** there. A moderator asks their
    admin. **Open the recorder stays grey until both participants have agreed.**
 
-   In a project whose **Consent** is **Upload**, each person shows **Form uploaded** or
-   **Consent form missing**. The **Consent form** row of the **Participants** table (right of
-   the page) has both forms: click a file's name to open it, and as the task's moderator use the
-   upload icon to upload a missing form or replace one (for example with a clearer scan) while
-   the task is open. You cannot see their address proof.
+   In a project whose **Consent** is a **signed paper form**, the session starts with photos: the
+   **Photos before recording** card has a row for each person's **Signed consent form** and
+   **Address proof**, each **Saved** or **Photo needed**. Click the camera button (for example
+   **Photograph signed consent form of P000123**), allow the camera, hold the whole page flat
+   and in the light, click **Take photo**, then **Use photo** (or **Take again**). The photo goes
+   straight to the server: nothing is saved on your phone or computer. **Open the recorder** (and
+   **Start call**) stays grey until all four are saved. A form or address proof already on file
+   shows **Saved**. The **Consent form** row of the **Participants** table (right of the page)
+   has both forms: click a file's name to open it; its camera icon takes a new photo of a form.
+   You cannot see their address proof once it is saved.
 4. Click **Open the recorder** (in the same highlighted box). The recorder shows the steps
    **Microphone**, **Sound check**, **Record**, **Save**, **Done**; **Back to the task** is above
    them. It records at 16000 Hz (the project's rate).
@@ -958,7 +964,8 @@ yet? The call card says **Ask your admin to save your phone seat password.**
 
 1. Open **Tasks** and click your **Phone call** task.
 2. Click **Start session**. The card says **Ready to call**. **Start call** stays grey until
-   both participants have agreed on their consent form (see section 7, step 3) and the top of
+   both participants have agreed on their consent form (in a signed-paper-form project: until the
+   photos of both forms and address proofs are saved, section 7, step 3) and the top of
    the page says **Phone line: Ready**. The card's **Reminders** note (also shown during the
    call) has what to tell the speakers: each starts with "I am <first name> and speaker ID
    P000123", what to talk about and avoid, and the phone tips (handset near the mouth,

@@ -1,11 +1,12 @@
 // Consent online or by upload, and participants' scanned documents (D-144): adding someone with
 // their signed consent form, what happens when an upload fails, the rows' "missing" badges, the
-// Documents window, and the signed forms on the task page.
+// Documents window, and the photos of the signed form and address proof on the task page (D-175).
 // Requirements: PART-006, PART-008, PART-016, STOR-005, SEC-010
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { fakeCamera, takePhoto } from "../../test/camera";
 import { fakeApi, renderAt, signedInAs, type Handler } from "../../test/fakeApi";
 import {
   ALL_PERMISSIONS,
@@ -70,7 +71,7 @@ function sent(fetchMock: ReturnType<typeof fakeApi>["fetchMock"], path: string) 
 }
 
 describe("signed consent forms and documents (D-144)", () => {
-  it("asks for the signed form when adding someone and uploads it once they are added", async () => {
+  it("takes the signed form when adding someone and uploads it once they are added", async () => {
     const { calls, fetchMock } = serve({
       "POST /api/v1/projects/p1/participants": () => [201, ADDED],
       "POST /api/v1/projects/p1/participants/n1/documents/consent-form": () => [201, DOCUMENT],
@@ -85,14 +86,13 @@ describe("signed consent forms and documents (D-144)", () => {
     const form = within(screen.getByRole("dialog", { name: "Add participant" }));
     await fillPerson(user, form);
     const add = form.getByRole("button", { name: "Add participant" });
-    const scan = form.getByLabelText(/^Signed consent form \(scan\)/);
+    const scan = form.getByLabelText(/^Signed consent form \(scan, optional\)/);
     const proof = form.getByLabelText(/^Address proof \(optional now, needed before delivery\)/);
-    expect(scan).toBeRequired();
+    // D-175: not required, the moderator photographs it when the session starts.
+    expect(scan).not.toBeRequired();
     expect(proof).not.toBeRequired();
     expect(scan).toHaveAttribute("accept", expect.stringContaining("application/pdf"));
-    // Required in an Upload project: nothing is added without it, and the button says so.
-    expect(add).toBeDisabled();
-    expect(add).toHaveAccessibleDescription("Still to fill: Signed consent form (scan).");
+    expect(add).toBeEnabled();
     // A wrong type or a file over 10 MB is said under the box before anything is sent.
     await user.upload(scan, new File(["hello"], "notes.txt", { type: "text/plain" }));
     expect(form.getByText("Choose a PDF, JPEG or PNG file.")).toBeInTheDocument();
@@ -152,7 +152,7 @@ describe("signed consent forms and documents (D-144)", () => {
     await user.click(await screen.findByRole("button", { name: "Add participant" }));
     const form = within(screen.getByRole("dialog", { name: "Add participant" }));
     await fillPerson(user, form);
-    await user.upload(form.getByLabelText(/^Signed consent form \(scan\)/), pdf());
+    await user.upload(form.getByLabelText(/^Signed consent form \(scan, optional\)/), pdf());
     await user.click(form.getByRole("button", { name: "Add participant" }));
     const docs = await screen.findByRole("dialog", { name: "Documents of P000003" });
     expect(await within(docs).findByRole("alert")).toHaveTextContent(
@@ -400,17 +400,23 @@ describe("signed consent forms and documents (D-144)", () => {
   }, 20000);
 });
 
-describe("signed consent forms on the task page (D-144)", () => {
-  const uploadTask = (extra: Record<string, unknown> = {}) => ({
+describe("the photos at the start of a session (D-144, D-175)", () => {
+  // A session started in a project that takes signed paper forms: A's form and address proof are
+  // on file, B has neither.
+  const photoTask = (extra: Record<string, unknown> = {}) => ({
     ...TASK,
+    status: "IN_PROGRESS",
     consent_mode: "UPLOAD",
-    allowed_transitions: ["IN_PROGRESS"],
+    allowed_transitions: ["RECORDED", "ON_HOLD", "CANCELLED"],
     consent_missing: ["B"],
+    address_proof_missing: ["B"],
     participant_a: {
       ...TASK.participant_a,
       consent_status: "UPLOADED",
       consent_form: DOCUMENT,
       can_upload_consent_form: true,
+      has_address_proof: true,
+      can_upload_address_proof: true,
     },
     participant_b: {
       ...TASK.participant_b,
@@ -419,77 +425,116 @@ describe("signed consent forms on the task page (D-144)", () => {
       may_record: false,
       consent_form: null,
       can_upload_consent_form: true,
+      has_address_proof: false,
+      can_upload_address_proof: true,
     },
     ...extra,
   });
 
-  it("shows Form uploaded and Consent form missing, and lets the moderator upload the form", async () => {
-    let uploaded = false;
+  it("has the moderator photograph B's form and address proof, then opens the recorder", async () => {
+    fakeCamera();
+    let form = false;
+    let proof = false;
     const { calls } = fakeApi(
       signedInAs(["tasks.view"], {
         ...worldHandlers(),
         "GET /api/v1/tasks/t1": () => [
           200,
-          uploaded
-            ? uploadTask({
-                consent_missing: [],
-                participant_b: {
-                  ...TASK.participant_b,
-                  consent_status: "UPLOADED",
-                  consent_form: { ...DOCUMENT, id: "d9", file_name: "bina.pdf" },
-                  can_upload_consent_form: true,
-                },
-              })
-            : uploadTask(),
+          photoTask({
+            consent_missing: form ? [] : ["B"],
+            address_proof_missing: proof ? [] : ["B"],
+            participant_b: {
+              ...photoTask().participant_b,
+              ...(form
+                ? {
+                    consent_status: "UPLOADED",
+                    may_record: true,
+                    consent_form: { ...DOCUMENT, id: "d9", file_name: "consent-form.jpg" },
+                  }
+                : {}),
+              has_address_proof: proof,
+            },
+          }),
         ],
         "POST /api/v1/projects/p1/participants/b1/documents/consent-form": () => {
-          uploaded = true;
-          return [201, { ...DOCUMENT, id: "d9", file_name: "bina.pdf" }];
+          form = true;
+          return [201, { ...DOCUMENT, id: "d9", file_name: "consent-form.jpg" }];
+        },
+        "POST /api/v1/projects/p1/participants/b1/documents/address-proof": () => {
+          proof = true;
+          return [201, { ...DOCUMENT, id: "d10", kind: "ADDRESS_PROOF" }];
         },
       }),
     );
     renderAt("/tasks/t1");
-    const waiting = await screen.findByRole("region", { name: "Waiting for consent" });
-    expect(within(waiting).getByText("Consent form missing")).toBeInTheDocument();
-    // Nothing is emailed in an Upload project: the signed form is uploaded instead.
-    expect(within(waiting).queryByRole("button", { name: /Email consent form/ })).toBeNull();
-    // D-152: the signed forms sit in the participants matrix, one cell per person.
-    const forms = screen.getByRole("region", { name: "Participants" });
-    expect(within(forms).getByText("asha-consent.pdf")).toBeInTheDocument();
-    expect(screen.getAllByText("Form uploaded").length).toBeGreaterThan(0);
-    await userEvent.upload(
-      within(forms).getByLabelText("Upload consent form of P000002"),
-      pdf("bina.pdf"),
+    const card = await screen.findByRole(
+      "region",
+      { name: "Photos before recording" },
+      { timeout: 5000 },
     );
-    expect(await screen.findByText("Signed consent form of P000002 uploaded.")).toBeInTheDocument();
-    expect(await within(forms).findByText("bina.pdf")).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Waiting for consent" })).toBeNull();
-    expect(calls.filter((c) => c.path === "/api/v1/tasks/t1").length).toBeGreaterThan(1);
+    const rows = () =>
+      within(card)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent);
+    expect(rows()).toEqual([
+      expect.stringMatching(/^Participant AP000001.*Signed consent formSaved$/),
+      expect.stringMatching(/^Participant AP000001.*Address proofSaved$/),
+      expect.stringMatching(/^Participant BP000002.*Signed consent formPhoto needed/),
+      expect.stringMatching(/^Participant BP000002.*Address proofPhoto needed/),
+    ]);
+    // Nothing is emailed in a project that takes signed paper forms.
+    expect(within(card).queryByRole("button", { name: /Email consent form/ })).toBeNull();
+    // The recorder waits for the photos; the steps say so.
+    expect(screen.getByRole("button", { name: "Open the recorder" })).toHaveAccessibleDescription(
+      "Waiting for the photos of both people's signed consent form and address proof.",
+    );
+    expect(
+      screen.getByText("Photograph both people's signed consent form and address proof"),
+    ).toHaveClass("is-now");
+
+    await takePhoto(
+      within(card).getByRole("button", { name: "Photograph signed consent form of P000002" }),
+      "Signed consent form of P000002",
+    );
+    expect(await screen.findByText("Signed consent form of P000002 saved.")).toBeInTheDocument();
+    await takePhoto(
+      within(card).getByRole("button", { name: "Photograph address proof of P000002" }),
+      "Address proof of P000002",
+    );
+    expect(await screen.findByText("Address proof of P000002 saved.")).toBeInTheDocument();
+    // All four are saved: the card goes and the recorder opens.
+    expect(screen.queryByRole("region", { name: "Photos before recording" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Open the recorder" })).toHaveAttribute(
+      "href",
+      "/tasks/t1/record",
+    );
+    const posted = calls.filter((c) => c.method === "POST").map((c) => c.path);
+    expect(posted).toEqual([
+      "/api/v1/projects/p1/participants/b1/documents/consent-form",
+      "/api/v1/projects/p1/participants/b1/documents/address-proof",
+    ]);
   });
 
-  it("lets the QC Executive look at the forms without uploading", async () => {
+  it("lets the QC Executive see where the photos stand without taking any", async () => {
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
     fakeApi(
       signedInAs(["tasks.view", "audio_qc.review"], {
         ...worldHandlers(),
         "GET /api/v1/tasks/t1": () => [
           200,
-          uploadTask({
+          photoTask({
             is_moderator: false,
             can_assign: false,
             can_reassign: false,
             participant_a: {
-              ...TASK.participant_a,
-              consent_status: "UPLOADED",
-              consent_form: DOCUMENT,
+              ...photoTask().participant_a,
               can_upload_consent_form: false,
+              can_upload_address_proof: false,
             },
             participant_b: {
-              ...TASK.participant_b,
-              consent_status: null,
-              may_record: false,
-              consent_form: null,
+              ...photoTask().participant_b,
               can_upload_consent_form: false,
+              can_upload_address_proof: false,
             },
           }),
         ],
@@ -500,16 +545,14 @@ describe("signed consent forms on the task page (D-144)", () => {
       }),
     );
     renderAt("/tasks/t1");
-    const forms = await screen.findByRole("region", { name: "Participants" });
-    expect(within(forms).queryByLabelText(/Upload consent form/)).toBeNull();
-    expect(within(forms).queryByLabelText(/Replace consent form/)).toBeNull();
+    const forms = await screen.findByRole("region", { name: "Participants" }, { timeout: 5000 });
+    expect(within(forms).queryByRole("button", { name: /^Photograph/ })).toBeNull();
     await userEvent.click(
       within(forms).getByRole("button", { name: "View the signed consent form of P000001" }),
     );
     expect(await within(forms).findByText(/opened in a new tab/)).toBeInTheDocument();
-    const waiting = screen.getByRole("region", { name: "Waiting for consent" });
-    expect(
-      within(waiting).getByText("Ask your admin to upload their signed consent form."),
-    ).toBeInTheDocument();
+    const card = screen.getByRole("region", { name: "Photos before recording" });
+    expect(within(card).queryByRole("button", { name: /^Photograph/ })).toBeNull();
+    expect(within(card).getAllByText("The moderator takes it at the session.")).toHaveLength(2);
   });
 });

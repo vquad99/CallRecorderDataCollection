@@ -19,7 +19,7 @@ from app.modules.auth.models import User
 from app.modules.participants import consent as consents
 from app.modules.participants import documents
 from app.modules.participants import service as participants
-from app.modules.participants.models import CONSENT_FORM, Participant
+from app.modules.participants.models import ADDRESS_PROOF, CONSENT_FORM, Participant
 from app.modules.participants.router import DocumentOut, document_out
 from app.modules.projects import moderation
 from app.modules.projects.models import Project
@@ -76,6 +76,10 @@ class PartyOut(BaseModel):
     # (null otherwise or when there is none), and whether the caller may upload one now.
     consent_form: DocumentOut | None = None
     can_upload_consent_form: bool = False
+    # D-175, the same projects: an address proof is on file for the person, and whether the
+    # caller may photograph it now.
+    has_address_proof: bool = False
+    can_upload_address_proof: bool = False
 
 
 class ConsentFixParty(BaseModel):
@@ -151,6 +155,9 @@ class TaskDetail(TaskSummary):
     is_moderator: bool
     # D-119: participants (A, B) without consent to record; recording is refused until empty.
     consent_missing: list[str]
+    # D-175: in a project that takes signed forms, the sides with no address proof on file;
+    # calling and recording wait for them too.
+    address_proof_missing: list[str] = []
     # How participants give consent in the project: ONLINE or UPLOAD (D-144).
     consent_mode: Literal["ONLINE", "UPLOAD"] = "ONLINE"
     # At CONSENT_FIX only (D-146): QC's comment, whose form, and who may send it back to QC.
@@ -174,6 +181,11 @@ def detail(db: DbSession, principal: Principal, t: Task) -> TaskDetail:
     actor = service.actor_from(principal, t, moderator)
     uploads = consents.takes_uploads(project)
     names = display_names(db, [s.form.uploaded_by for s in sides if s.form is not None])
+    proofs = (
+        consents.address_proofs(db, project.id, [s.participant_id for s in sides])
+        if uploads
+        else set()
+    )
 
     def party(side: consents.SideConsent) -> PartyOut:
         p = db.get_one(Participant, side.participant_id)
@@ -193,6 +205,8 @@ def detail(db: DbSession, principal: Principal, t: Task) -> TaskDetail:
             if side.form is not None and rights.may_view(CONSENT_FORM):
                 out.consent_form = document_out(side.form, names)
             out.can_upload_consent_form = rights.may_upload(CONSENT_FORM) and p.deleted_at is None
+            out.has_address_proof = p.id in proofs
+            out.can_upload_address_proof = rights.may_upload(ADDRESS_PROOF) and p.deleted_at is None
         return out
 
     mod_name = (
@@ -219,6 +233,9 @@ def detail(db: DbSession, principal: Principal, t: Task) -> TaskDetail:
         can_delete=service.can_delete(db, actor, t),
         is_moderator=actor.is_moderator,
         consent_missing=consents.missing(sides),
+        address_proof_missing=(
+            [s.side for s in sides if s.participant_id not in proofs] if uploads else []
+        ),
         consent_mode=project.consent_mode,
         consent_fix=audio_qc.consent_fix_view(db, principal, t),
         device_fields=list(project.device_fields),

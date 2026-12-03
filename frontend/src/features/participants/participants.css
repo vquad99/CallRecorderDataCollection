@@ -284,3 +284,20 @@
   gap: 4px;
   margin-top: 4px;
 }
+/* A photo of a paper taken in the page (D-175): the camera, then the photo, as wide as the window. */
+.camera__view {
+  display: block;
+  width: 100%;
+  max-height: 60vh;
+  object-fit: contain;
+  background: #000;
+  border-radius: 8px;
+}
+.camera__view[hidden] {
+  display: none;
+}
+.camera__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

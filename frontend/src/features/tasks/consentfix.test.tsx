@@ -1,11 +1,12 @@
-// A consent form QC sent back (D-146): the moderator sees whose form and what QC found, uploads a
-// new scan and sends the same recording back to QC; the stepper shows the task waiting at Audio
+// A consent form QC sent back (D-146): the moderator sees whose form and what QC found, takes a
+// new photo of it (D-175) and sends the same recording back to QC; the stepper shows the task waiting at Audio
 // QC; QC reads the same card without the button.
 // Requirements: PART-006, PART-016, TASK-003, TASK-004, AQC-008
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { fakeCamera, takePhoto } from "../../test/camera";
 import { fakeApi, renderAt, signedInAs } from "../../test/fakeApi";
 import {
   ALL_PERMISSIONS,
@@ -16,7 +17,10 @@ import {
   worldHandlers,
 } from "../../test/world";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 const FIX = {
   comment: "Not signed on page 2",
@@ -58,9 +62,10 @@ function waiting(fix: Record<string, unknown> = FIX) {
 }
 
 describe("a consent form to fix (D-146)", () => {
-  it("lets the moderator upload a new scan and send the same recording back to QC", async () => {
+  it("lets the moderator photograph a new form and send the same recording back to QC", async () => {
+    fakeCamera();
     let replaced = false;
-    const { calls } = fakeApi(
+    const { calls, fetchMock } = fakeApi(
       signedInAs(ALL_PERMISSIONS, {
         ...worldHandlers(),
         "GET /api/v1/tasks/t1": () => [
@@ -95,7 +100,7 @@ describe("a consent form to fix (D-146)", () => {
     expect(within(card).getByText("New form needed")).toBeInTheDocument();
     const send = within(card).getByRole("button", { name: "Send back to QC" });
     expect(send).toBeDisabled();
-    expect(send).toHaveAccessibleDescription("Upload the new form first.");
+    expect(send).toHaveAccessibleDescription("Photograph the new form first.");
     // The stepper waits at Audio QC; the status says what is going on.
     expect(
       screen.getByRole("img", { name: "Workflow progress: Consent form to fix" }),
@@ -120,11 +125,15 @@ describe("a consent form to fix (D-146)", () => {
     });
     expect(form).toHaveAttribute("title", "asha-consent.pdf · QC: Not signed on page 2");
 
-    await userEvent.upload(
-      within(card).getByLabelText("Upload a new consent form of P000001"),
-      new File(["%PDF-1.7 signed"], "signed-again.pdf", { type: "application/pdf" }),
+    await takePhoto(
+      within(card).getByRole("button", { name: "Photograph a new consent form of P000001" }),
+      "Signed consent form of P000001",
     );
     expect(await within(card).findByText("New form uploaded")).toBeInTheDocument();
+    // The photo goes up as it was taken, a JPEG: nothing is chosen from the device's files.
+    const sent = fetchMock.mock.calls.find(([url]) => url.endsWith("/documents/consent-form"));
+    expect(sent?.[1]?.body).toBeInstanceOf(File);
+    expect((sent?.[1]?.body as File).type).toBe("image/jpeg");
     expect(chips()).toEqual(["Uploaded", "Uploaded"]);
     expect(said()).toEqual(["Form uploaded", "Form uploaded"]);
     await userEvent.click(within(card).getByRole("button", { name: "Send back to QC" }));
@@ -227,7 +236,9 @@ describe("a consent form to fix (D-146)", () => {
     expect(within(card).getByText(/This project now takes consent online/)).toBeInTheDocument();
     expect(within(card).getByText("Not agreed yet")).toBeInTheDocument();
     expect(within(card).queryByText("New form needed")).toBeNull();
-    expect(within(card).queryByLabelText("Upload a new consent form of P000001")).toBeNull();
+    expect(
+      within(card).queryByRole("button", { name: "Photograph a new consent form of P000001" }),
+    ).toBeNull();
     expect(within(card).queryByText("Ask the moderator or your admin to upload it.")).toBeNull();
     expect(
       within(card).getByRole("button", { name: "Send back to QC" }),

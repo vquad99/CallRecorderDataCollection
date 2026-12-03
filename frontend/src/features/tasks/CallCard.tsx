@@ -438,15 +438,16 @@ function CallCard({
       body = <p>Phone calls are not set up yet. Ask your admin to set up the phone system.</p>;
       go = null;
     } else if (!latest || ["DIAL_FAILED", "CANCELLED", "RECORDED"].includes(latest.state)) {
-      const waiting = task.consent_missing;
+      const waiting = work.waitingFor(task);
       const noLine = lineWait(status.state.data.seat_login, line);
       title = "Ready to call";
       body = (
         <>
           {waiting.length > 0 ? (
             <p className="notice">
-              Participant {waiting.join(" and ")} has not agreed on the consent form yet. The call
-              can start once both have agreed.
+              {task.consent_mode === "UPLOAD"
+                ? `The photos of participant ${waiting.join(" and ")} are not all saved yet: signed consent form and address proof. The call can start once they are.`
+                : `Participant ${waiting.join(" and ")} has not agreed on the consent form yet. The call can start once both have agreed.`}
             </p>
           ) : noLine ? (
             <p className="notice">{noLine}</p>

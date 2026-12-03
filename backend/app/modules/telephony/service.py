@@ -223,6 +223,7 @@ def start_call(
     missing = consent.missing(consent.for_task(db, task))
     if missing:
         raise tasks.consent_missing_error(missing)
+    tasks.require_address_proof(db, task)
     a = db.get_one(Participant, task.participant_a_id)
     phone = _phone(cipher, a, "A")
     # A participant's phone is not rung over and over (refused and cancelled calls count too).
@@ -484,6 +485,10 @@ def mark_recording(
         if missing:
             db.rollback()
             raise tasks.consent_missing_error(missing)
+        lacking = consent.address_proof_missing(db, task)
+        if lacking:
+            db.rollback()
+            raise tasks.address_proof_error(lacking)
         again = call.record_started_at is not None
         call.record_started_at = now
         call.record_stopped_at = None

@@ -135,6 +135,18 @@ export interface Party {
   /** The caller may upload or replace the signed form here (the project's admins, the task's
    * moderator while the task is open). */
   can_upload_consent_form?: boolean;
+  /** Upload projects (D-175): an address proof is on file for the person. */
+  has_address_proof?: boolean;
+  /** Upload projects (D-175): the caller may photograph the address proof here (the project's
+   * admins, the task's moderator before QC). */
+  can_upload_address_proof?: boolean;
+}
+
+/** The people ("A", "B") whose consent, or in an Upload project whose photos (D-175), calling and
+ * recording still wait for. */
+export function waitingFor(task: TaskDetail): string[] {
+  const missing = new Set([...task.consent_missing, ...(task.address_proof_missing ?? [])]);
+  return ["A", "B"].filter((side) => missing.has(side));
 }
 
 /** A task at CONSENT_FIX (D-146): QC found a signed consent form not right. */
@@ -182,6 +194,9 @@ export interface TaskDetail extends TaskSummary {
   is_moderator: boolean;
   /** D-119: participants ("A", "B") without consent to record; recording waits for them. */
   consent_missing: string[];
+  /** D-175, Upload projects: participants ("A", "B") with no address proof on file; calling and
+   * recording wait for them too. */
+  address_proof_missing?: string[];
   /** How participants give consent in the project (D-144). */
   consent_mode?: ConsentMode;
   /** At CONSENT_FIX only (D-146). */

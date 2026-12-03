@@ -24,7 +24,7 @@ import { usePageTitle } from "../../hooks/usePageTitle";
 import { useResource } from "../../hooks/useResource";
 import { when } from "../../lib/format";
 import { consentAnswer, labelFor, reasonChoices, TASK_STATUS_LABELS } from "../../lib/labels";
-import { UploadButton } from "../participants/Documents";
+import { CameraButton } from "../participants/Camera";
 import "../participants/participants.css";
 import { AudioQcPanel, useAudioQc } from "./AudioQcPanel";
 import { PhoneCalls } from "./CallCard";
@@ -146,6 +146,8 @@ const RECORD_STEPS = [
   "Open the recorder and record",
   "Listen, then send it to QC",
 ];
+// D-175: where the project takes signed forms, the second step is the photos.
+const PHOTO_STEP = "Photograph both people's signed consent form and address proof";
 
 /** The moderator's way through a face-to-face session (D-091, D-092, D-119, D-127): start it,
  * wait for both people's consent on their form, record, then listen and send the recording to QC
@@ -156,7 +158,9 @@ function RecordCard({ task, onChange }: { task: work.TaskDetail; onChange: OnTas
   const recording = task.status === "IN_PROGRESS";
   const review = task.status === "RECORDED" && task.allowed_transitions.includes("AUDIO_QC");
   if (!canStart && !recording && !review) return null;
-  const waiting = task.consent_missing.length > 0;
+  const waiting = work.waitingFor(task).length > 0;
+  const photos = task.consent_mode === "UPLOAD";
+  const steps = photos ? RECORD_STEPS.map((t, i) => (i === 1 ? PHOTO_STEP : t)) : RECORD_STEPS;
   const devices = devicesWait(task);
   const move = (to: work.TaskStatus, message: string) =>
     void run(async () => onChange(await work.transitionTask(task.id, to, "", ""), message), to);
@@ -205,7 +209,9 @@ function RecordCard({ task, onChange }: { task: work.TaskDetail; onChange: OnTas
                   Open the recorder
                 </Button>
                 <p id="recorder-waits" className="muted">
-                  Waiting for both people to agree on their consent form.
+                  {photos
+                    ? "Waiting for the photos of both people's signed consent form and address proof."
+                    : "Waiting for both people to agree on their consent form."}
                 </p>
               </>
             ) : (
@@ -227,7 +233,7 @@ function RecordCard({ task, onChange }: { task: work.TaskDetail; onChange: OnTas
       }
     >
       <ol className="record-card__steps">
-        {RECORD_STEPS.map((text, i) => (
+        {steps.map((text, i) => (
           <li key={text} className={i + 1 < step ? "is-done" : i + 1 === step ? "is-now" : ""}>
             {text}
           </li>
@@ -339,7 +345,9 @@ function ConsentFixCard({ task, onChange }: { task: work.TaskDetail; onChange: O
             </Button>
             {fix.forms_replaced ? null : (
               <p id="consent-fix-waits" className="muted">
-                {online ? "They agree on their personal page first." : "Upload the new form first."}
+                {online
+                  ? "They agree on their personal page first."
+                  : "Photograph the new form first."}
               </p>
             )}
           </>
@@ -369,11 +377,13 @@ function ConsentFixCard({ task, onChange }: { task: work.TaskDetail; onChange: O
                     />
                   )}
                   {online ? null : who.can_upload_consent_form ? (
-                    <UploadButton
-                      label={`Upload a new consent form of ${p.participant_code}`}
+                    <CameraButton
+                      label={`Photograph a new consent form of ${p.participant_code}`}
+                      title={`Signed consent form of ${p.participant_code}`}
+                      fileName="consent-form.jpg"
                       busy={busy === `upload-${who.id}`}
                       disabled={busy !== null}
-                      onFile={upload(who)}
+                      onPhoto={upload(who)}
                     />
                   ) : (
                     <span className="muted">Ask the moderator or your admin to upload it.</span>
@@ -396,8 +406,8 @@ function ConsentFixCard({ task, onChange }: { task: work.TaskDetail; onChange: O
         </p>
       ) : (
         <p>
-          QC found the recording fine but a problem with the signed consent form of {codes}. Upload
-          a new scan, then send the same recording back to QC. Nothing is recorded again.
+          QC found the recording fine but a problem with the signed consent form of {codes}. Take a
+          new photo of it, then send the same recording back to QC. Nothing is recorded again.
         </p>
       )}
       <p className="notice notice--warning">
@@ -411,25 +421,89 @@ function ConsentFixCard({ task, onChange }: { task: work.TaskDetail; onChange: O
   );
 }
 
-/** Consent comes from each participant's own consent form (D-127): nobody ticks it here, or from
- * their signed form uploaded by staff where the project takes them (D-144). Tasks are made only
- * for people who agreed (D-129), so this card shows for older tasks only: it says who has not
- * agreed, and people who manage participants can email them the form again (or upload the signed
- * form). Calling and recording wait until both have agreed (D-119). */
+const PAPERS = [
+  { key: "form", label: "Signed consent form", file: "consent-form.jpg" },
+  { key: "address", label: "Address proof", file: "address-proof.jpg" },
+] as const;
+
+/** D-175: where the project takes signed forms, the session starts with photos: each person's
+ * signed consent form and address proof, taken with the camera on this page and sent at once;
+ * nothing is kept on the device. Calling and recording wait for all of them. Someone who agreed
+ * online needs no form; an address proof on file from before counts. */
+function PhotosCard({ task, onChange }: { task: work.TaskDetail; onChange: OnTaskChange }) {
+  const { busy, error, message, upload, uploadAddress } = useSignedForms(task, onChange);
+  const parties = [task.participant_a, task.participant_b];
+  const noAddress = task.address_proof_missing ?? [];
+  return (
+    <section className="card stack consent work-card" aria-labelledby="photos-title">
+      <h2 id="photos-title">Photos before recording</h2>
+      <p className="muted">
+        Take a photo of each person&apos;s signed consent form and address proof. Calling and
+        recording start once all of them are saved. Nothing is kept on this device.
+      </p>
+      <ul className="consent__rows bleed">
+        {parties.flatMap((p, i) => {
+          const side = i === 0 ? "A" : "B";
+          return PAPERS.map((paper) => {
+            const done = paper.key === "form" ? p.may_record : !noAddress.includes(side);
+            const may =
+              paper.key === "form" ? p.can_upload_consent_form : p.can_upload_address_proof;
+            const action = paper.key === "form" ? upload(p) : uploadAddress(p);
+            const id = paper.key === "form" ? `upload-${p.id}` : `address-${p.id}`;
+            return (
+              <li key={`${p.id}-${paper.key}`} className="consent__row">
+                <span className="consent__who">
+                  <span className="consent__side">Participant {side}</span>
+                  <PartyName party={p} />
+                  <span>{paper.label}</span>
+                </span>
+                {done ? (
+                  <StatusBadge tone="success" label="Saved" />
+                ) : (
+                  <>
+                    <StatusBadge tone="warning" label="Photo needed" />
+                    {may ? (
+                      <CameraButton
+                        label={`Photograph ${paper.label.toLowerCase()} of ${p.participant_code}`}
+                        title={`${paper.label} of ${p.participant_code}`}
+                        fileName={paper.file}
+                        busy={busy === id}
+                        disabled={busy !== null}
+                        onPhoto={action}
+                      />
+                    ) : (
+                      <span className="muted">The moderator takes it at the session.</span>
+                    )}
+                  </>
+                )}
+              </li>
+            );
+          });
+        })}
+      </ul>
+      <ErrorNotice error={error} />
+      <SuccessNotice message={message} />
+    </section>
+  );
+}
+
+/** Consent comes from each participant's own consent form (D-127): nobody ticks it here. Tasks
+ * are made only for people who agreed (D-129), so this card shows for older tasks only: it says
+ * who has not agreed, and people who manage participants can email them the form again. Calling
+ * and recording wait until both have agreed (D-119). A project that takes signed forms has the
+ * photos card instead (D-175). */
 function ConsentStatus({ task, onChange }: { task: work.TaskDetail; onChange: OnTaskChange }) {
   const { can } = useAuth();
   const canSend = can("participants.manage");
-  const uploads = task.consent_mode === "UPLOAD";
-  const { busy, error, message, run, upload } = useSignedForms(task, onChange);
+  const { busy, error, message, run } = useSignedForms(task, onChange);
   const send = (p: work.Party) => void run(() => work.emailConsentForm(task.project_id, p), p.id);
   const parties = [task.participant_a, task.participant_b];
   return (
     <section className="card stack consent work-card" aria-labelledby="consent-title">
       <h2 id="consent-title">Waiting for consent</h2>
       <p className="muted">
-        {uploads
-          ? "Consent is each person's signed consent form, uploaded by staff (or their online agreement). Calling and recording start only when both have one."
-          : "Consent is taken from each person's consent form. Calling and recording start only when both have agreed."}
+        Consent is taken from each person&apos;s consent form. Calling and recording start only when
+        both have agreed.
       </p>
       {/* D-158: one row per person across the section, no box inside it. */}
       <ul className="consent__rows bleed">
@@ -441,18 +515,7 @@ function ConsentStatus({ task, onChange }: { task: work.TaskDetail; onChange: On
                 <PartyName party={p} />
               </span>
               <ConsentChip party={p} mode={task.consent_mode} />
-              {uploads ? (
-                p.can_upload_consent_form ? (
-                  <UploadButton
-                    label={`Upload consent form of ${p.participant_code}`}
-                    busy={busy === `upload-${p.id}`}
-                    disabled={busy !== null}
-                    onFile={upload(p)}
-                  />
-                ) : (
-                  <span className="muted">Ask your admin to upload their signed consent form.</span>
-                )
-              ) : canSend && !p.has_email ? (
+              {canSend && !p.has_email ? (
                 <span className="muted">
                   No email address. Add one with Edit on the Participants page.
                 </span>
@@ -682,8 +745,11 @@ function TaskBody({
   const audio = useAudioQc(task, has);
   // The QC Executive who decides: the checklist is their work.
   const decides = audio.state.status === "loaded" && Boolean(audio.state.data?.can_decide);
-  const waitingConsent =
-    task.consent_missing.length > 0 && ["DRAFT", "ASSIGNED", "IN_PROGRESS"].includes(task.status);
+  const photos = task.consent_mode === "UPLOAD";
+  // D-175: where the project takes signed forms, the photos are taken once the session started.
+  const waitingConsent = photos
+    ? work.waitingFor(task).length > 0 && task.status === "IN_PROGRESS"
+    : task.consent_missing.length > 0 && ["DRAFT", "ASSIGNED", "IN_PROGRESS"].includes(task.status);
   // D-147: once saved, the task is loaded again quietly, so Send to QC follows what is missing.
   const deviceCard = (
     <DeviceDetailsCard
@@ -720,7 +786,13 @@ function TaskBody({
         ) : task.is_moderator ? (
           <RecordCard task={task} onChange={onChange} />
         ) : null}
-        {waitingConsent ? <ConsentStatus task={task} onChange={onChange} /> : null}
+        {waitingConsent ? (
+          photos ? (
+            <PhotosCard task={task} onChange={onChange} />
+          ) : (
+            <ConsentStatus task={task} onChange={onChange} />
+          )
+        ) : null}
         <ConsentFixCard task={task} onChange={onChange} />
         <AdminReviewCard task={task} onChange={onChange} />
         {decides ? qcPanel : null}

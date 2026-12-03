@@ -34,6 +34,7 @@ const TONE_OF: Partial<Record<IconName, Tone>> = {
   fileUp: "blue",
   download: "blue",
   upload: "blue",
+  camera: "blue",
   // actions
   plus: "blue",
   pencil: "blue",

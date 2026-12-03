@@ -471,9 +471,12 @@ def require_agreed(
     db: Session, project_id: uuid.UUID, people: list[Participant], *, status_code: int
 ) -> None:
     """A task is made or given to a moderator only for people who agreed to the project's
-    consent form (D-129), or whose signed form was uploaded where the project takes uploads
-    (D-144): CONSENT_REQUIRED naming the others."""
+    consent form (D-129): CONSENT_REQUIRED naming the others. Where the project takes signed
+    forms (D-144) anyone may be on a task: the form is photographed when the session starts, and
+    calling and recording wait for it (D-175)."""
     project = db.get_one(Project, project_id)
+    if consent.takes_uploads(project):
+        return
     standing = consent.standings(db, project, [p.id for p in people])
     waiting = [p.participant_code for p in people if not standing[p.id].consented]
     if waiting:
@@ -932,6 +935,25 @@ def consent_missing_error(missing: list[str], *, approving: bool = False) -> App
         status_code=409,
         details=[{"missing": missing}],
     )
+
+
+def address_proof_error(missing: list[str]) -> AppError:
+    one = len(missing) == 1
+    return AppError(
+        f"Participant {' and '.join(missing)} {'has' if one else 'have'} no address proof on "
+        "file yet. Take a photo of it on the task page first.",
+        code="ADDRESS_PROOF_MISSING",
+        status_code=409,
+        details=[{"missing": missing}],
+    )
+
+
+def require_address_proof(db: Session, task: Task) -> None:
+    """D-175: in a project that takes signed forms, calling and recording also wait for both
+    people's address proof (409 ADDRESS_PROOF_MISSING)."""
+    missing = consent.address_proof_missing(db, task)
+    if missing:
+        raise address_proof_error(missing)
 
 
 def require_consent(db: Session, task: Task) -> None:

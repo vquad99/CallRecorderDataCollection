@@ -58,7 +58,7 @@ function downloadSample() {
 }
 
 /** Many tasks at once from a CSV of participant codes (D-083): check the rows, then add. */
-function BulkTasks({ projectId }: { projectId: string }) {
+function BulkTasks({ projectId, photos }: { projectId: string; photos: boolean }) {
   const [csv, setCsv] = useState("");
   const [result, setResult] = useState<TaskImportResult | null>(null);
   const { busy: working, error, run } = useAction();
@@ -74,7 +74,8 @@ function BulkTasks({ projectId }: { projectId: string }) {
         <code className="bulk-tasks__head">
           participant_a,participant_b,mode,priority,due_date,moderator
         </code>
-        . Write participants by their code (P000001); both must have agreed to the consent form,
+        . Write participants by their code (P000001); both must{" "}
+        {photos ? "" : "have agreed to the consent form, "}
         have the speaker details the project needs and be within its speaker ages, and the
         project&apos;s limits on conversations per speaker and pairs apply, counting the rows above.
         Mode, priority, due date (YYYY-MM-DD) and moderator (their email) may be empty; an empty
@@ -237,9 +238,11 @@ export function TaskCreatePage() {
   const rows = listed?.items ?? [];
   // The list holds what the search found (the whole project when nothing is typed).
   const searching = search !== "";
-  // A task is only for people who agreed to the project's consent form (D-129), or whose signed
-  // form was uploaded where the project takes uploads (D-144).
-  const agreed = rows.filter((p) => consentCounts(p.consent_status));
+  // A task is only for people who agreed to the project's consent form (D-129). Where the project
+  // takes signed forms, anyone may be chosen: the forms are photographed when the session starts
+  // (D-175).
+  const photos = detail?.consent_mode === "UPLOAD";
+  const agreed = photos ? rows : rows.filter((p) => consentCounts(p.consent_status));
   // The project's pairing rules (D-143): who cannot be chosen is shown greyed out, with why. A is
   // chosen first; B's list also leaves out who already had a conversation with that A. The server
   // checks again when the task is made.
@@ -285,7 +288,7 @@ export function TaskCreatePage() {
   // A task needs two people: say so instead of showing two empty lists (the whole project only).
   const tooFew = listed && !searching && listed.total < 2 ? listed.total : null;
   // Someone listed has not agreed: they are left out of the lists, and the notice says why.
-  const leftOut = rows.some((p) => !consentCounts(p.consent_status));
+  const leftOut = !photos && rows.some((p) => !consentCounts(p.consent_status));
   // Every person of the project is listed: how many agreed is known.
   const complete = listed !== null && !searching && listed.total <= rows.length;
   // What the lists hold, under the search box (FEW-04).
@@ -365,12 +368,15 @@ export function TaskCreatePage() {
           </p>
         ) : projectId && leftOut ? (
           <p className="notice notice--info" role="status">
-            {detail?.consent_mode === "UPLOAD"
-              ? "Only people whose signed consent form is uploaded, or who agreed online, can be chosen."
-              : "Only people who agreed to the consent form can be chosen."}
+            Only people who agreed to the consent form can be chosen.
             {complete && agreed.length < 2
               ? ` ${agreed.length === 0 ? "Nobody here has" : "Only 1 person here has"} agreed yet, and a task needs two.`
               : ""}
+          </p>
+        ) : projectId && photos ? (
+          <p className="notice notice--info" role="status">
+            When the session starts, the moderator takes a photo of each person&apos;s signed
+            consent form and address proof on the task page.
           </p>
         ) : null}
         {projectId ? (
@@ -487,7 +493,13 @@ export function TaskCreatePage() {
           Create task
         </Button>
       </form>
-      {projectId && !own ? <BulkTasks key={projectId} projectId={projectId} /> : null}
+      {projectId && !own ? (
+        <BulkTasks
+          key={projectId}
+          projectId={projectId}
+          photos={detail?.consent_mode === "UPLOAD"}
+        />
+      ) : null}
     </section>
   );
 }

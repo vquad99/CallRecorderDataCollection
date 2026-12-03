@@ -9,7 +9,9 @@ later. Tasks are made only for people who agreed, and calling and recording chec
 A project that takes consent by upload (`projects.consent_mode` UPLOAD, D-144) also counts a
 participant whose current signed consent form for it was uploaded by staff (`ParticipantDocument`
 CONSENT_FORM); their consent then reads UPLOADED. An online "I agree" still counts there too. A
-form counts only while the project takes uploads.
+form counts only while the project takes uploads. There the signed form and the person's address
+proof are photographed when the session starts (D-175): tasks are made without them, and calling
+and recording wait for both (`address_proof_missing`).
 
 Older records stay readable as history but decide nothing: consent a moderator noted for one task,
 and the staff review of an answer. One thing from that review still counts: an "agree" that staff
@@ -29,6 +31,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.modules.participants.models import (
+    ADDRESS_PROOF,
     CONSENT_FORM,
     ConsentRecord,
     ParticipantDocument,
@@ -178,6 +181,32 @@ def for_task(db: Session, task: Task) -> list[SideConsent]:
 def missing(sides: list[SideConsent]) -> list[str]:
     """The sides without consent to record (D-119)."""
     return [s.side for s in sides if not s.may_record]
+
+
+def address_proofs(
+    db: Session, project_id: uuid.UUID, participant_ids: Collection[uuid.UUID]
+) -> set[uuid.UUID]:
+    """The participants with an address proof on file (the person's own, the same in every
+    project), in one query."""
+    if not participant_ids:
+        return set()
+    return set(
+        db.scalars(
+            current_documents(project_id, participant_ids, (ADDRESS_PROOF,)).with_only_columns(
+                ParticipantDocument.participant_id
+            )
+        )
+    )
+
+
+def address_proof_missing(db: Session, task: Task) -> list[str]:
+    """D-175: in a project that takes signed forms, the sides with no address proof on file yet;
+    calling and recording wait for it as they wait for consent. Elsewhere none."""
+    if not takes_uploads(db.get_one(Project, task.project_id)):
+        return []
+    sides = (("A", task.participant_a_id), ("B", task.participant_b_id))
+    held = address_proofs(db, task.project_id, [pid for _, pid in sides])
+    return [side for side, pid in sides if pid not in held]
 
 
 def latest_own_answers(

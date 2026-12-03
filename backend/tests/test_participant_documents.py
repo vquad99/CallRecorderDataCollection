@@ -145,13 +145,16 @@ def new_task(world: dict[str, Any], a: Any, b: Any) -> Any:
     )
 
 
-def signed_pair(world: dict[str, Any]) -> tuple[Any, Any]:
-    """Two participants of the Upload project, each with a signed consent form uploaded."""
+def signed_pair(world: dict[str, Any], *, proofs: bool = True) -> tuple[Any, Any]:
+    """Two participants of the Upload project, each with a signed consent form uploaded (and an
+    address proof, which calling and recording wait for there too, D-175)."""
     kok = world["kok"].id
     a = make_participant(world["pa"], kok, "Asha", agreed=False)
     b = make_participant(world["pa"], kok, "Bina", agreed=False)
     for p in (a, b):
         assert put(world["pa"], kok, p["id"], "consent-form", PDF).status_code == 201
+        if proofs:
+            assert put(world["pa"], kok, p["id"], "address-proof", JPEG).status_code == 201
     return a, b
 
 
@@ -416,32 +419,81 @@ def test_a_consent_form_is_uploaded_only_where_the_project_takes_uploads(
 
 def test_an_uploaded_form_is_consent_for_tasks(world: dict[str, Any]) -> None:
     pa, kok = world["pa"], world["kok"].id
-    a = make_participant(pa, kok, "Asha", agreed=False)
-    b = make_participant(pa, kok, "Bina", agreed=False)
-    refused = new_task(world, a, b)
-    assert refused.status_code == 422
-    assert refused.json()["error"]["code"] == "CONSENT_REQUIRED"
-    assert "no signed consent form" in refused.json()["error"]["message"]
-    put(pa, kok, a["id"], "consent-form", PDF)
-    still = new_task(world, a, b)
-    assert still.status_code == 422
-    assert still.json()["error"]["details"][0]["participants"] == [b["participant_code"]]
-    put(pa, kok, b["id"], "consent-form", PNG, name="b.png", content_type="image/png")
+    a, b = signed_pair(world, proofs=False)
     made = new_task(world, a, b)
     assert made.status_code == 201, made.text
     task = made.json()
     assert task["consent_mode"] == "UPLOAD"
     assert task["consent_missing"] == []
+    assert task["address_proof_missing"] == ["A", "B"]
     for party in (task["participant_a"], task["participant_b"]):
         assert party["consent_status"] == "UPLOADED"
         assert party["may_record"] is True
         assert party["consent_at"] is not None
         assert party["consent_form"]["kind"] == "CONSENT_FORM"
         assert party["can_upload_consent_form"] is True
+        assert party["has_address_proof"] is False
+        assert party["can_upload_address_proof"] is True
     rows = pa.get(f"/api/v1/projects/{kok}/participants").json()["items"]
     assert {r["consent_status"] for r in rows} == {"UPLOADED"}
     assert {r["has_consent_form"] for r in rows} == {True}
     assert {r["has_address_proof"] for r in rows} == {False}
+
+
+def test_a_session_starts_with_the_photos_of_both_papers(world: dict[str, Any]) -> None:
+    """D-175: in an Upload project a task is made and assigned before anyone's papers are on
+    file; once the session starts its moderator photographs each person's signed form and
+    address proof, and the recorder waits for all four. The moderator does not see the address
+    proof afterwards; another moderator can do nothing."""
+    pa, db, kok = world["pa"], world["db"], world["kok"].id
+    a = make_participant(pa, kok, "Asha", agreed=False)
+    b = make_participant(pa, kok, "Bina", agreed=False)
+    made = new_task(world, a, b)
+    assert made.status_code == 201, made.text
+    task = made.json()
+    assert (task["consent_missing"], task["address_proof_missing"]) == (["A", "B"], ["A", "B"])
+    tid = task["id"]
+    assigned = pa.post(
+        f"/api/v1/tasks/{tid}/assign", json={"user_id": str(world["users"]["mod"].id)}
+    )
+    assert assigned.status_code == 200, assigned.text
+    mod = world["api"]("mod@example.org")
+    assert (
+        mod.post(f"/api/v1/tasks/{tid}/transition", json={"to": "IN_PROGRESS"}).status_code == 200
+    )
+    no_form = mod.post(f"/api/v1/tasks/{tid}/recordings", json=RECORDER)
+    assert (no_form.status_code, no_form.json()["error"]["code"]) == (409, "CONSENT_MISSING")
+    for p in (a, b):
+        sent = put(mod, kok, p["id"], "consent-form", JPEG, "consent-form.jpg", "image/jpeg")
+        assert sent.status_code == 201, sent.text
+    no_proof = mod.post(f"/api/v1/tasks/{tid}/recordings", json=RECORDER)
+    assert (no_proof.status_code, no_proof.json()["error"]["code"]) == (
+        409,
+        "ADDRESS_PROOF_MISSING",
+    )
+    assert no_proof.json()["error"]["details"] == [{"missing": ["A", "B"]}]
+    # Another moderator of the project has no part in it.
+    other = world["api"]("mod2@example.org")
+    assert put(other, kok, a["id"], "address-proof", JPEG).status_code in (403, 404)
+    proof = put(mod, kok, a["id"], "address-proof", JPEG, "address-proof.jpg", "image/jpeg")
+    assert proof.status_code == 201, proof.text
+    detail = mod.get(f"/api/v1/tasks/{tid}").json()
+    assert detail["address_proof_missing"] == ["B"]
+    assert detail["participant_a"]["has_address_proof"] is True
+    # Taken, not seen: the address proof stays for the project's admins.
+    assert mod.get(docs_url(kok, a["id"])).json()["address_proof"] is None
+    assert mod.post(f"{docs_url(kok, a['id'])}/{proof.json()['id']}/url").status_code == 404
+    assert put(mod, kok, b["id"], "address-proof", JPEG).status_code == 201
+    started = mod.post(f"/api/v1/tasks/{tid}/recordings", json=RECORDER)
+    assert started.status_code == 201, started.text
+    assert mod.get(f"/api/v1/tasks/{tid}").json()["address_proof_missing"] == []
+    entry = audits(db, "participant.document_uploaded")
+    assert sum("ADDRESS_PROOF" in (e.after_summary or "") for e in entry) == 2
+    # Where the project takes consent online the moderator takes no address proof.
+    world["kok"].consent_mode = "ONLINE"
+    db.commit()
+    assert mod.get(docs_url(kok, a["id"])).json()["may_upload_address_proof"] is False
+    assert mod.get(f"/api/v1/tasks/{tid}").json()["address_proof_missing"] == []
 
 
 def test_an_online_agreement_still_counts_in_an_upload_project(world: dict[str, Any]) -> None:
@@ -567,7 +619,7 @@ def test_the_rule_is_the_same_in_the_consent_module(world: dict[str, Any]) -> No
 # ---------------------------------------------------------------- who may do what
 
 
-def test_the_task_moderator_sees_and_replaces_the_consent_form_but_not_the_address_proof(
+def test_the_task_moderator_replaces_the_consent_form_and_cannot_see_the_address_proof(
     world: dict[str, Any],
 ) -> None:
     pa, kok = world["pa"], world["kok"].id
@@ -581,13 +633,13 @@ def test_the_task_moderator_sees_and_replaces_the_consent_form_but_not_the_addre
     assert body["address_proof"] is None
     assert body["may_view_address_proof"] is False
     assert body["may_upload_consent_form"] is True
-    assert body["may_upload_address_proof"] is False
+    # D-175: they photograph it at the session, without seeing the one on file.
+    assert body["may_upload_address_proof"] is True
     assert all(d["kind"] == "CONSENT_FORM" for d in body["earlier"])
     replaced = put(mod, kok, a["id"], "consent-form", JPEG, name="better.jpg")
     assert replaced.status_code == 201, replaced.text
     assert replaced.json()["uploaded_by"] == "mod"
     assert mod.post(f"{docs_url(kok, a['id'])}/{replaced.json()['id']}/url").status_code == 200
-    assert put(mod, kok, a["id"], "address-proof", PDF).status_code == 403
     assert mod.post(f"{docs_url(kok, a['id'])}/{proof['id']}/url").status_code == 404
     detail = mod.get(f"/api/v1/tasks/{task['id']}").json()
     assert detail["participant_a"]["consent_form"]["id"] == replaced.json()["id"]

@@ -83,7 +83,8 @@ def _error(response: Any) -> str:
 
 
 def _uploads(world: dict[str, Any]) -> tuple[str, str]:
-    """The project takes signed consent forms; both people of the task have one on file."""
+    """The project takes signed consent forms; both people of the task have one on file, and an
+    address proof, which recording waits for there too (D-175)."""
     db, pa = world["db"], world["pa"]
     world["project"].consent_mode = "UPLOAD"
     db.commit()
@@ -91,6 +92,7 @@ def _uploads(world: dict[str, Any]) -> tuple[str, str]:
     a, b = task["participant_a"]["id"], task["participant_b"]["id"]
     for pid in (a, b):
         assert put(pa, world["project"].id, pid, "consent-form", PDF).status_code == 201
+        assert put(pa, world["project"].id, pid, "address-proof", PDF).status_code == 201
     return a, b
 
 

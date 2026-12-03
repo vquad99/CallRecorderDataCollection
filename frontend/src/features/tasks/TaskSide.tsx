@@ -31,7 +31,8 @@ import {
   REASON_LABELS,
   TASK_STATUS_LABELS,
 } from "../../lib/labels";
-import { openDocument, sendDocument, UploadButton, uploadedText } from "../participants/Documents";
+import { CameraButton } from "../participants/Camera";
+import { openDocument, sendDocument, uploadedText } from "../participants/Documents";
 import { ParticipantDetails } from "../participants/ParticipantDetails";
 import type { AudioQcResource } from "./AudioQcPanel";
 import { deviceState, type DeviceResource } from "./DeviceDetails";
@@ -40,21 +41,25 @@ import type { OnTaskChange } from "./TaskDetailPage";
 
 const status = (s: string) => labelFor(TASK_STATUS_LABELS, s);
 
-/** Uploading a participant's signed consent form from the task page, and opening one (D-144):
- * the task is loaded again after an upload, so its consent and buttons follow at once. */
+/** Sending a participant's signed consent form from the task page, and opening one (D-144); the
+ * photo of their address proof (D-175). The task is loaded again after each, so its consent and
+ * buttons follow at once. */
 export function useSignedForms(task: work.TaskDetail, onChange: OnTaskChange) {
   const action = useAction();
   const upload = (p: work.Party) => (file: File) =>
     void action.run(async () => {
       await sendDocument(task.project_id, p.id, "CONSENT_FORM", file);
-      onChange(
-        await work.getTask(task.id),
-        `Signed consent form of ${p.participant_code} uploaded.`,
-      );
+      onChange(await work.getTask(task.id), `Signed consent form of ${p.participant_code} saved.`);
     }, `upload-${p.id}`);
+  // D-175: the photo of the person's address proof, taken on the task page.
+  const uploadAddress = (p: work.Party) => (file: File) =>
+    void action.run(async () => {
+      await sendDocument(task.project_id, p.id, "ADDRESS_PROOF", file);
+      onChange(await work.getTask(task.id), `Address proof of ${p.participant_code} saved.`);
+    }, `address-${p.id}`);
   const view = (p: work.Party, doc: work.ParticipantDocument) =>
     void action.run(() => openDocument(task.project_id, p.id, doc), `view-${doc.id}`);
-  return { ...action, upload, view };
+  return { ...action, upload, uploadAddress, view };
 }
 
 /** A section of the side column: its title over its table or list, no box (D-154). */
@@ -319,13 +324,16 @@ function FormCell({
       ) : (
         <Mark ok={false}>Missing</Mark>
       )}
+      {/* D-175: on the task page the signed form is photographed, never chosen from files. */}
       {party.can_upload_consent_form ? (
-        <UploadButton
+        <CameraButton
           compact
-          label={`${doc ? "Replace" : "Upload"} consent form of ${party.participant_code}`}
+          label={`Photograph ${doc ? "a new" : "the"} consent form of ${party.participant_code}`}
+          title={`Signed consent form of ${party.participant_code}`}
+          fileName="consent-form.jpg"
           busy={busy === `upload-${party.id}`}
           disabled={busy !== null}
-          onFile={onFile}
+          onPhoto={onFile}
         />
       ) : null}
     </span>

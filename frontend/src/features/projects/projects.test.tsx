@@ -814,7 +814,9 @@ describe("project detail", () => {
     expect(within(consent).getByText("Choose how participants give consent.")).toBeInTheDocument();
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
     await userEvent.click(
-      within(consent).getByRole("radio", { name: "Upload (scanned signed form)" }),
+      within(consent).getByRole("radio", {
+        name: "Signed paper form (photographed at the session)",
+      }),
     );
     expect(consent).toHaveAccessibleDescription(/^No consent form is emailed\..* It cannot change/);
     await userEvent.click(within(type).getByRole("radio", { name: "Face-to-face" }));
@@ -1234,7 +1236,9 @@ describe("rules and settings in words", () => {
     renderAt("/projects/p1/rules/consent");
     const consent = await screen.findByRole("region", { name: "Consent" });
     expect(
-      within(consent).getByText(/^Upload \(scanned signed form\)\. No consent form is emailed\./),
+      within(consent).getByText(
+        /^Signed paper form \(photographed at the session\)\. No consent form is emailed\./,
+      ),
     ).toBeInTheDocument();
     expect(within(consent).queryByRole("radio")).toBeNull();
     expect(within(consent).queryByRole("button", { name: "Save rules" })).toBeNull();

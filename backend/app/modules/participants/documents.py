@@ -15,7 +15,9 @@ Who may do what - one rule, `Access`:
   the consent form for that project. They upload it only where a form is put right on their
   task: at its consent fix (D-146), or before its recording goes to QC (Assigned, In progress, On
   hold, Recorded) while no task with the person has passed QC (Admin review, Approved). A form QC
-  passed is then replaced only by an admin or through QC's send-back (SECB-01);
+  passed is then replaced only by an admin or through QC's send-back (SECB-01). Where the project
+  takes signed forms they also photograph the person's address proof then, at the session's start
+  (D-175); they do not see it;
 - a QC Executive who decides the QC of a task with the participant (audio_qc.may_decide): view
   that consent form.
 While a task with the person is at Audio QC, nobody replaces their signed form (409
@@ -101,6 +103,8 @@ class Access:
     # The moderator may upload the signed form now (see the top: their task's consent fix, or
     # before QC while no task with the person has passed it).
     moderator_upload: bool = False
+    # ... and the address proof, where the project takes signed forms (D-175).
+    moderator_address: bool = False
     # A task with the person is at Audio QC: their signed form stays as it is (SECB-01).
     in_qc: bool = False
 
@@ -113,7 +117,7 @@ class Access:
 
     def may_upload(self, kind: str) -> bool:
         if kind != CONSENT_FORM:
-            return self.manager
+            return self.manager or self.moderator_address
         return (self.manager or self.moderator_upload) and not self.in_qc
 
     def frozen(self, kind: str) -> bool:
@@ -179,7 +183,12 @@ def access(
                 db, user, participant_id, project.id, statuses=BEFORE_QC
             )
         )
-        return Access(moderator=True, moderator_upload=fix or early, in_qc=in_qc)
+        return Access(
+            moderator=True,
+            moderator_upload=fix or early,
+            moderator_address=(fix or early) and consent.takes_uploads(project),
+            in_qc=in_qc,
+        )
     return Access(qc=_decides_qc_with(db, principal, project.id, participant_id), in_qc=in_qc)
 
 
