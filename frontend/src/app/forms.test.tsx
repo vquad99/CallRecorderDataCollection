@@ -275,11 +275,21 @@ const FORMS: Record<string, FormSpec> = {
     url: "/projects/new",
     ready: /New project/,
     // One recording type per project, chosen by the admin (D-153).
-    fill: [type("Name", "Tamil talk"), pick("Face-to-face")],
+    // And how participants give consent, fixed once made (D-173).
+    fill: [
+      type("Name", "Tamil talk"),
+      pick("Face-to-face"),
+      pick("Online (participant agrees on their personal page)"),
+    ],
     submit: "Create project",
     write: "POST /api/v1/projects",
     reply: [201, PROJECT],
-    body: { name: "Tamil talk", allows_face_to_face: true, allows_telephony: false },
+    body: {
+      name: "Tamil talk",
+      allows_face_to_face: true,
+      allows_telephony: false,
+      consent_mode: "ONLINE",
+    },
     kept: "Name",
   },
   "edit project": {

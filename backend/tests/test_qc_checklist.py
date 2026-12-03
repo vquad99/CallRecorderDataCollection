@@ -502,8 +502,9 @@ def test_after_a_switch_to_online_the_person_must_agree_online(world: dict[str, 
     wrong = {**answers(qc, tid), "consent": {"A": "no", "B": "yes"}}
     sent = _decide(qc, tid, outcome="SEND_BACK_CONSENT", answers=wrong, comment="Wrong person")
     assert sent.json()["task_status"] == "CONSENT_FIX", sent.text
-    switched = _patch(pa, world["project"].id, consent_mode="ONLINE")
-    assert switched.status_code == 200, switched.text
+    # A project made before D-173 may have changed its way since (now fixed once made).
+    world["project"].consent_mode = "ONLINE"
+    world["db"].commit()
 
     fix = mod.get(f"/api/v1/tasks/{tid}").json()["consent_fix"]
     assert (fix["forms_replaced"], fix["participants"][0]["replaced"]) == (False, False)
@@ -535,7 +536,8 @@ def test_qc_cannot_pass_a_task_whose_consent_no_longer_counts(world: dict[str, A
     test_audio_qc._record(world)
     tid = world["task"]["id"]
     qc = test_audio_qc._assign_qc(world)
-    assert _patch(world["pa"], world["project"].id, consent_mode="ONLINE").status_code == 200
+    world["project"].consent_mode = "ONLINE"  # as a project made before D-173 might have
+    world["db"].commit()
     refused = _decide(qc, tid, **passing(qc, tid))
     assert (refused.status_code, _error(refused)) == (409, "CONSENT_MISSING")
     assert refused.json()["error"]["details"] == [{"missing": ["A", "B"]}]

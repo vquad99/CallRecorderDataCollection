@@ -1,6 +1,7 @@
 """One recording type per project (D-153): a project records face-to-face conversations or phone
 calls, never both; a project made before that allows both keeps working until it is edited; a new
-task takes the project's type.
+task takes the project's type. The type is chosen when the project is made and never changes
+(D-173).
 
 Requirements: PROJ-001, PROJ-002, PROJ-011, TASK-001
 """
@@ -55,6 +56,12 @@ def _save(api: Api, project_id: Any, **changes: Any) -> Any:
     )
 
 
+def _fixed(answer: Any) -> None:
+    assert answer.status_code == 409, answer.text
+    assert answer.json()["error"]["code"] == "SET_AT_CREATION"
+    assert answer.json()["error"]["details"] == [{"field": "recording_mode"}]
+
+
 def _refused(answer: Any) -> None:
     assert answer.status_code == 422, answer.text
     assert answer.json()["error"]["code"] == "ONE_RECORDING_TYPE"
@@ -72,24 +79,17 @@ def test_a_new_project_records_one_type(world: dict[str, Any]) -> None:
         assert [r["mode"] for r in made.json()["audio_rules"]] == [mode]
 
 
-def test_a_project_changes_from_one_type_to_the_other_but_never_to_both(
-    world: dict[str, Any],
-) -> None:
+def test_a_projects_type_is_fixed_once_it_is_made(world: dict[str, Any]) -> None:
+    """D-173: chosen when the project is made; saved as it is, the rest of the project saves."""
     root = world["root"]
     pid = root.post("/api/v1/projects", json={"name": "Konkani", **FACE}).json()["id"]
     _refused(_save(root, pid, **BOTH))
     _refused(_save(root, pid, allows_face_to_face=False))
-    moved = _save(root, pid, **PHONE)
-    assert moved.status_code == 200, moved.text
-    assert (moved.json()["allows_telephony"], moved.json()["allows_face_to_face"]) == (True, False)
-    # The face-to-face audio rule stays for the tasks made before; the tab may send it back.
-    assert {r["mode"] for r in moved.json()["audio_rules"]} == {"FACE_TO_FACE", "TELEPHONY"}
-    rules = moved.json()["audio_rules"]
-    kept = root.put(f"/api/v1/projects/{pid}/audio-rules", json={"rules": rules})
+    _fixed(_save(root, pid, **PHONE))
+    kept = _save(root, pid, description="Same type", **FACE)
     assert kept.status_code == 200, kept.text
-    without_own = [r for r in rules if r["mode"] == "FACE_TO_FACE"]
-    answer = root.put(f"/api/v1/projects/{pid}/audio-rules", json={"rules": without_own})
-    assert answer.json()["error"]["code"] == "MODE_NOT_ALLOWED"
+    assert (kept.json()["allows_telephony"], kept.json()["allows_face_to_face"]) == (False, True)
+    assert kept.json()["description"] == "Same type"
 
 
 def test_a_project_that_allows_both_keeps_them_until_it_chooses_one(
@@ -109,6 +109,16 @@ def test_a_project_that_allows_both_keeps_them_until_it_chooses_one(
         True,
     )
     _refused(_save(root, pid, **BOTH))
+    # Chosen once, it is fixed like a new project's (D-173).
+    _fixed(_save(root, pid, **PHONE))
+    # The phone-call audio rule stays for the tasks made before; the tab may send it back.
+    rules = chosen.json()["audio_rules"]
+    assert {r["mode"] for r in rules} == {"FACE_TO_FACE", "TELEPHONY"}
+    kept = root.put(f"/api/v1/projects/{pid}/audio-rules", json={"rules": rules})
+    assert kept.status_code == 200, kept.text
+    without_own = [r for r in rules if r["mode"] == "TELEPHONY"]
+    answer = root.put(f"/api/v1/projects/{pid}/audio-rules", json={"rules": without_own})
+    assert answer.json()["error"]["code"] == "MODE_NOT_ALLOWED"
 
 
 _PHONES = count(10)

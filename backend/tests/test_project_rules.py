@@ -107,14 +107,13 @@ def test_a_new_project_starts_with_the_usual_rules_and_keeps_its_own(
         speaker_max_age=75,
         required_speaker_details=["gender", "age", "age", "recording_pincode"],
         qc_final_approval=True,
-        consent_mode="UPLOAD",
         max_conversations_per_speaker=2,
         unique_pairs=True,
     )
     assert (changed["speaker_min_age"], changed["speaker_max_age"]) == (18, 75)
     assert changed["required_speaker_details"] == ["age", "gender", "recording_pincode"]
     # The rules moved to the Rules tab still save through the project PATCH.
-    assert (changed["qc_final_approval"], changed["consent_mode"]) == (True, "UPLOAD")
+    assert (changed["qc_final_approval"], changed["consent_mode"]) == (True, "ONLINE")
     assert (changed["max_conversations_per_speaker"], changed["unique_pairs"]) == (2, True)
     again = root.get(f"/api/v1/projects/{pid}").json()
     assert {k: again[k] for k in BODY_KEYS} == {k: changed[k] for k in BODY_KEYS}

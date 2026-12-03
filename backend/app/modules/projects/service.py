@@ -22,6 +22,7 @@ from app.modules.auth.models import RoleRecord, User, UserRole
 from app.modules.participants import speakers
 from app.modules.projects import delivery, moderation, targets
 from app.modules.projects.models import (
+    CONSENT_MODES,
     DEFAULT_REQUIRED_SPEAKER_DETAILS,
     DEFAULT_SPEAKER_MAX_AGE,
     DEFAULT_SPEAKER_MIN_AGE,
@@ -174,9 +175,9 @@ class ProjectInput:
     # Hours a task may stay with one moderator before it is taken back (D-168). None keeps the
     # project's own (a new project gets DEFAULT_TASK_HOLD_HOURS); 0 = never.
     task_hold_hours: int | None = None
-    # ONLINE or UPLOAD (D-144): how participants give consent. Changing it changes nothing
-    # already stored; an uploaded form counts only while the project is UPLOAD.
-    consent_mode: str = "ONLINE"
+    # ONLINE or UPLOAD (D-144): how participants give consent, chosen when the project is made
+    # and fixed after (D-173). None makes a new project ONLINE and keeps a project's own.
+    consent_mode: str | None = None
     # Speaker rules (D-145): the ages the project takes and the speaker details a person needs
     # before a task (participants/speakers.py). People already in the project keep their
     # details; the rules are checked when someone joins, is corrected or is put on a task.
@@ -240,6 +241,7 @@ _KEPT_WHEN_LEFT_OUT: dict[str, Callable[[Any], object]] = {
     "speaker_id_style": _one_of(delivery.SPEAKER_ID_STYLES),
     "conversation_id_style": _one_of(delivery.CONVERSATION_ID_STYLES),
     "audio_name_pattern": delivery.clean_audio_name_pattern,
+    "consent_mode": _one_of(CONSENT_MODES),
     # 0 is "never", stored as empty (D-168).
     "task_hold_hours": lambda hours: hours or None,
 }
@@ -307,6 +309,32 @@ def _check_modes(data: ProjectInput, project: Project | None = None) -> None:
             "Face-to-face target needs face-to-face allowed",
             code="MODE_NOT_ALLOWED",
             status_code=422,
+        )
+
+
+def _check_set_at_creation(data: ProjectInput, project: Project) -> None:
+    """The recording type and how participants give consent are chosen when the project is made
+    and never change (D-173): its tasks, its participants' consent and its exports rest on them.
+    Sent back as they are, they save (409 SET_AT_CREATION otherwise). A project made before D-153
+    that allows both types may still choose one (_check_modes); after that it is fixed too."""
+    if project.only_mode is not None and (data.allows_telephony, data.allows_face_to_face) != (
+        project.allows_telephony,
+        project.allows_face_to_face,
+    ):
+        raise AppError(
+            "The recording type is chosen when the project is made and cannot change. "
+            "Make another project for the other type.",
+            code="SET_AT_CREATION",
+            status_code=409,
+            details=[{"field": "recording_mode"}],
+        )
+    if data.consent_mode is not None and data.consent_mode != project.consent_mode:
+        raise AppError(
+            "How participants give consent is chosen when the project is made and cannot "
+            "change. Make another project for the other way.",
+            code="SET_AT_CREATION",
+            status_code=409,
+            details=[{"field": "consent_mode"}],
         )
 
 
@@ -400,6 +428,7 @@ def create_project(
         "conversation_id_style": delivery.DEFAULT_CONVERSATION_ID_STYLE,
         "audio_name_pattern": delivery.DEFAULT_AUDIO_NAME_PATTERN,
         "task_hold_hours": DEFAULT_TASK_HOLD_HOURS,
+        "consent_mode": "ONLINE",
         **_values(data),
     }
     for name in _NULLABLE_WITH_DEFAULT:
@@ -446,6 +475,7 @@ def update_project(
     if expected_updated_at is not None and expected_updated_at != project.updated_at:
         raise AppError(PROJECT_CHANGED, code="PROJECT_CHANGED", status_code=409)
     _check_modes(data, project)
+    _check_set_at_creation(data, project)
     values = _values(data)
     before = _snapshot(project)
     for key, value in values.items():

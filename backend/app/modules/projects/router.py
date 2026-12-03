@@ -309,8 +309,9 @@ class ProjectBody(BaseModel):
     # never. Left out: a new project gets 48, and a change keeps the project's own.
     task_hold_hours: int | None = Field(default=None, ge=0, le=MAX_TASK_HOLD_HOURS)
     # How participants give consent (D-144): ONLINE on their personal page, or UPLOAD, a scanned
-    # signed form uploaded by staff.
-    consent_mode: ConsentMode = "ONLINE"
+    # signed form uploaded by staff. Chosen when the project is made and fixed after (D-173): left
+    # out, a new project is ONLINE and a change keeps the project's own; a different one is 409.
+    consent_mode: ConsentMode | None = None
     # Speaker rules (D-145), set on the project's Rules tab: the ages it takes (any person is 1
     # to 120) and the speaker details needed before a task (field names, participants/speakers.py).
     speaker_min_age: int = Field(default=DEFAULT_SPEAKER_MIN_AGE, ge=MIN_AGE, le=MAX_AGE)

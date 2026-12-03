@@ -179,19 +179,26 @@ def audits(db: Any, action: str) -> list[AuditLog]:
 # ---------------------------------------------------------------- the project option
 
 
-def test_projects_take_consent_online_unless_set_to_upload_and_the_change_is_audited(
+def test_projects_take_consent_online_unless_made_upload_and_it_never_changes(
     world: dict[str, Any],
 ) -> None:
+    """Chosen when the project is made (D-173): left out it is ONLINE; a save that sends another
+    is refused, and one that leaves it out keeps the project's own."""
     pa, db = world["pa"], world["db"]
     sa_email = "sa@example.org"
     make_user(db, sa_email, ["SUPER_ADMIN"])
     sa = world["api"](sa_email)
-    made = sa.post(
-        "/api/v1/projects",
-        json={"name": "New", "allows_telephony": True, "allows_face_to_face": False},
-    )
+    new = {"allows_telephony": True, "allows_face_to_face": False}
+    made = sa.post("/api/v1/projects", json={"name": "New", **new})
     assert made.status_code == 201, made.text
     assert made.json()["consent_mode"] == "ONLINE"
+    signed = sa.post("/api/v1/projects", json={"name": "Signed", **new, "consent_mode": "UPLOAD"})
+    assert signed.status_code == 201, signed.text
+    assert signed.json()["consent_mode"] == "UPLOAD"
+    [created] = [
+        e for e in audits(db, "project.created") if str(e.project_id) == signed.json()["id"]
+    ]
+    assert '"consent_mode": "UPLOAD"' in (created.after_summary or "")
     project = pa.get(f"/api/v1/projects/{world['kok'].id}").json()
     assert project["consent_mode"] == "UPLOAD"
     body = {
@@ -206,16 +213,18 @@ def test_projects_take_consent_online_unless_set_to_upload_and_the_change_is_aud
             "consent_text",
         )
     }
-    bad = pa.patch(f"/api/v1/projects/{world['kok'].id}", json={**body, "consent_mode": "PAPER"})
+    address = f"/api/v1/projects/{world['kok'].id}"
+    bad = pa.patch(address, json={**body, "consent_mode": "PAPER"})
     assert bad.status_code == 422
-    changed = pa.patch(
-        f"/api/v1/projects/{world['kok'].id}", json={**body, "consent_mode": "ONLINE"}
-    )
-    assert changed.status_code == 200, changed.text
-    assert changed.json()["consent_mode"] == "ONLINE"
-    [entry] = audits(db, "project.updated")
-    assert '"consent_mode": "UPLOAD"' in (entry.before_summary or "")
-    assert '"consent_mode": "ONLINE"' in (entry.after_summary or "")
+    refused = pa.patch(address, json={**body, "consent_mode": "ONLINE"})
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["error"]["code"] == "SET_AT_CREATION"
+    assert refused.json()["error"]["details"] == [{"field": "consent_mode"}]
+    for same in ({**body, "consent_mode": "UPLOAD"}, {**body, "description": "Left out"}):
+        saved = pa.patch(address, json=same)
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["consent_mode"] == "UPLOAD"
+    assert audits(db, "project.updated")  # the description changed
 
 
 def test_nothing_is_emailed_in_an_upload_project(world: dict[str, Any], outbox: Path) -> None:

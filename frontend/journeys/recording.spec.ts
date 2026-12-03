@@ -61,8 +61,11 @@ test("set up a project, invite a moderator, and record a face-to-face conversati
       .click();
     await admin.getByRole("link", { name: "New project" }).click();
     await admin.getByLabel(/^Name/).fill(name);
-    // One recording type per project (D-153).
+    // One recording type per project (D-153), and how participants give consent (D-173).
     await admin.getByRole("radio", { name: "Face-to-face" }).check();
+    await admin
+      .getByRole("radio", { name: "Online (participant agrees on their personal page)" })
+      .check();
     await admin.getByRole("button", { name: "Create project" }).click();
     // The platform gives the project code (D-083) and goes back to the list (D-084).
     const note = admin.getByRole("status").filter({ hasText: `${name} created.` });

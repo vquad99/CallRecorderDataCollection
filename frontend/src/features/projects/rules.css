@@ -19,7 +19,7 @@
 /* One measure on every Rules page (D-159): a section's intro, a part's help, a box's help and a
    warning all wrap at the width of a form's box (640 px), never a word alone on the last line.
    Help goes under its box by the shared rule (global.css, D-159). */
-.rules-card__body :is(.rules__note, .field__hint, .rules__warning) {
+.rules-card__body :is(.rules__note, .field__hint) {
   max-width: 640px;
   text-wrap: pretty;
 }
@@ -36,13 +36,6 @@
 /* A part of a section (D-158): its error just above its buttons. */
 .rules-part > .field__error {
   margin-bottom: var(--space-2);
-}
-/* What a change does before it is saved (switching consent back to online, PROJ-02). */
-.rules__warning {
-  margin-top: var(--space-2);
-  border-color: color-mix(in srgb, var(--warn) 35%, transparent);
-  background: var(--warn-soft);
-  color: var(--warn);
 }
 /* The speaker details a task needs: one small group per subject, side by side as on the form (four
    across on a wide screen). */

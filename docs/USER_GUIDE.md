@@ -217,13 +217,17 @@ consent buttons.
 - **Recording type**: choose **Face-to-face** or **Phone call**. A project records one type; for
   the other, make another project (the client's mix of face-to-face and phone is two projects).
   **Create project** waits until one is chosen. Phone calls are new: read section 11 first.
+  It cannot change once the project is made: the **Overview** then shows it as text.
 - **Face-to-face target** or **Phone call target (hours per day)**, for the chosen type: the daily
   goal shown on dashboards.
 - **Who may see participant phone numbers**.
+- **How participants give consent**: **Online** or **Upload** (see **Consent** under **Rules**
+  below). **Create project** waits until one is chosen, and it cannot change once the project is
+  made: for the other way, make another project.
 - **Consent form text**: what participants read and agree to. A sample text is already filled in;
   change it to fit the project. Change **Consent policy version** whenever you change the text.
 
-The project's rules (speaker ages and details, pairing, consent, approval) are not on this form:
+The project's other rules (speaker ages and details, pairing, approval) are not on this form:
 a new project starts with the usual ones, and you change them under its **Rules** (below).
 
 A project made before one type per project may still allow both. It keeps working as it is, and
@@ -317,18 +321,16 @@ browser tab asks too.
   - **Speaker details needed before a task**: a box for each speaker detail, grouped as on the
     participant form. All are ticked at the start. **Add participant** asks for the ticked ones
     (marked *), and a task is made only for people who have them; the others may stay empty.
-- **Consent**: choose one of two.
+- **Consent**: how participants give consent, chosen on **New project** and shown here; it
+  cannot change (for the other way, make another project). One of two:
   - **Online (participant agrees on their personal page)**: the platform emails each person the
     consent form when they join, and they agree online (section 5, **Consent**). Every project
     made before this option is Online.
   - **Upload (scanned signed form)**: nothing is emailed. The person signs a paper consent form;
     you scan it and upload it when you add them (section 5, **Signed consent forms**). The
     uploaded form is their consent.
-  Switching back to Online keeps the uploaded forms on file, but then people need to agree online.
-  Choosing Online in a project that takes uploads shows, before you save: **Signed forms uploaded
-  so far stop counting while the project is Online: those people cannot be put on tasks or
-  recorded until they agree on their personal page. Switch back to Upload and the forms count
-  again.**
+  A project made before this was fixed may have been switched from Upload to Online: its uploaded
+  forms stay on file but no longer count, and those people agree online.
 - **Approval**: **QC pass is the final approval (no admin review)**. Leave it empty to keep the
   admin's final approval. Tick it and a recording the QC Executive passes is **Approved** at
   once. Tasks already waiting in **Admin review** stay there; approve them as usual.
@@ -906,7 +908,8 @@ then shows **Consent form to fix**, and its page has a **Consent form to fix** c
 
 A project admin can do the same, or **Cancel task** if no form can be had.
 
-If the project's **Consent** is changed to **Online** while a task waits here, a signed form no
+If the project's **Consent** was changed to **Online** while a task waited here (possible only
+before the way was fixed at creation), a signed form no
 longer counts: the card says so, each person shows **Not agreed yet** (then **Agreed
 online**), and the task can go back to QC once the person has agreed on their personal page
 (**They agree on their personal page first.**). QC can pass it only when both people have

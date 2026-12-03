@@ -274,25 +274,17 @@ describe("project detail", () => {
       task_hold_hours: 0,
     });
 
-    // Consent, on its own page: it starts from what was just saved.
+    // Consent, on its own page: shown, chosen when the project was made (D-173), nothing to save.
     await userEvent.click(within(menu).getByRole("link", { name: "Consent" }));
-    const consent = await screen.findByRole("group", { name: "How participants give consent" });
+    const consent = await screen.findByRole("region", { name: "Consent" });
     expect(router.state.location.pathname).toBe("/projects/p1/rules/consent");
     expect(screen.queryByRole("region", { name: "Speakers" })).toBeNull();
-    expect(within(consent).getByRole("radio", { name: /^Online/ })).toBeChecked();
-    expect(consent).toHaveAccessibleDescription(/is emailed the consent form/);
-    await userEvent.click(
-      within(consent).getByRole("radio", { name: "Upload (scanned signed form)" }),
-    );
-    expect(consent).toHaveAccessibleDescription(/No consent form is emailed/);
-    await userEvent.click(screen.getByRole("button", { name: "Save rules" }));
-    await waitFor(() => expect(patches()).toHaveLength(3));
-    expect(patches()[2]?.body).toMatchObject({
-      speaker_min_age: 18,
-      max_conversations_per_speaker: null,
-      consent_mode: "UPLOAD",
-      qc_final_approval: false,
-    });
+    expect(
+      within(consent).getByText(/^Online \(participant agrees on their personal page\)\. Everyone/),
+    ).toBeInTheDocument();
+    expect(within(consent).getByText(/^Chosen when the project was made/)).toBeInTheDocument();
+    expect(within(consent).queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save rules" })).toBeNull();
 
     // Approval.
     await userEvent.click(within(menu).getByRole("link", { name: "Approval" }));
@@ -302,8 +294,13 @@ describe("project detail", () => {
     expect(qc).not.toBeChecked();
     await userEvent.click(qc);
     await userEvent.click(screen.getByRole("button", { name: "Save rules" }));
-    await waitFor(() => expect(patches()).toHaveLength(4));
-    expect(patches()[3]?.body).toMatchObject({ consent_mode: "UPLOAD", qc_final_approval: true });
+    await waitFor(() => expect(patches()).toHaveLength(3));
+    expect(patches()[2]?.body).toMatchObject({
+      speaker_min_age: 18,
+      max_conversations_per_speaker: null,
+      consent_mode: "ONLINE", // as it is: it never changes (D-173)
+      qc_final_approval: true,
+    });
   });
 
   it("opens the first section for an unknown one (D-150)", async () => {
@@ -544,7 +541,7 @@ describe("project detail", () => {
     await act(() => router.navigate("/projects/p1/rules/consent"));
     expect(router.state.location.pathname).toBe("/projects/p1/rules/consent");
     expect(screen.getByText("No access")).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "How participants give consent" })).toBeNull();
+    expect(screen.queryByText("How participants give consent")).toBeNull();
   });
 
   it("keeps an archived project's rules read only (D-145)", async () => {
@@ -798,20 +795,28 @@ describe("project detail", () => {
     // The rules are set on the Rules tab once the project exists (D-145): the server's defaults.
     expect(screen.getByText(/Change them on the project.s/)).toHaveTextContent("Rules tab");
     expect(screen.queryByLabelText("Conversations per speaker (at most)")).toBeNull();
-    expect(screen.queryByRole("radio", { name: /^Online/ })).toBeNull();
     expect(screen.queryByRole("checkbox", { name: /QC pass is the final approval/ })).toBeNull();
-    // One recording type, chosen by the admin (D-153): nothing is sent until it is.
+    // One recording type, chosen by the admin (D-153), and the way participants give consent
+    // (D-173): both chosen here, once; nothing is sent until they are.
     const type = screen.getByRole("group", { name: /Recording type/ });
-    expect(
-      within(type)
-        .getAllByRole("radio")
-        .map((r) => (r as HTMLInputElement).checked),
-    ).toEqual([false, false]);
+    const consent = screen.getByRole("group", { name: /How participants give consent/ });
+    for (const group of [type, consent])
+      expect(
+        within(group)
+          .getAllByRole("radio")
+          .map((r) => (r as HTMLInputElement).checked),
+      ).toEqual([false, false]);
+    expect(consent).toHaveAccessibleDescription("It cannot change once the project is made.");
     await userEvent.click(screen.getByRole("button", { name: "Create project" }));
     expect(
       within(type).getByText("Choose one recording type: face-to-face or phone call."),
     ).toBeInTheDocument();
+    expect(within(consent).getByText("Choose how participants give consent.")).toBeInTheDocument();
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+    await userEvent.click(
+      within(consent).getByRole("radio", { name: "Upload (scanned signed form)" }),
+    );
+    expect(consent).toHaveAccessibleDescription(/^No consent form is emailed\..* It cannot change/);
     await userEvent.click(within(type).getByRole("radio", { name: "Face-to-face" }));
     const hours = screen.getByLabelText("Face-to-face target (hours per day)");
     await userEvent.clear(hours);
@@ -827,13 +832,13 @@ describe("project detail", () => {
       allows_telephony: false,
       target_face_to_face_hours_per_day: "4",
       target_telephony_hours_per_day: "0",
+      consent_mode: "UPLOAD",
     });
     for (const rule of [
       "speaker_min_age",
       "required_speaker_details",
       "max_conversations_per_speaker",
       "unique_pairs",
-      "consent_mode",
       "qc_final_approval",
     ])
       expect(sent).not.toHaveProperty(rule);
@@ -900,7 +905,7 @@ describe("one recording type per project (D-153)", () => {
     renderAt("/projects/p1");
     expect(
       await screen.findByText(
-        "This project allows both types. Choose one: from now on a project records one type.",
+        "This project allows both types. Choose one: from now on a project records one type. Once saved, it cannot change.",
       ),
     ).toBeInTheDocument();
     const type = screen.getByRole("group", { name: /Recording type/ });
@@ -908,7 +913,7 @@ describe("one recording type per project (D-153)", () => {
     expect(within(type).getByRole("radio", { name: "Phone call" })).not.toBeChecked();
     await userEvent.click(screen.getByRole("button", { name: "Save project" }));
     expect(type).toHaveAccessibleDescription(
-      /A project records one type\. For the other, make another project\. Choose one recording type/,
+      /cannot change once saved\. For the other, make another project\. Choose one recording type/,
     );
     expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(0);
     // Phone call: its daily target stays, the face-to-face one goes.
@@ -933,8 +938,14 @@ describe("one recording type per project (D-153)", () => {
       }),
     );
     renderAt("/projects/p1");
-    const type = await screen.findByRole("group", { name: /Recording type/ });
-    expect(within(type).getByRole("radio", { name: "Phone call" })).toBeChecked();
+    // Chosen when the project was made (D-173): said, not offered.
+    expect(
+      await screen.findByText(
+        "Phone call. Chosen when the project was made. It cannot change: for the other type, make another project.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: /Recording type/ })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Face-to-face" })).toBeNull();
     expect(screen.queryByText(/This project allows both types/)).toBeNull();
     await userEvent.click(screen.getByRole("link", { name: "Rules" }));
     await userEvent.click(await screen.findByRole("link", { name: "Targets" }));
@@ -1069,9 +1080,7 @@ describe("changes not saved yet (FEA-04)", () => {
 
     await userEvent.click(within(sections()).getByRole("link", { name: "Consent" }));
     await userEvent.click(within(await leave()).getByRole("button", { name: "Leave" }));
-    expect(
-      await screen.findByRole("group", { name: "How participants give consent" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Consent" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/projects/p1/rules/consent");
     await userEvent.click(within(sections()).getByRole("link", { name: "Speakers" }));
     expect(await screen.findByRole("spinbutton", { name: "Youngest speaker age" })).toHaveValue(20);
@@ -1087,9 +1096,7 @@ describe("changes not saved yet (FEA-04)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save rules" }));
     expect(await screen.findByText("Rules saved.")).toBeInTheDocument();
     await userEvent.click(within(sections()).getByRole("link", { name: "Consent" }));
-    expect(
-      await screen.findByRole("group", { name: "How participants give consent" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Consent" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(router.state.location.pathname).toBe("/projects/p1/rules/consent");
     expect(patches(calls)[0]).toMatchObject({ speaker_min_age: 33 });
@@ -1220,25 +1227,18 @@ describe("an archived project (PROJ-05)", () => {
 });
 
 describe("rules and settings in words", () => {
-  it("warns that uploaded forms stop counting when consent goes back to online (PROJ-02)", async () => {
-    fakeApi(signedInAs(MANAGER, projectApi({ ...project, consent_mode: "UPLOAD" })));
-    renderAt("/projects/p1/rules/consent");
-    const consent = await screen.findByRole("group", { name: "How participants give consent" });
-    const warning = /^Signed forms uploaded so far stop counting while the project is Online/;
-    expect(screen.queryByText(warning)).toBeNull();
-    await userEvent.click(within(consent).getByRole("radio", { name: /^Online/ }));
-    expect(screen.getByText(warning)).toHaveTextContent(
-      "those people cannot be put on tasks or recorded until they agree on their personal page. Switch back to Upload and the forms count again.",
+  it("says how an upload project takes consent, fixed since it was made (D-173)", async () => {
+    const { calls } = fakeApi(
+      signedInAs(MANAGER, projectApi({ ...project, consent_mode: "UPLOAD" })),
     );
-    expect(consent).toHaveAccessibleDescription(/stop counting while the project is Online/);
-    // Back to Upload: nothing to warn about.
-    await userEvent.click(within(consent).getByRole("radio", { name: /^Upload/ }));
-    expect(screen.queryByText(warning)).toBeNull();
-    // Saved as Online: the project is online now, so there is nothing left to warn about.
-    await userEvent.click(within(consent).getByRole("radio", { name: /^Online/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Save rules" }));
-    expect(await screen.findByText("Rules saved.")).toBeInTheDocument();
-    expect(screen.queryByText(warning)).toBeNull();
+    renderAt("/projects/p1/rules/consent");
+    const consent = await screen.findByRole("region", { name: "Consent" });
+    expect(
+      within(consent).getByText(/^Upload \(scanned signed form\)\. No consent form is emailed\./),
+    ).toBeInTheDocument();
+    expect(within(consent).queryByRole("radio")).toBeNull();
+    expect(within(consent).queryByRole("button", { name: "Save rules" })).toBeNull();
+    expect(calls.filter((c) => c.method !== "GET")).toHaveLength(0);
   });
 
   it("adds a language that is not in the list by its code (POL-02)", async () => {

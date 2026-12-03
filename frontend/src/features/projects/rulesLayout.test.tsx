@@ -219,16 +219,6 @@ describe("the Rules pages' text and boxes (D-159)", () => {
       ]);
   });
 
-  it("gives the warning before a change the same measure", async () => {
-    unstyle = rulesStyles();
-    rules({ consent_mode: "UPLOAD" });
-    renderAt("/projects/p1/rules/consent");
-    const card = await screen.findByRole("region", { name: "Consent" });
-    await userEvent.click(within(card).getByRole("radio", { name: /^Online/ }));
-    const warning = within(card).getByText(/^Signed forms uploaded so far stop counting/);
-    expect([style(warning, "max-width"), style(warning, "text-wrap")]).toEqual(["640px", "pretty"]);
-  });
-
   it.each(SECTIONS)("%s: on a phone no box is held narrower than the line", async (title, key) => {
     unstyle = rulesStyles(true);
     rules();

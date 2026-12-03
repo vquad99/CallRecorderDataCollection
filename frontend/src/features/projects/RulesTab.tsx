@@ -31,6 +31,7 @@ import {
   speakerLabel,
 } from "../../lib/speakers";
 import { DEVICE_FIELDS } from "../tasks/deviceFields";
+import { CONSENT_HINTS, CONSENT_MODES } from "./consentMode";
 import { audioNameProblem, CLIENT_AUDIO_NAME, exampleAudioName, MAX_AUDIO_NAME } from "./delivery";
 import { GrowBox } from "./GrowBox";
 import { RULE_SECTIONS, useProject } from "./ProjectDetailPage";
@@ -433,52 +434,20 @@ function SpeakerRules({ draft, change }: SectionProps) {
   );
 }
 
-/** The two ways participants give consent (D-144). */
-const CONSENT_MODES: readonly { value: api.ConsentMode; label: string }[] = [
-  { value: "ONLINE", label: "Online (participant agrees on their personal page)" },
-  { value: "UPLOAD", label: "Upload (scanned signed form)" },
-];
-
-function ConsentRules({ draft, change }: SectionProps) {
-  const hintId = useId();
-  const warningId = useId();
-  // From signed forms back to online (D-144): the forms stay on file but stop counting, which
-  // blocks tasks and recording for those people at once. Said before it is saved (PROJ-02).
-  const { project } = useProject();
-  const formsStopCounting = project.consent_mode === "UPLOAD" && draft.consent_mode === "ONLINE";
+/** How participants give consent (D-144): chosen when the project was made, shown here, never
+ * changed (D-173), so this page has nothing to save. */
+function ConsentRules({ draft }: SectionProps) {
+  const mode = draft.consent_mode;
   return (
-    <>
-      <fieldset
-        className="field"
-        aria-describedby={formsStopCounting ? `${hintId} ${warningId}` : hintId}
-      >
-        <legend className="field__label">How participants give consent</legend>
-        {CONSENT_MODES.map((m) => (
-          <label key={m.value} className="checkbox">
-            <input
-              type="radio"
-              name="consent_mode"
-              value={m.value}
-              checked={draft.consent_mode === m.value}
-              onChange={() => change({ consent_mode: m.value })}
-            />
-            {m.label}
-          </label>
-        ))}
-        <p id={hintId} className="field__hint">
-          {draft.consent_mode === "UPLOAD"
-            ? "No consent form is emailed. Staff upload each person's signed consent form when they add them, and a task needs it. A person who already agreed online still counts."
-            : "Everyone who joins the project is emailed the consent form (its text is on the Overview page) and agrees on their personal page."}
-        </p>
-        {formsStopCounting ? (
-          <p id={warningId} className="notice rules__warning">
-            Signed forms uploaded so far stop counting while the project is Online: those people
-            cannot be put on tasks or recorded until they agree on their personal page. Switch back
-            to Upload and the forms count again.
-          </p>
-        ) : null}
-      </fieldset>
-    </>
+    <div className="field">
+      <span className="field__label">How participants give consent</span>
+      <p className="field__hint">
+        {CONSENT_MODES.find((m) => m.value === mode)?.label}. {CONSENT_HINTS[mode]}
+      </p>
+      <p className="field__hint">
+        Chosen when the project was made. It cannot change: for the other way, make another project.
+      </p>
+    </div>
   );
 }
 
@@ -1311,6 +1280,8 @@ interface SectionEntry {
   wrong: (draft: RulesDraft) => boolean;
 }
 
+const nothingToSave = (entry: SectionEntry) => entry.fields.length === 0;
+
 /** Each section by RULE_SECTIONS key: a later kind of rule is one more entry. */
 const SECTIONS: Record<string, SectionEntry> = {
   speakers: {
@@ -1325,7 +1296,8 @@ const SECTIONS: Record<string, SectionEntry> = {
     ],
     wrong: (d) => has(ageErrors(d)),
   },
-  consent: { Section: ConsentRules, fields: ["consent_mode"], wrong: () => false },
+  // Shown only: chosen when the project was made (D-173).
+  consent: { Section: ConsentRules, fields: [], wrong: () => false },
   approval: { Section: ApprovalRules, fields: ["qc_final_approval"], wrong: () => false },
   "qc-checklist": {
     Section: QcChecklistRules,
@@ -1404,7 +1376,7 @@ function RulesSection({ sectionKey }: { sectionKey: string }) {
       <section className="card rules-card" aria-labelledby={titleId}>
         <div className="rules-card__head">
           <h2 id={titleId}>{meta.title}</h2>
-          {canEdit ? (
+          {canEdit && !nothingToSave(entry) ? (
             <Button type="submit" icon="check" busy={busy !== null} disabled={wrong}>
               Save rules
             </Button>
