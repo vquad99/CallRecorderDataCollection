@@ -116,6 +116,11 @@ Notes:
 
 ### Moving the hosted copy to another Render account (D-169)
 
+**Status: prepared and rehearsed on a local PostgreSQL 16, not used.** On 2026-12-03 the owner
+decided to move straight from Render to AWS instead (D-170, DEPLOYMENT_AWS.md), so no second
+Render account is made. The procedure stays for a lost account (OPERATIONS_RUNBOOK.md 3.4) or a
+later change of account.
+
 Render cannot move services or a database from one account (workspace) to another; its own answer
 is to create them again in the other one (render.com/docs/faq, read 2026-12-03). So a move is: the
 same Blueprint in the new account, the database copied across, then the address switched. The files

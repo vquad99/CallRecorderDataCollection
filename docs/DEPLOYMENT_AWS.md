@@ -310,7 +310,9 @@ The change works within a minute or two.
 1. `https://dubdesk.live/` opens; `https://dubdesk.live/api/v1/version` answers.
 2. Sign in as Super Admin (password, then the authenticator code).
 3. **System status**: Ready; database, Redis and file storage answer; **Needs attention**: nothing
-   new.
+   new. In particular neither `SECRET_KEY_CHANGED` nor `ENCRYPTION_KEY_WRONG`: either one means a
+   key in `.env` is not the one copied from Render (section 6, D-169); put it right before anyone
+   adds a participant.
 4. Open a project and a task; **play an old recording** (copied from Wasabi). In the browser's
    developer tools the audio comes from `ccp-recordings-...s3.ap-south-1.amazonaws.com`.
 5. Make a 10-second face-to-face test recording: it is processed and plays.
