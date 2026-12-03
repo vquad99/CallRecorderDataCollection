@@ -31,9 +31,12 @@ class Perm(StrEnum):
     PARTICIPANTS_MANAGE = "participants.manage"
     PARTICIPANTS_CONTACT = "participants.contact"
     PARTICIPANTS_EXPORT = "participants.export"
+    # A moderator adds people of their own to a project and makes tasks from them (D-174).
+    PARTICIPANTS_ADD_OWN = "participants.add_own"
     CONSENT_VIEW = "consent.view"
     TASKS_VIEW = "tasks.view"
     TASKS_ASSIGN = "tasks.assign"
+    TASKS_CREATE_OWN = "tasks.create_own"
     CALLS_START = "calls.start"
     CALLS_END = "calls.end"
     RECORDINGS_CREATE = "recordings.create"
@@ -81,8 +84,10 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Perm]] = {
             Perm.PROJECTS_VIEW,
             Perm.PARTICIPANTS_VIEW,
             Perm.PARTICIPANTS_CONTACT,
+            Perm.PARTICIPANTS_ADD_OWN,
             Perm.CONSENT_VIEW,
             Perm.TASKS_VIEW,
+            Perm.TASKS_CREATE_OWN,
             Perm.CALLS_START,
             Perm.CALLS_END,
             Perm.RECORDINGS_CREATE,

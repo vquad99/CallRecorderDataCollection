@@ -695,8 +695,11 @@ def test_everyone_else_in_the_project_is_refused(world: dict[str, Any]) -> None:
     form = pa.get(docs_url(kok, a["id"])).json()["consent_form"]
     for email in ("mod2@example.org", "qc2@example.org", "cv@example.org"):
         other = world["api"](email)
-        assert other.get(docs_url(kok, a["id"])).status_code == 403, email
-        assert other.post(f"{docs_url(kok, a['id'])}/{form['id']}/url").status_code == 403, email
+        # Another moderator does not find the person at all (D-174); the others are refused.
+        refused = {404} if email.startswith("mod") else {403}
+        assert other.get(docs_url(kok, a["id"])).status_code in refused, email
+        url = f"{docs_url(kok, a['id'])}/{form['id']}/url"
+        assert other.post(url).status_code in refused, email
         assert put(other, kok, a["id"], "consent-form", PDF).status_code in (403, 404), email
         party = other.get(f"/api/v1/tasks/{task['id']}")
         if party.status_code == 200:  # the Client Viewer does not see tasks at all

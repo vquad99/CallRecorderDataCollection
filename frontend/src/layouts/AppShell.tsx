@@ -21,7 +21,8 @@ import { LoginArt } from "../components/Art";
 interface NavItem {
   to: string;
   label: string;
-  permission: string | null;
+  /** Shown with this permission, or any one of these; null for everyone. */
+  permission: string | readonly string[] | null;
   icon: IconName;
 }
 
@@ -36,7 +37,8 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
       {
         to: "/participants",
         label: "Participants",
-        permission: "participants.manage",
+        // A moderator lists the people they added (D-174).
+        permission: ["participants.manage", "participants.add_own"],
         icon: "people",
       },
     ],
@@ -161,7 +163,11 @@ export function AppShell() {
   const bare = Boolean(user?.mfa_setup_required);
   const groups = GROUPS.map((g) => ({
     ...g,
-    items: g.items.filter((i) => i.permission === null || can(i.permission)),
+    items: g.items.filter(
+      (i) =>
+        i.permission === null ||
+        (typeof i.permission === "string" ? [i.permission] : i.permission).some((p) => can(p)),
+    ),
   })).filter((g) => g.items.length > 0);
   const closeMenu = () => setMenuOpenOn(null);
   const signOutNow = () => {

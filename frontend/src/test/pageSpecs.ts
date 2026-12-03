@@ -139,7 +139,7 @@ export const PAGES: Record<string, PageSpec> = {
 export interface FlatRoute {
   path: string;
   auth: boolean;
-  permission: string | null;
+  permission: string | readonly string[] | null;
 }
 
 /** Full paths of the route table with the guards that wrap them, read from routes.tsx itself. */
@@ -147,11 +147,12 @@ export function flatten(
   items: RouteObject[],
   parent = "",
   auth = false,
-  permission: string | null = null,
+  permission: string | readonly string[] | null = null,
 ) {
   const out: FlatRoute[] = [];
   for (const r of items) {
-    const element = r.element as ReactElement<{ permission?: string }> | undefined;
+    const element = r.element as
+      ReactElement<{ permission?: string | readonly string[] }> | undefined;
     const isAuth = auth || (isValidElement(element) && element.type === RequireAuth);
     const perm =
       isValidElement(element) && element.type === RequirePermission

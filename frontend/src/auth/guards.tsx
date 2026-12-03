@@ -53,9 +53,12 @@ export function RequireAuth() {
   return <Outlet />;
 }
 
-export function RequirePermission({ permission }: { permission: string }) {
+/** The page needs this permission, or any one of these (D-174: a moderator's own participants and
+ * tasks open the pages the admins use). */
+export function RequirePermission({ permission }: { permission: string | readonly string[] }) {
   const { can } = useAuth();
-  if (!can(permission)) {
+  const any = typeof permission === "string" ? [permission] : permission;
+  if (!any.some((p) => can(p))) {
     return (
       <EmptyState
         title="No access"

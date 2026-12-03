@@ -191,7 +191,9 @@ export const routes: RouteObject[] = [
             ],
           },
           {
-            element: <RequirePermission permission="participants.manage" />,
+            element: (
+              <RequirePermission permission={["participants.manage", "participants.add_own"]} />
+            ),
             children: [
               {
                 path: "participants",
@@ -234,7 +236,7 @@ export const routes: RouteObject[] = [
             ],
           },
           {
-            element: <RequirePermission permission="tasks.assign" />,
+            element: <RequirePermission permission={["tasks.assign", "tasks.create_own"]} />,
             children: [
               {
                 path: "tasks/new",

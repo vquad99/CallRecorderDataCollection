@@ -125,11 +125,13 @@ describe.each(WITH_DATA)("%s while loading and after a failure", (_, spec) => {
 const GUARDED = ALL.filter(([path]) => BY_PATH.get(path)?.permission);
 describe.each(GUARDED)("%s without its permission", (path, spec) => {
   it("shows No access", async () => {
-    const needed = BY_PATH.get(path)?.permission;
+    // The page's permission, or every one of those that open it (D-174).
+    const needed = BY_PATH.get(path)?.permission ?? [];
+    const any: readonly string[] = typeof needed === "string" ? [needed] : needed;
     open(
       spec,
       {},
-      ALL_PERMISSIONS.filter((p) => p !== needed),
+      ALL_PERMISSIONS.filter((p) => !any.includes(p)),
     );
     expect(await screen.findByRole("heading", { name: "No access" })).toBeInTheDocument();
   });

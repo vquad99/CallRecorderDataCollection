@@ -200,11 +200,14 @@ def list_participants(
     project, items, total = service.list_participants(
         db, principal, project_id, search=search, page=page, page_size=page_size
     )
-    # The whole list is for the people who manage participants (D-112); everyone else meets
-    # the participants of their own tasks on those tasks.
-    if not principal.can_in_project(Perm.PARTICIPANTS_MANAGE, project.id):
+    # The whole list is for the people who manage participants (D-112); a moderator lists their
+    # own people (D-174); everyone else meets the participants of their own tasks on those tasks.
+    own_only = service.sees_own_only(principal, project)
+    if not own_only and not principal.can_in_project(Perm.PARTICIPANTS_MANAGE, project.id):
         raise forbidden()
     assigned = service.assigned_participants(db, principal.user_id, project.id)
+    if own_only:
+        assigned |= {p.id for p in items}  # all theirs
     overview = manage.consent_overview(db, project, [p.id for p in items])
     held = documents.held(db, project, [p.id for p in items])
     shown = [present(db, principal, cipher, project, p, assigned, overview, held) for p in items]
@@ -212,7 +215,9 @@ def list_participants(
         totals = minutes_report.per_participant(db, project.id, [p.id for p in items])
         for out in shown:
             out.minutes = minutes_out(totals.get(out.id))
-    if principal.can_in_project(Perm.TASKS_ASSIGN, project.id):
+    if principal.can_in_project(Perm.TASKS_ASSIGN, project.id) or (
+        own_only and principal.can_in_project(Perm.TASKS_CREATE_OWN, project.id)
+    ):
         # What the task form needs to say who cannot be paired, and why (D-143).
         counted = pairing.tally(db, project, [p.id for p in items])
         for out in shown:

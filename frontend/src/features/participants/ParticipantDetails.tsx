@@ -341,10 +341,13 @@ export function ParticipantDetails({
   participantId,
   consentMode,
   required = EVERY_DETAIL,
+  documents = true,
   onChanged,
 }: {
   projectId: string;
   participantId: string;
+  /** Their documents too (people who manage participants; not a moderator's own list, D-174). */
+  documents?: boolean;
   /** The project's way of consent (D-144), for the consent badge's words. */
   consentMode?: ConsentMode | undefined;
   /** The speaker details the project needs (D-145), for the words on what is missing. */
@@ -396,13 +399,15 @@ export function ParticipantDetails({
           <PersonalLink link={d.link} />
           {form ? <ConsentForm form={form} /> : null}
           {/* D-144: the signed consent form and the address proof, as in the Documents window. */}
-          <Block title="Documents">
-            <DocumentsPanel
-              projectId={projectId}
-              participantId={participantId}
-              onChanged={uploaded}
-            />
-          </Block>
+          {documents ? (
+            <Block title="Documents">
+              <DocumentsPanel
+                projectId={projectId}
+                participantId={participantId}
+                onChanged={uploaded}
+              />
+            </Block>
+          ) : null}
         </div>
       </div>
       <Sessions d={d} />

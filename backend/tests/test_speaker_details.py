@@ -161,8 +161,9 @@ def test_someone_saved_before_has_none_and_a_correction_keeps_what_it_leaves_out
 
 
 def test_speaker_details_are_seen_like_the_name(world: dict[str, Any]) -> None:
-    """Managers and the moderator of an open task with the person see them; QC, client viewers
-    and other moderators see that they are complete, and the native district, as before."""
+    """Managers and the moderator of an open task with the person see them; QC and client viewers
+    see that they are complete, and the native district, as before. A moderator with no task with
+    the person, who did not add them, does not see the person at all (D-174)."""
     pid = world["project"].id
     a = make_participant(world["pa"], pid, "Asha")
     b = make_participant(world["pa"], pid, "Bina")
@@ -173,7 +174,8 @@ def test_speaker_details_are_seen_like_the_name(world: dict[str, Any]) -> None:
         result: dict[str, Any] = response.json()
         return result
 
-    for name in ("qc", "cv", "mod"):
+    assert world["mod"].get(f"{world['base']}/{a['id']}").status_code == 404
+    for name in ("qc", "cv"):
         view = seen(world[name])
         assert all(view[f] is None for f in speakers.FIELDS if f != "district"), name
         assert (view["speaker_details_complete"], view["district"]) == (True, "North Goa")

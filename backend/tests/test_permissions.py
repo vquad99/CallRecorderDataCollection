@@ -136,7 +136,13 @@ def test_every_non_public_route_rejects_anonymous_callers(new_api: Any) -> None:
     assert not failures, failures
 
 
-def _endpoints(p1: str, p2: str, other_user: str, n: int) -> list[tuple[str, str, Any, Perm, str]]:
+# A moderator lists and adds people of their own (D-174): either permission opens these.
+PARTICIPANT_LIST = (Perm.PARTICIPANTS_MANAGE, Perm.PARTICIPANTS_ADD_OWN)
+
+
+def _endpoints(
+    p1: str, p2: str, other_user: str, n: int
+) -> list[tuple[str, str, Any, Perm | tuple[Perm, ...], str]]:
     project_body = {"name": "Renamed", "allows_telephony": True, "allows_face_to_face": True}
     return [
         ("GET", "/api/v1/users", None, Perm.USERS_MANAGE, "global"),
@@ -185,7 +191,7 @@ def _endpoints(p1: str, p2: str, other_user: str, n: int) -> list[tuple[str, str
         ),
         # The team and the participant list are for the people who run the project (D-112).
         ("GET", f"/api/v1/projects/{p1}/members", None, Perm.TASKS_ASSIGN, "member"),
-        ("GET", f"/api/v1/projects/{p1}/participants", None, Perm.PARTICIPANTS_MANAGE, "member"),
+        ("GET", f"/api/v1/projects/{p1}/participants", None, PARTICIPANT_LIST, "member"),
         (
             "GET",
             f"/api/v1/projects/{p1}/participants/export",
@@ -197,7 +203,7 @@ def _endpoints(p1: str, p2: str, other_user: str, n: int) -> list[tuple[str, str
             "POST",
             f"/api/v1/projects/{p1}/participants",
             {"display_label": "X", "language_code": "hi"},
-            Perm.PARTICIPANTS_MANAGE,
+            PARTICIPANT_LIST,
             "member",
         ),
         ("GET", "/api/v1/tasks", None, Perm.TASKS_VIEW, "global"),
@@ -233,15 +239,17 @@ def test_role_against_every_protected_endpoint(role: Role, db: Any, new_api: Any
     ):
         kwargs = {} if body is None else {"json": body}
         status = getattr(api, method.lower())(path, **kwargs).status_code
+        perms = perm if isinstance(perm, tuple) else (perm,)
+        holds = any(p in held for p in perms)
         if scope == "non-member" and role is not Role.SUPER_ADMIN and Perm.PROJECTS_VIEW in held:
             expected = {404}  # a project the caller is not a member of is invisible, not forbidden
-        elif perm not in held:
+        elif not holds:
             expected = {403}
         else:
             expected = {s for s in range(200, 300)} | {409, 422}
         if status not in expected:
             problems.append(
-                f"{method} {path.replace(str(p1.id), 'P1').replace(str(p2.id), 'P2')}: got {status}, perm {perm.value} held={perm in held}"
+                f"{method} {path.replace(str(p1.id), 'P1').replace(str(p2.id), 'P2')}: got {status}, perm {'/'.join(p.value for p in perms)} held={holds}"
             )
         del n
     assert not problems, "\n".join(problems)

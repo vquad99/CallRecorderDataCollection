@@ -149,15 +149,17 @@ export function TasksPage({
       );
     }, "approve");
 
-  const newTask = can("tasks.assign") ? (
-    <Link
-      className="button button--primary"
-      to={inProject ? `/tasks/new?project=${projectId}` : "/tasks/new"}
-    >
-      <Icon name="plus" size={16} weight="bold" />
-      New task
-    </Link>
-  ) : null;
+  // A moderator makes tasks from the people they added, for themself (D-174).
+  const newTask =
+    can("tasks.assign") || can("tasks.create_own") ? (
+      <Link
+        className="button button--primary"
+        to={inProject ? `/tasks/new?project=${projectId}` : "/tasks/new"}
+      >
+        <Icon name="plus" size={16} weight="bold" />
+        New task
+      </Link>
+    ) : null;
 
   return (
     <section aria-labelledby={inProject ? undefined : "tasks-title"} className="stack">

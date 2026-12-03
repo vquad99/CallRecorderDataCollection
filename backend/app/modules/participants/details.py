@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.errors import forbidden
 from app.core.permissions import Perm, Role
 from app.modules.auth.deps import Principal
 from app.modules.auth.models import User
@@ -98,9 +99,13 @@ class Details:
 def get(
     db: Session, principal: Principal, project_id: uuid.UUID, participant_id: uuid.UUID
 ) -> Details:
-    project, participant = service.get_in_project(
-        db, principal, project_id, participant_id, Perm.PARTICIPANTS_MANAGE
-    )
+    project, participant = service.get_in_project(db, principal, project_id, participant_id)
+    # For the people who manage participants, and a moderator for the people they added (D-174).
+    if not principal.can_in_project(Perm.PARTICIPANTS_MANAGE, project.id) and not (
+        service.sees_own_only(principal, project)
+        and service.owns(db, principal.user_id, participant.id, project.id)
+    ):
+        raise forbidden()
 
     def name(user_id: uuid.UUID | None) -> str | None:
         user = db.get(User, user_id) if user_id else None

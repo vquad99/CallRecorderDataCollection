@@ -6,6 +6,8 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
+import { useAuth } from "../../auth/AuthContext";
+
 import { isId } from "../../api/client";
 import { getProject, listAllProjects, listMembers } from "../../api/projects";
 import {
@@ -168,6 +170,10 @@ function BulkTasks({ projectId }: { projectId: string }) {
 
 export function TaskCreatePage() {
   const navigate = useNavigate();
+  // A moderator makes a task from the people they added, and it is theirs (D-174): no moderator
+  // to choose, no file of tasks. The participant lists hold only their own people.
+  const { can } = useAuth();
+  const own = !can("tasks.assign");
   // Opened from a project's Tasks tab: that project is already chosen.
   const [params] = useSearchParams();
   // Only a real id from the link: anything else leaves the project to be chosen (D-163).
@@ -194,8 +200,8 @@ export function TaskCreatePage() {
     [projectId],
   );
   const members = useResource(
-    () => (projectId ? listMembers(projectId) : Promise.resolve([])),
-    [projectId],
+    () => (projectId && !own ? listMembers(projectId) : Promise.resolve([])),
+    [projectId, own],
   );
   const moderators =
     members.state.status === "loaded"
@@ -424,12 +430,19 @@ export function TaskCreatePage() {
                 {detail?.unique_pairs ? ", and each pair of speakers only once" : ""}.
               </p>
             ) : null}
-            <Select
-              label="Moderator"
-              value={moderator}
-              onChange={(e) => setModerator(e.target.value)}
-              options={[{ value: "", label: "Assign later" }, ...moderators]}
-            />
+            {own ? (
+              <p className="field__hint">
+                The task is yours: it is assigned to you as soon as it is made. Only the people you
+                added can be chosen.
+              </p>
+            ) : (
+              <Select
+                label="Moderator"
+                value={moderator}
+                onChange={(e) => setModerator(e.target.value)}
+                options={[{ value: "", label: "Assign later" }, ...moderators]}
+              />
+            )}
             <div className="form-grid task-form__pair">
               <Select
                 label="Priority"
@@ -474,7 +487,7 @@ export function TaskCreatePage() {
           Create task
         </Button>
       </form>
-      {projectId ? <BulkTasks key={projectId} projectId={projectId} /> : null}
+      {projectId && !own ? <BulkTasks key={projectId} projectId={projectId} /> : null}
     </section>
   );
 }

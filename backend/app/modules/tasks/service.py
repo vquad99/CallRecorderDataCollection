@@ -427,17 +427,40 @@ def system_transition(
     )
 
 
-def _project_participant(
-    db: Session, project_id: uuid.UUID, participant_id: uuid.UUID
-) -> Participant:
-    participant = db.get(Participant, participant_id)
-    linked = participant is not None and db.scalar(
-        select(ParticipantProjectLink.id).where(
-            ParticipantProjectLink.project_id == project_id,
-            ParticipantProjectLink.participant_id == participant_id,
-        )
+def makes_own_tasks(principal: Principal, project_id: uuid.UUID) -> bool:
+    """A moderator who makes tasks for themself from the people they added (D-174), not someone
+    who assigns the project's tasks."""
+    return not principal.can_in_project(Perm.TASKS_ASSIGN, project_id) and principal.can_in_project(
+        Perm.TASKS_CREATE_OWN, project_id
     )
-    if participant is None or not linked or participant.deleted_at is not None:
+
+
+def _project_participant(
+    db: Session,
+    project_id: uuid.UUID,
+    participant_id: uuid.UUID,
+    moderator: uuid.UUID | None = None,
+) -> Participant:
+    """The participant, in the project and not removed; with `moderator`, one they added
+    (D-174): anyone else is not there for them (422 NOT_YOUR_PARTICIPANT, nothing said of who)."""
+    participant = db.get(Participant, participant_id)
+    link = (
+        db.scalar(
+            select(ParticipantProjectLink).where(
+                ParticipantProjectLink.project_id == project_id,
+                ParticipantProjectLink.participant_id == participant_id,
+            )
+        )
+        if participant is not None
+        else None
+    )
+    if moderator is not None and (link is None or link.added_by_moderator_id != moderator):
+        raise AppError(
+            "Put only the people you added on your tasks",
+            code="NOT_YOUR_PARTICIPANT",
+            status_code=422,
+        )
+    if participant is None or link is None or participant.deleted_at is not None:
         raise AppError(
             "Participant is not in this project", code="PARTICIPANT_NOT_IN_PROJECT", status_code=422
         )
@@ -506,15 +529,20 @@ def recording_mode_for(project: Project, asked: str | None) -> str:
 def create_task(
     db: Session, principal: Principal, project_id: uuid.UUID, data: TaskInput, ip: str | None
 ) -> Task:
-    project = get_manageable(db, principal, project_id, Perm.TASKS_ASSIGN)
+    project = get_manageable(db, principal, project_id, Perm.TASKS_VIEW)
+    # A moderator makes tasks from their own people, for themself (D-174; take_own_task).
+    own = makes_own_tasks(principal, project.id)
+    if not own and not principal.can_in_project(Perm.TASKS_ASSIGN, project.id):
+        raise forbidden()
     ensure_accepts_new_work(project)
     mode = recording_mode_for(project, data.recording_mode)
     if data.participant_a_id == data.participant_b_id:
         raise AppError(
             "Participant A and B must be different people", code="SAME_PARTICIPANT", status_code=422
         )
-    a = _project_participant(db, project.id, data.participant_a_id)
-    b = _project_participant(db, project.id, data.participant_b_id)
+    mine = principal.user_id if own else None
+    a = _project_participant(db, project.id, data.participant_a_id, mine)
+    b = _project_participant(db, project.id, data.participant_b_id, mine)
     require_agreed(db, project.id, [a, b], status_code=422)
     # Speaker details, conversations per speaker, each pair once (D-143): counted under a lock
     # held until this task is saved, so two at once cannot both take the last place.
@@ -820,6 +848,29 @@ def assign_moderator(
     task = get_task(db, principal, task_id)
     if not principal.can_in_project(Perm.TASKS_ASSIGN, task.project_id):
         raise forbidden()
+    return _assign_moderator(db, principal, task, user_id, reason, ip)
+
+
+def take_own_task(db: Session, principal: Principal, task_id: uuid.UUID, ip: str | None) -> Task:
+    """The moderator who made a task from their own people takes it at once (D-174)."""
+    task = db.get(Task, task_id)
+    if (
+        task is None
+        or task.created_by != principal.user_id
+        or not makes_own_tasks(principal, task.project_id)
+    ):
+        raise forbidden()
+    return _assign_moderator(db, principal, task, principal.user_id, None, ip)
+
+
+def _assign_moderator(
+    db: Session,
+    principal: Principal,
+    task: Task,
+    user_id: uuid.UUID,
+    reason: str | None,
+    ip: str | None,
+) -> Task:
     try:
         # Locked and read again (TASK-005): a cancel or a start made meanwhile is seen here.
         lock_task(db, task)

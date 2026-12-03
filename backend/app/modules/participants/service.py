@@ -8,6 +8,10 @@ Visibility tiers for a participant inside a project:
 - contact (phone number): participants.contact AND either participants.manage, or the project policy
   ASSIGNED_MODERATOR with the moderator assigned to an open task with them.
 Others see a masked phone ("......12") or nothing.
+
+A moderator adds people of their own (D-174, participants.add_own): the link remembers them, and
+in the project they see only their own people and those on their open tasks; a person who is
+theirs counts as assigned to them for the tiers above.
 """
 
 from __future__ import annotations
@@ -93,10 +97,17 @@ def moderator_assigned(
     participant_id: uuid.UUID,
     project_id: uuid.UUID,
     statuses: Collection[str] | None = None,
+    *,
+    ever: bool = False,
 ) -> bool:
     """The user moderates a task of the project with this participant: an open one (not approved,
-    rejected or cancelled), or one in `statuses` when given."""
-    status = Task.status.in_(statuses) if statuses is not None else Task.status.not_in(TERMINAL)
+    rejected or cancelled), one in `statuses` when given, or (`ever`) any task, closed ones too."""
+    if ever:
+        status = Task.id.is_not(None)
+    elif statuses is not None:
+        status = Task.status.in_(statuses)
+    else:
+        status = Task.status.not_in(TERMINAL)
     return bool(
         db.scalar(
             select(
@@ -133,6 +144,38 @@ def assigned_participants(db: Session, user_id: uuid.UUID, project_id: uuid.UUID
     return {pid for row in rows for pid in row}
 
 
+def sees_own_only(principal: Principal, project: Project) -> bool:
+    """A moderator who does not manage participants (D-174): in this project they list, open and
+    put on tasks only the people they added (and see those on their own open tasks)."""
+    return not principal.can_in_project(
+        Perm.PARTICIPANTS_MANAGE, project.id
+    ) and principal.can_in_project(Perm.PARTICIPANTS_ADD_OWN, project.id)
+
+
+def owned_participants(db: Session, user_id: uuid.UUID, project_id: uuid.UUID) -> set[uuid.UUID]:
+    """The people this moderator added to the project (D-174)."""
+    return set(
+        db.scalars(
+            select(ParticipantProjectLink.participant_id).where(
+                ParticipantProjectLink.project_id == project_id,
+                ParticipantProjectLink.added_by_moderator_id == user_id,
+            )
+        )
+    )
+
+
+def owns(db: Session, user_id: uuid.UUID, participant_id: uuid.UUID, project_id: uuid.UUID) -> bool:
+    return bool(
+        db.scalar(
+            select(ParticipantProjectLink.id).where(
+                ParticipantProjectLink.project_id == project_id,
+                ParticipantProjectLink.participant_id == participant_id,
+                ParticipantProjectLink.added_by_moderator_id == user_id,
+            )
+        )
+    )
+
+
 @dataclass(frozen=True)
 class Visibility:
     profile: bool
@@ -147,15 +190,18 @@ def visibility(
     participant_id: uuid.UUID,
     assigned_ids: set[uuid.UUID] | None = None,
 ) -> Visibility:
-    """`assigned_ids` (from assigned_participants) answers the moderator question for a whole
-    list at once; without it, one query answers it for this person."""
+    """`assigned_ids` (from assigned_participants, with the moderator's own people, D-174)
+    answers the moderator question for a whole list at once; without it, queries answer it for
+    this person."""
     manager = principal.can_in_project(Perm.PARTICIPANTS_MANAGE, project.id)
     if manager:
         assigned = False
     elif assigned_ids is not None:
         assigned = participant_id in assigned_ids
     else:
-        assigned = moderator_assigned(db, principal.user_id, participant_id, project.id)
+        assigned = moderator_assigned(db, principal.user_id, participant_id, project.id) or owns(
+            db, principal.user_id, participant_id, project.id
+        )
     profile = manager or assigned
     contact = principal.can_in_project(Perm.PARTICIPANTS_CONTACT, project.id) and (
         manager or (assigned and project.phone_visibility_policy == "ASSIGNED_MODERATOR")
@@ -207,6 +253,14 @@ def get_in_project(
     participant = db.get(Participant, participant_id)
     if participant is None or not _linked(db, project.id, participant.id):
         raise not_found("Participant")
+    # Another moderator's people are not there for a moderator (D-174), unless on a task of
+    # theirs (a closed one too: its page still names them, at the identity tier).
+    if (
+        sees_own_only(principal, project)
+        and not owns(db, principal.user_id, participant.id, project.id)
+        and not moderator_assigned(db, principal.user_id, participant.id, project.id, ever=True)
+    ):
+        raise not_found("Participant")
     if not principal.can_in_project(perm, project.id):
         raise forbidden()
     return project, participant
@@ -223,11 +277,15 @@ def list_participants(
 ) -> tuple[Project, list[Participant], int]:
     project = get_manageable(db, principal, project_id, Perm.PARTICIPANTS_VIEW)
     query = _in_project(project)
+    own_only = sees_own_only(principal, project)
+    if own_only:
+        # A moderator's own people only (D-174); they see their names.
+        query = query.where(ParticipantProjectLink.added_by_moderator_id == principal.user_id)
     if search and search.strip():
         term = search.strip()
         by_code = Participant.participant_code.icontains(term, autoescape=True)
         # Only people who may see names can search by name.
-        if principal.can_in_project(Perm.PARTICIPANTS_MANAGE, project.id):
+        if own_only or principal.can_in_project(Perm.PARTICIPANTS_MANAGE, project.id):
             query = query.where(
                 or_(by_code, Participant.display_label.icontains(term, autoescape=True))
             )
@@ -330,13 +388,14 @@ def refuse_duplicate_phone(
     existing = db.scalar(query)
     if existing is None:
         return
+    mine = ParticipantProjectLink.participant_id == existing.id
+    if principal.can(Perm.PARTICIPANTS_MANAGE):
+        mine = mine & in_projects(principal, ParticipantProjectLink.project_id)
+    else:
+        # A moderator is told only of their own people (D-174): anyone else's is someone hidden.
+        mine = mine & (ParticipantProjectLink.added_by_moderator_id == principal.user_id)
     visible = principal.is_super_admin or bool(
-        db.scalar(
-            select(ParticipantProjectLink.id).where(
-                ParticipantProjectLink.participant_id == existing.id,
-                in_projects(principal, ParticipantProjectLink.project_id),
-            )
-        )
+        db.scalar(select(ParticipantProjectLink.id).where(mine))
     )
     if not visible:
         if not hidden_too:
@@ -383,12 +442,19 @@ def refuse_duplicate_phone(
 
 
 def refuse_same_person(
-    db: Session, cipher: FieldCipher, project: Project, name: str, email: str
+    db: Session,
+    cipher: FieldCipher,
+    project: Project,
+    name: str,
+    email: str,
+    *,
+    moderator: uuid.UUID | None = None,
 ) -> None:
     """409 DUPLICATE_PARTICIPANT when the project already has someone (not removed) with this
     name and this email address, both compared without case (PART-05). The phone is optional, so
     it cannot be the only check; a family sharing one address (different names) is still allowed.
-    `email` is the address as clean_email gives it."""
+    `email` is the address as clean_email gives it. A `moderator` adding their own (D-174) is not
+    told the code of someone who is not theirs."""
     wanted = email.casefold()
     same_name = _in_project(project).where(
         # Both sides lower-cased by the database, so they follow the same rules.
@@ -398,6 +464,12 @@ def refuse_same_person(
     for existing in db.scalars(same_name.order_by(Participant.participant_code)):
         stored = existing.email_enc
         if stored is not None and cipher.decrypt(stored).casefold() == wanted:
+            if moderator is not None and not owns(db, moderator, existing.id, project.id):
+                raise AppError(
+                    "Someone with this name and email address is already in this project",
+                    code="DUPLICATE_PARTICIPANT",
+                    status_code=409,
+                )
             raise AppError(
                 f"Already in this project as {existing.participant_code}",
                 code="DUPLICATE_PARTICIPANT",
@@ -437,7 +509,12 @@ def create_participant(
     data: ParticipantInput,
     ip: str | None,
 ) -> Participant:
-    project = get_manageable(db, principal, project_id, Perm.PARTICIPANTS_MANAGE)
+    project = get_manageable(db, principal, project_id, Perm.PARTICIPANTS_VIEW)
+    # A moderator adds people of their own (D-174): theirs in this project, for them alone.
+    own = sees_own_only(principal, project)
+    if not own and not principal.can_in_project(Perm.PARTICIPANTS_MANAGE, project.id):
+        raise forbidden()
+    moderator = principal.user_id if own else None
     check_language(project, data.language_code, data.dialect)
     phone = normalize_phone(data.phone) if data.phone else None
     if phone:
@@ -455,13 +532,19 @@ def create_participant(
     # Every participant needs an email: the consent form reaches them by email (D-128). The same
     # name with the same address is someone already here (PART-05).
     email = clean_email(require_email(data.email))
-    refuse_same_person(db, cipher, project, participant.display_label, email)
+    refuse_same_person(db, cipher, project, participant.display_label, email, moderator=moderator)
     code = f"P{db.scalar(text("SELECT nextval('participant_code_seq')")):06d}"
     participant.participant_code = code
     _apply_phone(participant, settings, cipher, phone)
     participant.email_enc = cipher.encrypt(email)
     db.add(participant)
-    db.add(ParticipantProjectLink(participant_id=participant.id, project_id=project.id))
+    db.add(
+        ParticipantProjectLink(
+            participant_id=participant.id,
+            project_id=project.id,
+            added_by_moderator_id=moderator,
+        )
+    )
     audit.record(
         db,
         action="participant.created",
@@ -476,6 +559,7 @@ def create_participant(
             "has_phone": phone is not None,
             "has_email": bool(data.email),
             "speaker_details_complete": speakers.complete(participant, project),
+            "added_by_moderator": own,
         },
     )
     db.commit()

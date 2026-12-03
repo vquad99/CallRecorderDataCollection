@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from app.core.errors import forbidden
 from app.core.permissions import Perm, Role
 from app.db.paging import Page, PageNumber, PageSize
 from app.modules.audio_qc import service as audio_qc
@@ -292,13 +293,19 @@ def create_task(
         due_at=body.due_at,
     )
     ip = client_ip(request)
-    if body.moderator_id is not None:
+    # A moderator's own task is theirs (D-174): no one else may be named as its moderator.
+    own = service.makes_own_tasks(principal, body.project_id)
+    if own and body.moderator_id not in (None, principal.user_id):
+        raise forbidden()
+    if body.moderator_id is not None and not own:
         # Checked before the task exists, so a wrong choice never leaves a half-made task;
         # only someone who may add tasks here learns who is a moderator of the project.
         project = get_manageable(db, principal, body.project_id, Perm.TASKS_ASSIGN)
         service.require_member_with_role(db, project.id, body.moderator_id, Role.MODERATOR)
     task = service.create_task(db, principal, body.project_id, data, ip)
-    if body.moderator_id is not None:
+    if own:
+        task = service.take_own_task(db, principal, task.id, ip)
+    elif body.moderator_id is not None:
         task = service.assign_moderator(db, principal, task.id, body.moderator_id, None, ip)
     return detail(db, principal, task)
 

@@ -465,6 +465,7 @@ function ParticipantFormWindow({
   editing,
   languages,
   consentMode,
+  scans,
   rules,
   onSaved,
   close,
@@ -475,6 +476,8 @@ function ParticipantFormWindow({
   editing: work.Participant | null;
   languages: readonly Language[];
   consentMode: ConsentMode | undefined;
+  /** Adding someone takes their scans too (people who manage participants). */
+  scans: boolean;
   rules: SpeakerRules;
   onSaved: (message: string) => void;
   close: () => void;
@@ -507,7 +510,7 @@ function ParticipantFormWindow({
         initial={editing ? fieldsOf(editing) : EMPTY_PARTICIPANT}
         languages={languages}
         isNew={!editing}
-        consentMode={consentMode}
+        consentMode={scans ? consentMode : undefined}
         rules={rules}
         submitLabel={editing ? "Save changes" : "Add participant"}
         busy={busy !== null}
@@ -531,6 +534,7 @@ export function useParticipantWindows({
   languages,
   consentMode,
   rules = NO_PROJECT_RULES,
+  manager = true,
   onSaved,
 }: {
   projectId: string;
@@ -539,6 +543,9 @@ export function useParticipantWindows({
   consentMode?: ConsentMode | undefined;
   /** The project's speaker ages and needed details (D-145). */
   rules?: SpeakerRules;
+  /** Manages participants: false for a moderator with their own people (D-174), who adds them
+   * without their scans and sees no documents here. */
+  manager?: boolean;
   /** After an add, an edit or an upload, with what to tell the person ("P000003 added. Consent
    * form emailed."). */
   onSaved: (message: string) => void;
@@ -555,6 +562,7 @@ export function useParticipantWindows({
         editing={editing}
         languages={languages}
         consentMode={consentMode}
+        scans={manager}
         rules={rules}
         onSaved={onSaved}
         close={close}
@@ -576,6 +584,7 @@ export function useParticipantWindows({
           participantId={opened.participant.id}
           consentMode={consentMode}
           required={rules.required}
+          documents={manager}
           // An upload in the details reloads the list behind and says so (FEW-13).
           onChanged={() => onSaved(`Documents of ${code} updated.`)}
         />

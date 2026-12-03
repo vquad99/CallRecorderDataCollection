@@ -648,14 +648,16 @@ CASES: list[Case] = [
         "GET",
         P + "/participants",
         lambda e, s: f"/api/v1/projects/{s.project}/participants",
-        {SA, PA},  # the whole list: people who manage participants only (D-112)
+        # The whole list: people who manage participants (D-112); a moderator lists only the
+        # people they added (D-174; none here).
+        {SA, PA, MO, MO2},
         Perm.PARTICIPANTS_VIEW,
     ),
     case(
         "POST",
         P + "/participants",
         lambda e, s: f"/api/v1/projects/{s.project}/participants",
-        {SA, PA},
+        {SA, PA, MO, MO2},  # a moderator adds people of their own (D-174)
         Perm.PARTICIPANTS_VIEW,
         lambda e, s, who: {"display_label": f"Made by {who}", "language_code": "hi"},
     ),
@@ -781,7 +783,8 @@ CASES: list[Case] = [
         "GET",
         PP,
         lambda e, s: f"/api/v1/projects/{s.project}/participants/{s.participant}",
-        EVERY_MEMBER,
+        # Not another moderator: a person not theirs and on no task of theirs (D-174).
+        EVERY_MEMBER - {MO2},
         Perm.PARTICIPANTS_VIEW,
     ),
     case(
@@ -874,7 +877,8 @@ CASES: list[Case] = [
         "POST",
         "/api/v1/tasks",
         lambda e, s: "/api/v1/tasks",
-        {SA, PA},
+        # A moderator makes tasks from their own people only (D-174): these are not, 422.
+        {SA, PA, MO, MO2},
         Perm.TASKS_VIEW,
         lambda e, s, who: {
             "project_id": s.project,

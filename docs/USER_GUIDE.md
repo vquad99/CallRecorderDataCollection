@@ -19,7 +19,7 @@ Dates and times are in India time, written the Indian way, for example 17 Nov 20
 |---|---|---|
 | Super Admin | Everything: users, projects, settings | Dashboard, Projects, Tasks, Phone calls, Participants, Users, Settings, Payments, Audit log, System status |
 | Project Admin | Runs projects they belong to: participants, tasks, who records, who checks, downloads, payments | Dashboard, Projects, Tasks, Phone calls, Participants, Payments, Audit log |
-| Moderator | Records conversations on tasks given to them | Dashboard, Projects, Tasks, Phone calls |
+| Moderator | Adds their own participants, makes tasks from them, and records conversations on their tasks | Dashboard, Projects, Tasks, Phone calls, Participants |
 | QC Executive | Listens to recordings and approves or rejects them | Dashboard, Projects, Tasks |
 | Client Viewer | Sees the progress of their projects | Dashboard, Projects |
 | Participant | The person being recorded; has no login, uses a private link | (their own private page) |
@@ -841,6 +841,14 @@ payments. QC Executives see only the newest one.
 ---
 
 ## 7. Moderator: recording
+
+**Your own participants and tasks.** Open **Participants**, choose the project and click **Add
+participant**: the same form as the admins', without documents. The people you add are yours:
+only you and the project's admins see them, and other moderators never do. Click **View** to see
+everything about one of them. Then **Tasks** → **New task**: choose the project and two of your
+own people (only they are listed); there is no moderator to choose, as the task is yours and
+assigned to you as soon as it is made. People an admin added are not listed for you: the admins
+put them on tasks.
 
 1. Open **Tasks** and click your task.
 2. Click **Start session** (the highlighted box near the top).

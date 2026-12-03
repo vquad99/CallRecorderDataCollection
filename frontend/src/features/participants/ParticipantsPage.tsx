@@ -9,6 +9,7 @@ import { Fragment, useState } from "react";
 
 import { getProject, listAllProjects } from "../../api/projects";
 import * as work from "../../api/work";
+import { useAuth } from "../../auth/AuthContext";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { DataTable } from "../../components/DataTable";
 import { Button, IconButton } from "../../components/form/Button";
@@ -163,6 +164,10 @@ function BulkAdd({ projectId, onDone }: { projectId: string; onDone: () => void 
 }
 
 export function ParticipantsPage() {
+  // A moderator sees the people they added and adds more (D-174); the work on many at once, the
+  // documents, the emails and the edits are for the people who manage participants.
+  const { can } = useAuth();
+  const manager = can("participants.manage");
   // Every project the person can see, not only the newest 100 (PERF-09).
   const projects = useResource(() => listAllProjects(), []);
   const [projectId, setProjectId] = useState("");
@@ -209,6 +214,7 @@ export function ParticipantsPage() {
     projectId,
     languages,
     consentMode: mode,
+    manager,
     // The chosen project's speaker ages and needed details (D-145); none until it has loaded.
     ...(detail.state.status === "loaded" && detail.state.data
       ? { rules: speakerRulesOf(detail.state.data) }
@@ -262,17 +268,23 @@ export function ParticipantsPage() {
       <PageHeader
         id="participants-title"
         title="Participants"
-        lead="The people who record, project by project."
+        lead={
+          manager
+            ? "The people who record, project by project."
+            : "The people you added, project by project. Only you and the project's admins see them."
+        }
         actions={
           <>
-            <Button
-              variant="secondary"
-              icon="fileUp"
-              disabled={!projectId}
-              onClick={() => setBulkAdd(!bulkAdd)}
-            >
-              Add many
-            </Button>
+            {manager ? (
+              <Button
+                variant="secondary"
+                icon="fileUp"
+                disabled={!projectId}
+                onClick={() => setBulkAdd(!bulkAdd)}
+              >
+                Add many
+              </Button>
+            ) : null}
             <Button
               icon="userPlus"
               disabled={!projectId}
@@ -349,7 +361,7 @@ export function ParticipantsPage() {
             ))}
         </ul>
       ) : null}
-      {selected.length > 0 ? (
+      {manager && selected.length > 0 ? (
         <div className="card bulkbar" role="group" aria-label="Actions for selected participants">
           <strong>{selected.length} selected</strong>
           <Select
@@ -411,7 +423,11 @@ export function ParticipantsPage() {
         ) : (
           <EmptyState
             title="No participants"
-            message="Add one, or add many from a file, to get started."
+            message={
+              manager
+                ? "Add one, or add many from a file, to get started."
+                : "Add the people you will record. Only you and the project's admins see them."
+            }
           />
         )
       ) : null}
@@ -420,14 +436,16 @@ export function ParticipantsPage() {
           <DataTable>
             <thead>
               <tr>
-                <th scope="col">
-                  <input
-                    type="checkbox"
-                    aria-label="Select all on this page"
-                    checked={live.length > 0 && live.every((p) => selected.includes(p.id))}
-                    onChange={(e) => setSelected(e.target.checked ? live.map((p) => p.id) : [])}
-                  />
-                </th>
+                {manager ? (
+                  <th scope="col">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all on this page"
+                      checked={live.length > 0 && live.every((p) => selected.includes(p.id))}
+                      onChange={(e) => setSelected(e.target.checked ? live.map((p) => p.id) : [])}
+                    />
+                  </th>
+                ) : null}
                 <th scope="col">Code</th>
                 <th scope="col">Name</th>
                 <th scope="col">Contact</th>
@@ -441,16 +459,18 @@ export function ParticipantsPage() {
                 const answer = consentAnswer(p.consent_status, mode);
                 return (
                   <tr key={p.id}>
-                    <td>
-                      {p.deleted ? null : (
-                        <input
-                          type="checkbox"
-                          aria-label={`Select ${p.participant_code}`}
-                          checked={selected.includes(p.id)}
-                          onChange={() => toggle(p.id)}
-                        />
-                      )}
-                    </td>
+                    {manager ? (
+                      <td>
+                        {p.deleted ? null : (
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${p.participant_code}`}
+                            checked={selected.includes(p.id)}
+                            onChange={() => toggle(p.id)}
+                          />
+                        )}
+                      </td>
+                    ) : null}
                     <td className="mono">{p.participant_code}</td>
                     <td>
                       {p.display_label ?? <span className="muted">Hidden</span>}
@@ -491,17 +511,21 @@ export function ParticipantsPage() {
                             label="View"
                             onClick={() => windows.open({ kind: "details", participant: p })}
                           />
-                          <IconButton
-                            icon="history"
-                            label="Consent history"
-                            onClick={() => windows.open({ kind: "history", participant: p })}
-                          />
-                          <IconButton
-                            icon="fileText"
-                            label="Documents"
-                            onClick={() => windows.open({ kind: "documents", participant: p })}
-                          />
-                          {online && p.has_email && p.consent_status !== "GIVEN" ? (
+                          {manager ? (
+                            <>
+                              <IconButton
+                                icon="history"
+                                label="Consent history"
+                                onClick={() => windows.open({ kind: "history", participant: p })}
+                              />
+                              <IconButton
+                                icon="fileText"
+                                label="Documents"
+                                onClick={() => windows.open({ kind: "documents", participant: p })}
+                              />
+                            </>
+                          ) : null}
+                          {manager && online && p.has_email && p.consent_status !== "GIVEN" ? (
                             <IconButton
                               icon="mail"
                               label="Email consent form again"
@@ -512,11 +536,13 @@ export function ParticipantsPage() {
                               }
                             />
                           ) : null}
-                          <IconButton
-                            icon="pencil"
-                            label="Edit"
-                            onClick={() => windows.open({ kind: "edit", participant: p })}
-                          />
+                          {manager ? (
+                            <IconButton
+                              icon="pencil"
+                              label="Edit"
+                              onClick={() => windows.open({ kind: "edit", participant: p })}
+                            />
+                          ) : null}
                         </>
                       )}
                     </td>

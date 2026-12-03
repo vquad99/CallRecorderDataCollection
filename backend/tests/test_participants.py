@@ -87,8 +87,10 @@ def test_fields_shown_per_role_and_assignment(world: dict[str, Any], db: Any) ->
         seen = _view(world[name], pid, a["id"])
         assert (seen["display_label"], seen["phone"], seen["notes"]) == (None, None, None), name
         assert seen["participant_code"] == a["participant_code"]
-    unassigned = _view(world["mod"], pid, a["id"])
-    assert (unassigned["display_label"], unassigned["phone"]) == (None, None)
+    # An admin's person is not there for a moderator until they are on the moderator's task
+    # (D-174).
+    unassigned = world["mod"].get(f"/api/v1/projects/{pid}/participants/{a['id']}")
+    assert unassigned.status_code == 404, unassigned.text
 
     task = (
         world["pa"]

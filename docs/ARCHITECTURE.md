@@ -96,11 +96,13 @@ TA-ROLE-01 is generated from this table.
 | Project membership (`projects.members`) | F | O | - | - | - |
 | Create projects (`projects.create`) | F | - | - | - | - |
 | Edit project settings (`projects.manage`) | F | O | - | - | - |
-| Participant IDs, language, dialect (`participants.view`) | F | O | A | A (IDs) | S (IDs) |
+| Participant IDs, language, dialect (`participants.view`) | F | O | A, own people (D-174) | A (IDs) | S (IDs) |
 | Participant phone number (`participants.contact`) | F | O | A, if project policy allows | - | - |
 | Participant contact export (`participants.export`) | F | O, explicit grant | - | - | - |
 | Consent records (`consent.view`) | F | O | A | - | - |
 | Create / assign / reassign tasks (`tasks.assign`) | F | O | - | - | - |
+| Add participants of their own, seen by them and the project's admins only (`participants.add_own`, D-174) | F | - | O | - | - |
+| Make tasks for themself from their own participants (`tasks.create_own`, D-174) | F | - | O | - | - |
 | See tasks (`tasks.view`) | F | O | A | A | - |
 | Start / control calls (`calls.start`) | - | - | A | - | - |
 | End participant conference (`calls.end`) | F | O | A | - | - |

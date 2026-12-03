@@ -122,12 +122,22 @@ class ParticipantProjectLink(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "participant_project_links"
     __table_args__ = (
         UniqueConstraint("participant_id", "project_id", name="uq_participant_project_links_pair"),
+        Index(
+            "ix_participant_project_links_project_moderator",
+            "project_id",
+            "added_by_moderator_id",
+        ),
     )
     participant_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("participants.id", ondelete="RESTRICT"), nullable=False, index=True
     )
     project_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    # The moderator who added this person to this project (D-174): the person is theirs, seen and
+    # put on tasks by them only (and the project's admins). Empty: added by an admin, for admins.
+    added_by_moderator_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT")
     )
 
 
