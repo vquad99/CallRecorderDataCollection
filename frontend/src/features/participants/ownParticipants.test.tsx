@@ -38,7 +38,9 @@ describe("a moderator's own participants (D-174)", () => {
         "The people you added, project by project. Only you and the project's admins see them.",
       ),
     ).toBeInTheDocument();
-    const row = (await screen.findByText(PARTICIPANT.participant_code)).closest("tr")!;
+    const row = (await screen.findByText(PARTICIPANT.participant_code)).closest(
+      "tr",
+    ) as HTMLElement;
     expect(within(row).getByRole("button", { name: "View" })).toBeInTheDocument();
     for (const name of ["Edit", "Documents", "Consent history", "Email consent form again"])
       expect(within(row).queryByRole("button", { name })).toBeNull();
