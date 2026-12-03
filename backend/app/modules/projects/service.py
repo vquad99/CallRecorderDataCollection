@@ -129,7 +129,10 @@ def list_projects(
     status: str | None,
     page: int,
     page_size: int,
+    hide_archived: bool = False,
 ) -> tuple[list[Project], int]:
+    """`hide_archived` leaves archived projects out when no status is asked for: the Projects
+    page lists them in a view of their own (D-172). Pickers elsewhere still get every project."""
     if not principal.can(Perm.PROJECTS_VIEW):
         raise forbidden()
     query = visible_projects_query(principal)
@@ -143,6 +146,8 @@ def list_projects(
         )
     if status:
         query = query.where(Project.status == status)
+    elif hide_archived:
+        query = query.where(Project.status != "ARCHIVED")
     return paginate(
         db, query.order_by(Project.created_at.desc(), Project.code.desc()), page, page_size
     )

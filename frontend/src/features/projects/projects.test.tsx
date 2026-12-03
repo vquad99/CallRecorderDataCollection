@@ -1433,12 +1433,12 @@ describe("the project list", () => {
     fakeApi(
       signedInAs(["projects.view"], {
         "GET /api/v1/projects": (_body, url) =>
-          url.searchParams.get("status") === "ARCHIVED"
+          url.searchParams.get("status") === "COMPLETED"
             ? [200, { items: [], total: 0, page: 1, page_size: 25 }]
             : pages(_body, url),
       }),
     );
-    const router = renderAt("/projects?status=ARCHIVED");
+    const router = renderAt("/projects?status=COMPLETED");
     expect(await screen.findByRole("heading", { name: "No projects match" })).toBeVisible();
     expect(screen.getByText("Try another search or status.")).toBeInTheDocument();
     expect(screen.queryByText(/not a member/)).toBeNull();
@@ -1450,6 +1450,75 @@ describe("the project list", () => {
     expect(router.state.location.search).toBe("");
     expect(screen.getByLabelText("Status")).toHaveValue("");
     expect(within(filters).queryByRole("button", { name: "Clear filters" })).toBeNull();
+  });
+
+  it("leaves archived projects out and opens them from a small archive icon (D-172)", async () => {
+    const archivedOne = { ...project, id: "a1", code: "OLD0001", status: "ARCHIVED" };
+    const { calls } = fakeApi(
+      signedInAs(["projects.view", "projects.create"], {
+        "GET /api/v1/projects": (_body, url) =>
+          url.searchParams.get("status") === "ARCHIVED"
+            ? [200, { items: [archivedOne], total: 1, page: 1, page_size: 25 }]
+            : pages(_body, url),
+      }),
+    );
+    const router = renderAt("/projects");
+    expect(await screen.findByRole("link", { name: "PRJ0001" })).toBeInTheDocument();
+    const first = new URL(calls.at(-1)?.path ?? "", "http://x");
+    expect(first.searchParams.get("hide_archived")).toBe("true");
+    expect(first.searchParams.get("status")).toBeNull();
+    // Archived is not one of the statuses to filter by any more: it has its own view.
+    const statuses = within(screen.getByLabelText("Status")).getAllByRole("option");
+    expect(statuses.map((o) => o.textContent)).not.toContain("Archived");
+
+    // The icon sits with the page's buttons, before New project, and is named for a screen reader.
+    const icon = screen.getByRole("link", { name: "Archived projects" });
+    expect(icon).toHaveClass("icon-button");
+    expect(icon).toHaveAttribute("title", "Archived projects");
+    expect(icon.parentElement).toBe(
+      screen.getByRole("link", { name: "New project" }).parentElement,
+    );
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search" }), "OLD");
+    await waitFor(() =>
+      expect(new URLSearchParams(router.state.location.search).get("search")).toBe("OLD"),
+    );
+    await userEvent.click(screen.getByRole("link", { name: "Archived projects" }));
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Archived projects" }),
+    ).toBeVisible();
+    expect(await screen.findByRole("link", { name: "OLD0001" })).toBeInTheDocument();
+    const shown = new URL(calls.at(-1)?.path ?? "", "http://x");
+    expect(shown.searchParams.get("status")).toBe("ARCHIVED");
+    expect(shown.searchParams.get("hide_archived")).toBeNull();
+    expect(shown.searchParams.get("search")).toBe("OLD");
+    expect(screen.queryByLabelText("Status")).toBeNull();
+    expect(screen.queryByRole("link", { name: "New project" })).toBeNull();
+    expect(new URLSearchParams(router.state.location.search).get("archived")).toBe("1");
+
+    await userEvent.click(screen.getByRole("link", { name: "Back to projects" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
+    expect(new URLSearchParams(router.state.location.search).get("archived")).toBeNull();
+    // Back in the browser returns to the archived view, as the address keeps it.
+    await act(() => router.navigate(-1));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Archived projects" }),
+    ).toBeVisible();
+  });
+
+  it("says when there are no archived projects, and opens that view from an old address", async () => {
+    fakeApi(
+      signedInAs(["projects.view"], {
+        "GET /api/v1/projects": (_body, url) =>
+          url.searchParams.get("status") === "ARCHIVED"
+            ? [200, { items: [], total: 0, page: 1, page_size: 25 }]
+            : pages(_body, url),
+      }),
+    );
+    renderAt("/projects?status=ARCHIVED");
+    expect(await screen.findByRole("heading", { name: "No archived projects" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "Archived projects" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Back to projects" })).toBeInTheDocument();
   });
 
   it("titles the page without an icon tile and lists plain codes (UXA-14)", async () => {

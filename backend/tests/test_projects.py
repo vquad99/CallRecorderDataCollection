@@ -344,6 +344,34 @@ def test_lifecycle_rules_and_archived_projects_take_no_new_work(admin: Api, db: 
     assert status("ACTIVE", "Client asked for more").json()["status"] == "ACTIVE"
 
 
+def test_the_list_can_leave_archived_projects_out(admin: Api, db: Any, new_api: Any) -> None:
+    """D-172: the Projects page asks for the list without archived projects and shows those in a
+    view of its own. Without the flag (pickers on other pages) every project still comes back,
+    and a status asked for wins over the flag. A Project Admin still sees only their own."""
+    live = make_project(db, "LIVE")
+    make_project(db, "DONE", "COMPLETED")
+    old = make_project(db, "OLD", "ARCHIVED")
+
+    def codes(api: Api, **params: str) -> list[str]:
+        return sorted(p["code"] for p in api.get("/api/v1/projects", params=params).json()["items"])
+
+    assert codes(admin) == ["DONE", "LIVE", "OLD"]
+    assert codes(admin, hide_archived="true") == ["DONE", "LIVE"]
+    assert admin.get("/api/v1/projects", params={"hide_archived": "true"}).json()["total"] == 2
+    assert codes(admin, hide_archived="false") == ["DONE", "LIVE", "OLD"]
+    assert codes(admin, status="ARCHIVED") == ["OLD"]
+    assert codes(admin, status="ARCHIVED", hide_archived="true") == ["OLD"]
+    assert codes(admin, status="COMPLETED", hide_archived="true") == ["DONE"]
+    assert codes(admin, search="ol", hide_archived="true") == []
+    assert admin.get("/api/v1/projects", params={"hide_archived": "maybe"}).status_code == 422
+
+    make_user(db, "pa@example.org", ["PROJECT_ADMIN"], projects=[live, old])
+    pa: Api = new_api()
+    pa.login("pa@example.org")
+    assert codes(pa, hide_archived="true") == ["LIVE"]
+    assert codes(pa, status="ARCHIVED") == ["OLD"]
+
+
 def test_project_isolation_between_project_admins(db: Any, new_api: Any) -> None:
     mine, other = make_project(db, "MINE"), make_project(db, "OTHER")
     make_user(db, "pa@example.org", ["PROJECT_ADMIN"], projects=[mine])

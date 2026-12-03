@@ -2041,6 +2041,20 @@ fieldset.field legend {
 .icon-button + .icon-button {
   margin-left: 2px;
 }
+/* A small icon among a page's buttons (the way to the archived projects, D-172): framed like a
+   secondary button and as tall as one, and never stretched across a phone's row. */
+.page-header > .actions > .icon-button {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-color: var(--border-strong);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(16 24 40 / 0.05);
+}
+.page-header > .actions > .icon-button:hover {
+  border-color: var(--k-500);
+  background: var(--k-100);
+}
 /* Narrow screens: a table scrolls sideways rather than wrapping words in its cells. On a phone
    every button, box, tick or choice and row action is at least 40 px tall to tap (D-158). */
 @media (max-width: 640px) {

@@ -273,11 +273,18 @@ def list_projects(
     db: DbSession,
     search: Annotated[str | None, Query(max_length=200)] = None,
     status: Status | None = None,
+    hide_archived: bool = False,
     page: PageNumber = 1,
     page_size: PageSize = 25,
 ) -> ProjectPage:
     items, total = service.list_projects(
-        db, principal, search=search, status=status, page=page, page_size=page_size
+        db,
+        principal,
+        search=search,
+        status=status,
+        hide_archived=hide_archived,
+        page=page,
+        page_size=page_size,
     )
     return ProjectPage(
         items=[summary(p) for p in items], total=total, page=page, page_size=page_size

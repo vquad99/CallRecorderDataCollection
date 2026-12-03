@@ -243,6 +243,10 @@ confirm; archiving or reopening also needs a reason.
 An archived project is read only: its **Overview**, **Rules**, **Audio rules**, **Languages** and
 **Retention** say **Read only. Reopen the project to change it.** Its team can still be changed.
 
+Archived projects are not in the project list. To see them, click the small archive icon beside
+**New project** (its name, **Archived projects**, shows when you point at it). That opens
+**Archived projects**, with a search; open one to reopen it, or click **Back to projects**.
+
 The project list keeps its search, status and page in the address: open a project and use the
 browser's Back button to come back to the same list. When nothing matches, the list says **No
 projects match** and offers **Clear filters**.

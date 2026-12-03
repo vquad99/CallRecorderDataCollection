@@ -1,13 +1,14 @@
 // Projects the user can see (PROJ-001, PROJ-012). The search, the status and the page live in the
 // address (?search=...&status=ACTIVE&page=2), so opening a project and coming back with the
-// browser's Back button keeps them (FEA-07), as on the Tasks page.
+// browser's Back button keeps them (FEA-07), as on the Tasks page. Archived projects are left out
+// of the list; a small archive icon opens them in a view of their own, ?archived=1 (D-172).
 import { useEffect, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 
 import { listProjects } from "../../api/projects";
 import { useAuth } from "../../auth/AuthContext";
 import { DataTable } from "../../components/DataTable";
-import { Button } from "../../components/form/Button";
+import { Button, IconButton } from "../../components/form/Button";
 import { Select } from "../../components/form/Select";
 import { TextField } from "../../components/form/TextField";
 import { Icon } from "../../components/Icon";
@@ -22,6 +23,15 @@ import { labelFor, MODE_LABELS, PROJECT_STATUS_LABELS } from "../../lib/labels";
 
 const PAGE_SIZE = 25;
 
+/** The address of one view of the list, keeping what is searched. */
+const listAddress = (archived: boolean, search: string) => {
+  const next = new URLSearchParams();
+  if (archived) next.set("archived", "1");
+  if (search) next.set("search", search);
+  const query = next.toString();
+  return query ? `/projects?${query}` : "/projects";
+};
+
 export function ProjectsPage() {
   const { can } = useAuth();
   // Set by New project after a save (D-084); kept while the list is filtered.
@@ -29,7 +39,9 @@ export function ProjectsPage() {
   const [created] = useState(handed);
   const [params, setParams] = useSearchParams();
   const search = params.get("search") ?? "";
-  const status = params.get("status") ?? "";
+  // An old address with ?status=ARCHIVED opens the archived view too.
+  const archived = params.get("archived") === "1" || params.get("status") === "ARCHIVED";
+  const status = archived ? "" : (params.get("status") ?? "");
   const page = Math.max(1, Math.trunc(Number(params.get("page") ?? "1")) || 1);
   /** Change filters in the address; any change of filter starts again at page 1. */
   const setFilter = (patch: Record<string, string>) =>
@@ -56,32 +68,51 @@ export function ProjectsPage() {
     () =>
       listProjects({
         search: search || undefined,
-        status: status || undefined,
+        status: archived ? "ARCHIVED" : status || undefined,
+        hide_archived: archived || status ? undefined : "true",
         page,
         page_size: PAGE_SIZE,
       }),
-    [search, status, page],
+    [search, status, archived, page],
   );
   const filtered = search !== "" || status !== "";
   const clearFilters = () => {
     setTyped("");
     setFilter({ search: "", status: "" });
   };
+  const statusOptions = Object.entries(PROJECT_STATUS_LABELS)
+    .filter(([value]) => value !== "ARCHIVED")
+    .map(([value, label]) => ({ value, label }));
 
   return (
     <section aria-labelledby="projects-title" className="stack">
-      {/* New project in the page's buttons, so on a phone it is a full row as on every page (D-159). */}
+      {/* New project in the page's buttons, so on a phone it is a full row as on every page (D-159).
+          Beside it, small, the way to the archived projects and back (D-172). */}
       <PageHeader
         id="projects-title"
-        title="Projects"
-        lead="Your projects and their status. Open one to manage it."
+        title={archived ? "Archived projects" : "Projects"}
+        lead={
+          archived
+            ? "Closed projects, read only. Open one to reopen it."
+            : "Your projects and their status. Open one to manage it."
+        }
         actions={
-          can("projects.create") ? (
-            <Link className="button button--primary" to="/projects/new">
-              <Icon name="plus" size={16} weight="bold" />
-              New project
+          archived ? (
+            <Link className="button button--secondary" to={listAddress(false, search)}>
+              <Icon name="previous" size={16} />
+              Back to projects
             </Link>
-          ) : null
+          ) : (
+            <>
+              <IconButton icon="archive" label="Archived projects" to={listAddress(true, search)} />
+              {can("projects.create") ? (
+                <Link className="button button--primary" to="/projects/new">
+                  <Icon name="plus" size={16} weight="bold" />
+                  New project
+                </Link>
+              ) : null}
+            </>
+          )
         }
       />
       <SuccessNotice message={created} />
@@ -93,15 +124,14 @@ export function ProjectsPage() {
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
         />
-        <Select
-          label="Status"
-          value={status}
-          onChange={(e) => setFilter({ status: e.target.value })}
-          options={[
-            { value: "", label: "All" },
-            ...Object.entries(PROJECT_STATUS_LABELS).map(([value, label]) => ({ value, label })),
-          ]}
-        />
+        {archived ? null : (
+          <Select
+            label="Status"
+            value={status}
+            onChange={(e) => setFilter({ status: e.target.value })}
+            options={[{ value: "", label: "All" }, ...statusOptions]}
+          />
+        )}
         {filtered || typed !== "" ? (
           <Button variant="secondary" icon="filterX" onClick={clearFilters}>
             Clear filters
@@ -112,7 +142,15 @@ export function ProjectsPage() {
       {state.status === "failed" ? <ErrorState error={state.error} onRetry={reload} /> : null}
       {state.status === "loaded" && state.data.items.length === 0 ? (
         filtered ? (
-          <EmptyState title="No projects match" message="Try another search or status." />
+          <EmptyState
+            title="No projects match"
+            message={archived ? "Try another search." : "Try another search or status."}
+          />
+        ) : archived ? (
+          <EmptyState
+            title="No archived projects"
+            message="A project you archive shows here, out of the main list."
+          />
         ) : can("projects.create") ? (
           <EmptyState
             title="No projects yet"
