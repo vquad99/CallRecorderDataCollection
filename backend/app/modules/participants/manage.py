@@ -28,7 +28,7 @@ from app.core.permissions import Perm
 from app.core.storage import ObjectStorage
 from app.modules.auth.deps import Principal
 from app.modules.auth.security import FieldCipher
-from app.modules.participants import consent, service, speakers
+from app.modules.participants import consent, payment, service, speakers
 from app.modules.participants.models import ParticipantPortalLink
 from app.modules.projects.models import Project
 from app.modules.projects.service import get_manageable
@@ -44,7 +44,18 @@ MAX_DIALECT = 100
 ROW_NOT_SAVED = "This row could not be saved: a value is too long or not valid"
 # The speaker details (D-143) after the first six; `district` is the native district.
 SPEAKER_COLUMNS = tuple(name for name in speakers.FIELDS if name != "district")
-COLUMNS = ("name", "phone", "email", "language", "dialect", "district", *SPEAKER_COLUMNS)
+# Bank details and UPI ID (D-176), after the speaker details.
+PAYMENT_COLUMNS = ("account_holder", "account_number", "ifsc", "upi_id")
+COLUMNS = (
+    "name",
+    "phone",
+    "email",
+    "language",
+    "dialect",
+    "district",
+    *SPEAKER_COLUMNS,
+    *PAYMENT_COLUMNS,
+)
 ALREADY_AGREED = "Already agreed: no form sent"
 DETAILS_MISSING = "speaker details missing: add them with Edit before making tasks"
 _LANGUAGE = re.compile(r"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$")
@@ -75,13 +86,15 @@ def import_csv(
     ip: str | None,
 ) -> list[RowResult]:
     """Check every row; with confirm, create the rows that passed. Header: name,phone,email,
-    language,dialect[,district and the speaker details] (phone, dialect and the speaker details
-    may be empty; email may not, D-128). A speaker detail that is given is checked as on the form
-    (D-143), an age against the project's speaker ages (D-145); a row without the details the
-    project needs is added, and its result says they are missing. The check finds what Add would
-    refuse (PART-05): a phone number someone already has, someone already in the project (same
-    name and email), and a person or number repeated in the file. Each added row is saved on its
-    own, so one that cannot be saved never undoes the others (PART-06)."""
+    language,dialect[,district, the speaker details, account_holder,account_number,ifsc,upi_id]
+    (phone, dialect and the speaker details may be empty; email may not, D-128; the bank details
+    or a UPI ID may not when the project needs them, D-176). A speaker detail that is given is
+    checked as on the form (D-143), an age against the project's speaker ages (D-145); a row
+    without the speaker details the project needs is added, and its result says they are missing.
+    The check finds what Add would refuse (PART-05): a phone number someone already has, someone
+    already in the project (same name and email), and a person or number repeated in the file.
+    Each added row is saved on its own, so one that cannot be saved never undoes the others
+    (PART-06)."""
     project = get_manageable(db, principal, project_id, Perm.PARTICIPANTS_MANAGE)
     rows = read_rows(
         text,
@@ -128,6 +141,8 @@ def import_csv(
             details = speakers.clean_all(given)
             age = details.get("age")
             speakers.check_age(project, age if isinstance(age, int) else None)
+            paid = payment.clean(*(row.get(column, "") for column in PAYMENT_COLUMNS))
+            payment.require(paid, project)
             ready, added = "Ready to add", "Added"
             if speakers.missing(details, project):
                 ready, added = f"{ready} ({DETAILS_MISSING})", f"{added} ({DETAILS_MISSING})"
@@ -154,6 +169,7 @@ def import_csv(
                     notes="",
                     email=row.get("email") or None,
                     speaker=given,
+                    payment=paid,
                 ),
                 ip,
             )

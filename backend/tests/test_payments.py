@@ -18,10 +18,12 @@ from sqlalchemy import select, update
 
 from app.modules.audit.models import AuditLog
 from app.modules.auth.models import User
+from app.modules.auth.security import FieldCipher
+from app.modules.participants import payment
 from app.modules.participants.models import Participant
 from app.modules.recordings.models import AudioAsset, Recording
 from app.modules.tasks.models import Task, TaskStatusHistory
-from tests.conftest import Api, make_project, make_user
+from tests.conftest import TEST_FERNET_KEY, Api, make_project, make_user
 
 pytestmark = pytest.mark.db
 
@@ -277,14 +279,35 @@ def test_the_spreadsheets_add_up_and_are_safe_to_open(pay: dict[str, Any]) -> No
         ["PAYTWO", "mo", "1", "3.33", "3.35", "11.16"],
         ["Total", "", "3", "17.33", "", "39.16"],
     ]
+    # Each participant's bank details and UPI ID, to pay from (D-176); empty when not given.
+    bina = payment.clean("=Bina K", "123456789012", "SBIN0001234", "bina@ybl")
+    pay["db"].execute(
+        update(Participant)
+        .where(Participant.participant_code == "P900002")
+        .values(payment_enc=payment.seal(FieldCipher(TEST_FERNET_KEY), bina))
+    )
+    pay["db"].commit()
     people = pay["sa"].get(
         "/api/v1/payments/participants/export", params={"project_id": str(pay["p2"].id)}
     )
     rows = list(csv.reader(io.StringIO(people.content.decode("utf-8-sig"))))
+    assert rows[0][-4:] == ["account_holder", "account_number", "ifsc", "upi_id"]
     assert rows[1:] == [
-        ["PAYTWO", "P900002", "Bina", "2", "4.67", "", "No rate set"],
-        ["PAYTWO", "P900003", "Chitra", "2", "4.67", "", "No rate set"],
-        ["Total", "", "", "4", "9.34", "", "0.00"],
+        [
+            "PAYTWO",
+            "P900002",
+            "Bina",
+            "2",
+            "4.67",
+            "",
+            "No rate set",
+            "'=Bina K",
+            "123456789012",
+            "SBIN0001234",
+            "bina@ybl",
+        ],
+        ["PAYTWO", "P900003", "Chitra", "2", "4.67", "", "No rate set", "", "", "", ""],
+        ["Total", "", "", "4", "9.34", "", "0.00", "", "", "", ""],
     ]
     assert 'filename="payments_participants_PAYTWO_' in people.headers["content-disposition"]
     downloads = pay["db"].scalars(

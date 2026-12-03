@@ -39,7 +39,7 @@ from app.modules.audit import service as audit
 from app.modules.audit.models import AuditLog
 from app.modules.auth.deps import Principal, in_projects
 from app.modules.auth.security import FieldCipher
-from app.modules.participants import speakers
+from app.modules.participants import payment, speakers
 from app.modules.participants.models import (
     ADDRESS_PROOF,
     ConsentRecord,
@@ -48,6 +48,7 @@ from app.modules.participants.models import (
     ParticipantPortalLink,
     ParticipantProjectLink,
 )
+from app.modules.participants.payment import PaymentDetails
 from app.modules.projects.models import Project
 from app.modules.projects.service import get_manageable
 from app.modules.tasks.models import Task, TaskAssignment
@@ -327,6 +328,9 @@ class ParticipantInput:
     # Speaker details given, by field name (speakers.FIELDS, the native district as `district`),
     # as typed; checked here. On a correction, a field left out keeps its stored value (D-143).
     speaker: Mapping[str, object] = field(default_factory=dict)
+    # Bank details and UPI ID, checked (payment.clean). On a correction, None keeps the stored
+    # ones (D-176).
+    payment: PaymentDetails | None = None
 
 
 def _apply_speaker(p: Participant, given: Mapping[str, object], project: Project) -> list[str]:
@@ -537,6 +541,10 @@ def create_participant(
     participant.participant_code = code
     _apply_phone(participant, settings, cipher, phone)
     participant.email_enc = cipher.encrypt(email)
+    # Bank details or a UPI ID, when the project needs them to pay the person (D-176).
+    details = data.payment or PaymentDetails()
+    payment.require(details, project)
+    participant.payment_enc = payment.seal(cipher, details)
     db.add(participant)
     db.add(
         ParticipantProjectLink(
@@ -560,6 +568,7 @@ def create_participant(
             "has_email": bool(data.email),
             "speaker_details_complete": speakers.complete(participant, project),
             "added_by_moderator": own,
+            "has_payment_details": not details.empty,
         },
     )
     db.commit()
@@ -716,6 +725,14 @@ def correct_participant(
                 )
                 .values(revoked_at=datetime.now(UTC))
             )
+    # Bank details and UPI ID: not sent = keep; otherwise replace. In a project that needs them,
+    # someone saved without them gets them with their next correction, as the email (D-176).
+    stored = payment.read(cipher, participant.payment_enc)
+    details = stored if data.payment is None else data.payment
+    payment.require(details, project)
+    payment_changed = details != stored
+    if payment_changed:
+        participant.payment_enc = payment.seal(cipher, details)
     audit.record(
         db,
         action="participant.corrected",
@@ -728,6 +745,8 @@ def correct_participant(
         after={
             **after,
             "email_changed": email_changed,
+            # That the bank details or UPI ID changed, never their values (D-176).
+            "payment_details_changed": payment_changed,
             # Which speaker details changed (the native district as `district`), not their
             # values (D-143).
             "speaker_details_changed": speaker_changed,
@@ -782,6 +801,7 @@ def delete_participant(
     participant.notes = ""
     participant.phone_e164_enc = participant.phone_hash = participant.phone_hint = None
     participant.email_enc = None
+    participant.payment_enc = None
     _apply_speaker(participant, dict.fromkeys(speakers.FIELDS), project)  # personal too (D-143)
     participant.deleted_at = datetime.now(UTC)
     participant.deleted_by = principal.user_id

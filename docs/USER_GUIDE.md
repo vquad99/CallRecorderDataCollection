@@ -321,6 +321,10 @@ browser tab asks too.
   - **Speaker details needed before a task**: a box for each speaker detail, grouped as on the
     participant form. All are ticked at the start. **Add participant** asks for the ticked ones
     (marked *), and a task is made only for people who have them; the others may stay empty.
+  - **Bank details or UPI ID needed for each participant**: ticked at the start. **Add
+    participant** (and **Add many**) then needs the bank account or a UPI ID for each person, to
+    pay them. Someone added before gives them at their next **Edit**. Untick it when this project
+    pays people another way.
 - **Consent**: how participants give consent, chosen on **New project** and shown here; it
   cannot change (for the other way, make another project). One of two:
   - **Online (participant agrees on their personal page)**: the platform emails each person the
@@ -551,6 +555,14 @@ as no effective speech and the page says how many.
   filled in; a wrong age or PIN code is named under its box. A line beside the button says what
   it waits for (**Still to fill: Email address, Age, ...**) or **Correct the fields marked in
   red.**
+- **Payment details**, to pay the person: **Account holder name**, **Account number** and **IFSC
+  code** (all three together), and/or a **UPI ID** (like `name@okaxis`). The account number has 9
+  to 18 digits; the IFSC code has 11 characters, like `SBIN0001234`. When the project's **Rules**
+  say so (at the start they do), the bank details or a UPI ID is needed: the line beside the
+  button says **Still to fill: Bank details or UPI ID**. They are stored encrypted and never
+  written in the **Audit log**. The project's admins and the moderator who added the person see
+  them in full (in **View**, under **Payment details**); another moderator with a task with them
+  sees only the account's last 4 digits and the UPI ID's bank.
 - **Documents** (PDF, JPEG or PNG, at most 10 MB each):
   - **Signed consent form (scan, optional)**: only in a project whose **Consent** is a signed
     paper form. Without it, the moderator photographs the form when the session starts.
@@ -591,10 +603,11 @@ before). The dashboard can be filtered by it.
 **Add many**: paste or choose a file whose first line is
 
 ```
-name,phone,email,language,dialect,district,age,gender,current_state,current_district,current_pincode,native_state,native_pincode,native_language,education,education_medium,recording_state,recording_district,recording_pincode
+name,phone,email,language,dialect,district,age,gender,current_state,current_district,current_pincode,native_state,native_pincode,native_language,education,education_medium,recording_state,recording_district,recording_pincode,account_holder,account_number,ifsc,upi_id
 ```
 
-`district` is the native district. Every row needs an email. The speaker details may be left out
+`district` is the native district. The last four columns are the payment details; where the
+project needs them, a row without the bank details or a UPI ID fails. Every row needs an email. The speaker details may be left out
 or empty, but such a row says **speaker details missing**: add them with **Edit** before making a
 task with that person. Write `gender` as `male` or `female`; `education` as `primary`,
 `secondary`, `higher_secondary`, `diploma`, `bachelors`, `masters`, `phd` or `other`;
@@ -1226,7 +1239,9 @@ minutes have no rate.
 A long list shows 50 rows a page (**Previous**, **Next**); the **Total** line and **Download CSV**
 always cover every row. A new choice or search starts again at the first page.
 
-**Download CSV** saves the tab as a spreadsheet with the same rows and a **Total** line.
+**Download CSV** saves the tab as a spreadsheet with the same rows and a **Total** line. The
+Participants file also has each person's **account_holder**, **account_number**, **ifsc** and
+**upi_id**, to pay from (empty when not given).
 
 Moderators, QC Executives and Client Viewers do not see payments.
 

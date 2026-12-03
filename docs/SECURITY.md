@@ -55,6 +55,9 @@ SEC-*, AUTH-*, ROLE-*, STOR-*, TEL-012..013, TEL-035, PWA-004, PWA-007, OPS-003.
 - Collect only what the project needs (PART-010).
 - Phone numbers encrypted at application level, keyed hash for duplicate detection, masked unless
   the caller may see contact details (PART-008, D-035, D-036).
+- Bank details and UPI IDs encrypted at application level, never in the audit log; whole only for
+  the project's admins, the moderator who added the person and the Payments download, the last
+  four digits for others who see the person (D-176). Key rotation re-encrypts them.
 - Consent records separate from profiles, readable only by permitted roles (PART-006, SEC-010).
 - Exports exclude phone numbers by default; including personal data needs an explicit grant and is
   audited (EXP-004).

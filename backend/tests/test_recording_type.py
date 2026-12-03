@@ -125,11 +125,16 @@ _PHONES = count(10)
 
 
 def _people(api: Api, project_id: Any, tag: str, n: int = 2) -> list[str]:
-    """People who agreed, with complete details and a phone number each."""
+    """People who agreed, with complete details, a phone number and a UPI ID each (a project
+    made through the API needs one, D-176)."""
     return [
-        make_participant(api, project_id, f"{tag}{i}", phone=f"+9198765432{next(_PHONES):02d}")[
-            "id"
-        ]
+        make_participant(
+            api,
+            project_id,
+            f"{tag}{i}",
+            phone=f"+9198765432{next(_PHONES):02d}",
+            payment={"upi_id": f"{tag.lower()}{i}@ybl"},
+        )["id"]
         for i in range(n)
     ]
 

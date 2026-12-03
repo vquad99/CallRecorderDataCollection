@@ -82,6 +82,7 @@ test("a moderator calls, confirms both people, closes the call and sends the rec
         phone: number,
         email: `${label.toLowerCase()}.${code.toLowerCase()}@example.org`,
         ...SPEAKER_DETAILS,
+        upi_id: `${label.toLowerCase()}.${code.toLowerCase()}@ybl`, // D-176
       },
     );
     await agree(admin, project.id, made.id);
@@ -271,7 +272,14 @@ test("a moderator calls, confirms both people, closes the call and sends the rec
     await row.getByRole("button", { name: "View" }).click();
     const panel = admin.getByRole("dialog", { name: "Participant details" });
     await expect(panel.getByRole("heading", { name: "Sessions" })).toBeVisible();
-    for (const title of ["Profile", "Work in this project", "Personal link", "Consent form"]) {
+    // D-176: the bank details or UPI ID, whole for the admin.
+    for (const title of [
+      "Profile",
+      "Work in this project",
+      "Payment details",
+      "Personal link",
+      "Consent form",
+    ]) {
       await expect(panel.getByRole("heading", { name: title, exact: true })).toBeVisible();
     }
     await expect(panel).toContainText(`Asha ${code}`);

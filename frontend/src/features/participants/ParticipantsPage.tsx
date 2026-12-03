@@ -32,16 +32,16 @@ import { DocumentBadges } from "./Documents";
 import { DetailsMissing } from "./ParticipantDetails";
 import { useParticipantWindows } from "./ParticipantEditor";
 
-// The file's columns: who they are, then the speaker details (D-143); `district` is the native
-// district.
+// The file's columns: who they are, then the speaker details (D-143), then the bank details and
+// UPI ID (D-176); `district` is the native district.
 const COLUMNS =
   "name,phone,email,language,dialect,district,age,gender,current_state,current_district," +
   "current_pincode,native_state,native_pincode,native_language,education,education_medium," +
-  "recording_state,recording_district,recording_pincode";
+  "recording_state,recording_district,recording_pincode,account_holder,account_number,ifsc,upi_id";
 const SAMPLE =
   `${COLUMNS}\n` +
   "Asha Naik,+919876543210,asha@example.org,kok,,Salcete,34,female,Goa,North Goa,403001,Goa," +
-  "403601,Konkani,bachelors,english,Goa,North Goa,403001\n";
+  "403601,Konkani,bachelors,english,Goa,North Goa,403001,,,,asha@okaxis\n";
 /** The columns as shown: the line may break after any comma, so it never runs past its section
  * (D-158). */
 const COLUMNS_SHOWN = COLUMNS.split(",").map((column, i) => (
@@ -217,7 +217,10 @@ export function ParticipantsPage() {
     manager,
     // The chosen project's speaker ages and needed details (D-145); none until it has loaded.
     ...(detail.state.status === "loaded" && detail.state.data
-      ? { rules: speakerRulesOf(detail.state.data) }
+      ? {
+          rules: speakerRulesOf(detail.state.data),
+          paymentRequired: detail.state.data.payment_details_required,
+        }
       : {}),
     onSaved: (text) => {
       setMessage(text);

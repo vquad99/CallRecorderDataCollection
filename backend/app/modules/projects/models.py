@@ -160,6 +160,10 @@ class Project(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # project (empty = no limit), and each pair of speakers only once.
     max_conversations_per_speaker: Mapped[int | None] = mapped_column(Integer, server_default="3")
     unique_pairs: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    # Each person added needs bank details or a UPI ID, to be paid (D-176, participants/payment.py).
+    payment_details_required: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true")
+    )
     # A task given to a moderator and not recorded after this many hours is taken back, to be given
     # to someone else (D-168, tasks/service.take_back_overdue). Empty = never. A project made
     # before the rule has it empty until someone sets it.

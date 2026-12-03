@@ -178,6 +178,9 @@ class ProjectInput:
     # ONLINE or UPLOAD (D-144): how participants give consent, chosen when the project is made
     # and fixed after (D-173). None makes a new project ONLINE and keeps a project's own.
     consent_mode: str | None = None
+    # Each person added needs bank details or a UPI ID (D-176). None makes a new project need them
+    # and keeps a project's own.
+    payment_details_required: bool | None = None
     # Speaker rules (D-145): the ages the project takes and the speaker details a person needs
     # before a task (participants/speakers.py). People already in the project keep their
     # details; the rules are checked when someone joins, is corrected or is put on a task.
@@ -244,6 +247,7 @@ _KEPT_WHEN_LEFT_OUT: dict[str, Callable[[Any], object]] = {
     "consent_mode": _one_of(CONSENT_MODES),
     # 0 is "never", stored as empty (D-168).
     "task_hold_hours": lambda hours: hours or None,
+    "payment_details_required": bool,
 }
 # Long settings an audit entry carries only when they changed.
 _AUDITED_WHEN_CHANGED = (
@@ -354,6 +358,7 @@ def _snapshot(p: Project) -> dict[str, object]:
         "unique_pairs": p.unique_pairs,
         "task_hold_hours": p.task_hold_hours,
         "consent_mode": p.consent_mode,
+        "payment_details_required": p.payment_details_required,
         "speaker_min_age": p.speaker_min_age,
         "speaker_max_age": p.speaker_max_age,
         "required_speaker_details": list(p.required_speaker_details),
@@ -429,6 +434,7 @@ def create_project(
         "audio_name_pattern": delivery.DEFAULT_AUDIO_NAME_PATTERN,
         "task_hold_hours": DEFAULT_TASK_HOLD_HOURS,
         "consent_mode": "ONLINE",
+        "payment_details_required": True,
         **_values(data),
     }
     for name in _NULLABLE_WITH_DEFAULT:

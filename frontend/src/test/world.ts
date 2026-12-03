@@ -32,6 +32,8 @@ export const PROJECT = {
   unique_pairs: true,
   task_hold_hours: null,
   consent_mode: "ONLINE",
+  // Off here, so the tests add people without bank details; payment.test.tsx turns it on (D-176).
+  payment_details_required: false,
   // The project's speaker rules (D-145), as a new project starts.
   speaker_min_age: 20,
   speaker_max_age: 60,

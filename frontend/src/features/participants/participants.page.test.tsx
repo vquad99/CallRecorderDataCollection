@@ -270,11 +270,13 @@ describe("participants section", () => {
     await openList();
     await screen.findByText("P000001", {}, wait);
     await userEvent.click(screen.getByRole("button", { name: "Add many" }));
-    // The file's columns include the speaker details (D-143); district is the native district.
+    // The file's columns include the speaker details (D-143) and the bank details and UPI ID
+    // (D-176); district is the native district.
     const columns =
       "name,phone,email,language,dialect,district,age,gender,current_state,current_district," +
       "current_pincode,native_state,native_pincode,native_language,education,education_medium," +
-      "recording_state,recording_district,recording_pincode";
+      "recording_state,recording_district,recording_pincode,account_holder,account_number,ifsc," +
+      "upi_id";
     expect(screen.getByText(columns)).toBeInTheDocument();
     expect(screen.getByLabelText("Participants (CSV)")).toHaveAttribute(
       "placeholder",

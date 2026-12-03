@@ -257,11 +257,14 @@ def make_project(
     max_conversations_per_speaker: int | None = None,
     unique_pairs: bool = False,
     device_fields: tuple[str, ...] = (),
+    payment_details_required: bool = False,
 ) -> Any:
     """A project. Its pairing rules (D-143) are off unless asked for: many tests make several
     tasks with the same two people; tests/test_pairing_rules.py turns them on. It asks no device
     details (D-147) unless given, so a recording goes to QC without them; tests/test_devices.py
-    asks them (a project made through the API asks all five, as a real one does)."""
+    asks them (a project made through the API asks all five, as a real one does). It needs no
+    bank details or UPI ID (D-176) unless asked for; tests/test_participant_payment.py asks (a
+    project made through the API needs them, as a real one does)."""
     from app.modules.projects.models import Project
 
     project = Project(
@@ -273,6 +276,7 @@ def make_project(
         max_conversations_per_speaker=max_conversations_per_speaker,
         unique_pairs=unique_pairs,
         device_fields=list(device_fields),
+        payment_details_required=payment_details_required,
     )
     db.add(project)
     db.commit()
@@ -362,14 +366,17 @@ def make_participant(
     *,
     agreed: bool = True,
     speaker: dict[str, Any] | None = None,
+    payment: dict[str, Any] | None = None,
 ) -> Any:
     """A new participant of the project who, unless `agreed` is False, agreed to its consent
-    form, with complete speaker details unless `speaker` gives others (D-143)."""
+    form, with complete speaker details unless `speaker` gives others (D-143), and the bank
+    details or UPI ID in `payment` (D-176)."""
     body: dict[str, Any] = {
         "display_label": label,
         "language_code": lang,
         "email": email_for(label),
         **(SPEAKER_DETAILS if speaker is None else speaker),
+        **(payment or {}),
     }
     if phone:
         body["phone"] = phone

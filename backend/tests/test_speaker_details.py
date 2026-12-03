@@ -238,7 +238,9 @@ def test_the_file_takes_the_details_and_checks_them_as_the_form(world: dict[str,
     short = "name,phone,email,language,dialect,district\nNila,,nila@example.org,hi,,Pune\n"
     assert pa.post(f"{base}/import", json={"csv": short}).json()["rows"][0]["ok"] is True
     header = pa.post(f"{base}/import", json={"csv": "label\nx\n"}).json()["error"]["message"]
-    assert header.endswith(f"name,phone,email,language,dialect,district,{columns}")
+    # The bank details and UPI ID follow the speaker details (D-176).
+    payment = "account_holder,account_number,ifsc,upi_id"
+    assert header.endswith(f"name,phone,email,language,dialect,district,{columns},{payment}")
 
 
 def test_an_age_is_read_as_int_reads_it(world: dict[str, Any]) -> None:

@@ -53,6 +53,10 @@ export const EMPTY_PARTICIPANT: work.ParticipantFields = {
   district: "",
   notes: "",
   ...EMPTY_SPEAKER_DETAILS,
+  account_holder: "",
+  account_number: "",
+  ifsc: "",
+  upi_id: "",
 };
 
 /** Shown once a participant is added: the server says what happened to their consent form. */
@@ -77,7 +81,97 @@ export const fieldsOf = (p: work.Participant): work.ParticipantFields => ({
   notes: p.notes ?? "",
   email: p.email ?? (p.has_email ? undefined : ""),
   ...speakerDetailsOf(p),
+  ...paymentFieldsOf(p),
 });
+
+/** The bank details and UPI ID to start from (D-176): the saved ones when this user sees them
+ * whole; none sent (kept) when they are saved and not shown whole. */
+const paymentFieldsOf = (p: work.Participant): Partial<work.ParticipantFields> => {
+  const pay = p.payment;
+  if (pay && !pay.masked) {
+    const { account_holder, account_number, ifsc, upi_id } = pay;
+    return { account_holder, account_number, ifsc, upi_id };
+  }
+  return p.has_payment_details
+    ? {}
+    : { account_holder: "", account_number: "", ifsc: "", upi_id: "" };
+};
+
+const PAYMENT_KEYS = ["account_holder", "account_number", "ifsc", "upi_id"] as const;
+type PaymentKey = (typeof PAYMENT_KEYS)[number];
+/** No bank details or UPI ID in these fields (or none shown). */
+const noPayment = (f: work.ParticipantFields) => PAYMENT_KEYS.every((k) => !(f[k] ?? "").trim());
+// As the server checks them (participants/payment.py): four letters, a zero and six letters or
+// digits; a handle, an @ and the bank.
+const IFSC = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+const UPI = /^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9.-]{1,63}$/;
+
+/** What is wrong with the bank details and UPI ID as typed (D-176): the holder name, account
+ * number and IFSC code go together. The server checks again. */
+export function paymentProblems(f: work.ParticipantFields): Partial<Record<PaymentKey, string>> {
+  const holder = (f.account_holder ?? "").trim();
+  const number = (f.account_number ?? "").replace(/[\s-]/g, "");
+  const ifsc = (f.ifsc ?? "").trim().toUpperCase();
+  const upi = (f.upi_id ?? "").trim();
+  const problems: Partial<Record<PaymentKey, string>> = {};
+  if (holder || number || ifsc) {
+    if (!holder) problems.account_holder = "Needed with the account number and IFSC code.";
+    if (!/^\d{9,18}$/.test(number))
+      problems.account_number = number ? "9 to 18 digits." : "Needed with the holder name.";
+    if (!IFSC.test(ifsc))
+      problems.ifsc = ifsc ? "11 characters, like SBIN0001234." : "Needed with the account number.";
+  }
+  if (upi && !UPI.test(upi)) problems.upi_id = "Like name@bank.";
+  return problems;
+}
+
+/** Bank details or a UPI ID typed (or kept, when saved and not shown). */
+const hasPayment = (f: work.ParticipantFields) =>
+  (f.account_number === undefined && f.upi_id === undefined) ||
+  Boolean((f.account_number ?? "").trim() || (f.upi_id ?? "").trim());
+
+/** Bank details and UPI ID (D-176), to pay the person. Saved ones this user may not see whole are
+ * not shown and stay as they are. */
+function PaymentFields({
+  f,
+  setF,
+  required,
+}: {
+  f: work.ParticipantFields;
+  setF: (next: work.ParticipantFields) => void;
+  required: boolean;
+}) {
+  if (f.account_number === undefined && f.upi_id === undefined) return null;
+  const problems = paymentProblems(f);
+  const field = (key: PaymentKey, label: string, max: number, numeric = false) => (
+    <TextField
+      label={label}
+      maxLength={max}
+      autoComplete="off"
+      {...(numeric ? { inputMode: "numeric" as const } : {})}
+      {...(problems[key] ? { error: problems[key] } : {})}
+      value={f[key] ?? ""}
+      onChange={(e) => setF({ ...f, [key]: e.target.value })}
+    />
+  );
+  return (
+    <fieldset className="field speaker-details">
+      <legend className="field__label">Payment details</legend>
+      <p className="field__hint">
+        {required
+          ? "Bank details or a UPI ID is needed, to pay them."
+          : "Bank details, a UPI ID or both, to pay them."}{" "}
+        Only this project&apos;s admins and the moderator who added them see them in full.
+      </p>
+      <div className="form-grid">
+        {field("account_holder", "Account holder name", 100)}
+        {field("account_number", "Account number", 24, true)}
+        {field("ifsc", "IFSC code", 11)}
+        {field("upi_id", "UPI ID", 100)}
+      </div>
+    </fieldset>
+  );
+}
 
 type Place = "current" | "native" | "recording";
 /** The speaker details typed as text or chosen from a list (all but the age). */
@@ -213,6 +307,7 @@ export function ParticipantForm({
   isNew = false,
   consentMode,
   rules = NO_PROJECT_RULES,
+  paymentRequired = false,
 }: {
   initial: work.ParticipantFields;
   languages: readonly Language[]; // the project's languages; empty means any
@@ -227,6 +322,8 @@ export function ParticipantForm({
   /** The project's speaker ages and needed details (D-145); without a project, any age and
    * nothing needed. The server checks again. */
   rules?: SpeakerRules;
+  /** The project needs bank details or a UPI ID for each person (D-176). */
+  paymentRequired?: boolean;
 }) {
   const [f, setF] = useState(initial);
   const [files, setFiles] = useState<AddFiles>(NO_FILES);
@@ -250,10 +347,12 @@ export function ParticipantForm({
     initial.email !== undefined && !f.email?.trim() ? "Email address" : null,
     f.language_code.trim() ? null : "Language",
     ...(isNew ? missingSpeakerDetails(f, rules.required) : []),
+    paymentRequired && !hasPayment(f) ? "Bank details or UPI ID" : null,
   ].filter((name): name is string => name !== null);
   const wrong =
     Boolean(phoneError) ||
     speakerWrong ||
+    Object.keys(paymentProblems(f)).length > 0 ||
     Boolean(work.documentProblem(files.consentForm)) ||
     Boolean(work.documentProblem(files.addressProof));
   const waits =
@@ -267,8 +366,12 @@ export function ParticipantForm({
       onSubmit={(e) => {
         e.preventDefault();
         if (waits !== null) return;
+        // Nothing typed where nothing was saved: the bank details are not sent (D-176).
+        const { account_holder, account_number, ifsc, upi_id, ...rest } = f;
+        const payment = { account_holder, account_number, ifsc, upi_id };
+        const sent = noPayment(f) && noPayment(initial) ? rest : { ...rest, ...payment };
         onSubmit(
-          { ...f, phone: phoneKept ? initial.phone : typedPhone, email: f.email?.trim() },
+          { ...sent, phone: phoneKept ? initial.phone : typedPhone, email: f.email?.trim() },
           files,
         );
       }}
@@ -341,6 +444,7 @@ export function ParticipantForm({
         onChange={(e) => setF({ ...f, notes: e.target.value })}
       />
       <SpeakerFields f={f} setF={setF} isNew={isNew} rules={rules} initialAge={initial.age} />
+      <PaymentFields f={f} setF={setF} required={paymentRequired} />
       {scans ? (
         <fieldset className="field">
           <legend className="field__label">Documents</legend>
@@ -465,6 +569,7 @@ function ParticipantFormWindow({
   consentMode,
   scans,
   rules,
+  paymentRequired,
   onSaved,
   close,
   open,
@@ -477,6 +582,7 @@ function ParticipantFormWindow({
   /** Adding someone takes their scans too (people who manage participants). */
   scans: boolean;
   rules: SpeakerRules;
+  paymentRequired: boolean;
   onSaved: (message: string) => void;
   close: () => void;
   /** Opens another window in its place (their documents, after an upload failed). */
@@ -510,6 +616,7 @@ function ParticipantFormWindow({
         isNew={!editing}
         consentMode={scans ? consentMode : undefined}
         rules={rules}
+        paymentRequired={paymentRequired}
         submitLabel={editing ? "Save changes" : "Add participant"}
         busy={busy !== null}
         error={error}
@@ -532,6 +639,7 @@ export function useParticipantWindows({
   languages,
   consentMode,
   rules = NO_PROJECT_RULES,
+  paymentRequired = false,
   manager = true,
   onSaved,
 }: {
@@ -541,6 +649,8 @@ export function useParticipantWindows({
   consentMode?: ConsentMode | undefined;
   /** The project's speaker ages and needed details (D-145). */
   rules?: SpeakerRules;
+  /** The project needs bank details or a UPI ID for each person (D-176). */
+  paymentRequired?: boolean;
   /** Manages participants: false for a moderator with their own people (D-174), who adds them
    * without their scans and sees no documents here. */
   manager?: boolean;
@@ -562,6 +672,7 @@ export function useParticipantWindows({
         consentMode={consentMode}
         scans={manager}
         rules={rules}
+        paymentRequired={paymentRequired}
         onSaved={onSaved}
         close={close}
         open={setOpened}

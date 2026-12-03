@@ -182,6 +182,7 @@ class ProjectDetail(ProjectSummary):
     unique_pairs: bool
     task_hold_hours: int | None
     consent_mode: ConsentMode
+    payment_details_required: bool
     speaker_min_age: int
     speaker_max_age: int
     required_speaker_details: list[str]
@@ -229,6 +230,7 @@ def detail(p: Project) -> ProjectDetail:
         unique_pairs=p.unique_pairs,
         task_hold_hours=p.task_hold_hours,
         consent_mode=p.consent_mode,
+        payment_details_required=p.payment_details_required,
         speaker_min_age=p.speaker_min_age,
         speaker_max_age=p.speaker_max_age,
         required_speaker_details=list(p.required_speaker_details),
@@ -312,6 +314,9 @@ class ProjectBody(BaseModel):
     # signed form uploaded by staff. Chosen when the project is made and fixed after (D-173): left
     # out, a new project is ONLINE and a change keeps the project's own; a different one is 409.
     consent_mode: ConsentMode | None = None
+    # Each person added needs bank details or a UPI ID, to be paid (D-176). Left out: a new
+    # project needs them, and a change keeps the project's own.
+    payment_details_required: bool | None = None
     # Speaker rules (D-145), set on the project's Rules tab: the ages it takes (any person is 1
     # to 120) and the speaker details needed before a task (field names, participants/speakers.py).
     speaker_min_age: int = Field(default=DEFAULT_SPEAKER_MIN_AGE, ge=MIN_AGE, le=MAX_AGE)

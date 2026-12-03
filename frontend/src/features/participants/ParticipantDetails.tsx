@@ -163,6 +163,39 @@ function Profile({ d, required }: { d: work.ParticipantDetails; required: readon
   );
 }
 
+/** Bank details and UPI ID (D-176): whole for the project's admins and the moderator who added
+ * the person; the account's last digits and the UPI ID's bank for others who see them. */
+function Payment({ p }: { p: work.Participant }) {
+  if (p.display_label === null) return null;
+  const pay = p.payment;
+  return (
+    <Block title="Payment details">
+      {pay ? (
+        <dl className="pd-kv">
+          {pay.masked ? null : <Fact label="Account holder">{pay.account_holder || "-"}</Fact>}
+          <Fact label="Account number">
+            <span className="mono">{pay.account_number || "-"}</span>
+          </Fact>
+          {pay.masked ? null : (
+            <Fact label="IFSC code">
+              <span className="mono">{pay.ifsc || "-"}</span>
+            </Fact>
+          )}
+          <Fact label="UPI ID">{pay.upi_id || "-"}</Fact>
+        </dl>
+      ) : (
+        <p className="muted">None on file.</p>
+      )}
+      {pay?.masked ? (
+        <p className="field__hint">
+          Shown in part: the project&apos;s admins and the moderator who added them see them in
+          full.
+        </p>
+      ) : null}
+    </Block>
+  );
+}
+
 function PersonalLink({ link }: { link: work.ParticipantDetails["link"] }) {
   return (
     <Block title="Personal link">
@@ -396,6 +429,7 @@ export function ParticipantDetails({
         </div>
         <div className="pd-col">
           <Work d={d} />
+          <Payment p={d.participant} />
           <PersonalLink link={d.link} />
           {form ? <ConsentForm form={form} /> : null}
           {/* D-144: the signed consent form and the address proof, as in the Documents window. */}

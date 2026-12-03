@@ -216,6 +216,7 @@ def rotate_keys(settings: Settings) -> dict[str, int]:
     counts = {
         "participant phone": 0,
         "participant email": 0,
+        "participant bank details": 0,
         "authenticator secret": 0,
         "phone seat password": 0,
     }
@@ -229,6 +230,9 @@ def rotate_keys(settings: Settings) -> dict[str, int]:
                 if p.email_enc:
                     p.email_enc = cipher.rotate(p.email_enc)
                     counts["participant email"] += 1
+                if p.payment_enc:
+                    p.payment_enc = cipher.rotate(p.payment_enc)
+                    counts["participant bank details"] += 1
             for u in db.scalars(select(User)):
                 if u.mfa_secret_enc:
                     u.mfa_secret_enc = cipher.rotate(u.mfa_secret_enc)

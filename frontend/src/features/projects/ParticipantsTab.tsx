@@ -189,6 +189,7 @@ export function ParticipantsTab() {
     languages: project.languages,
     consentMode: project.consent_mode,
     rules: speakerRulesOf(project), // the project's speaker ages and needed details (D-145)
+    paymentRequired: project.payment_details_required, // bank details or a UPI ID (D-176)
     onSaved: (text) => {
       setMessage(text);
       list.reload();

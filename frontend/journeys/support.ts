@@ -176,6 +176,12 @@ export async function fillSpeakerDetails(form: Locator): Promise<void> {
   await box("Medium of education").selectOption(d.education_medium);
 }
 
+/** Types a UPI ID in the Add participant window: a project made through the API needs bank
+ * details or a UPI ID for each person (D-176). */
+export async function fillUpiId(form: Locator, upi: string): Promise<void> {
+  await form.getByLabel(/^UPI ID/).fill(upi);
+}
+
 /** Fills both speakers' device details in the Device details card and saves them, as the
  * moderator does before Send to QC (D-147; a project made through the API asks all five). */
 export async function fillDeviceDetails(page: Page): Promise<void> {
@@ -261,6 +267,7 @@ export async function setUpTask(
         language_code: "hi",
         email: `${label.toLowerCase()}.${code.toLowerCase()}@example.org`,
         ...SPEAKER_DETAILS,
+        upi_id: `${label.toLowerCase()}.${code.toLowerCase()}@ybl`, // D-176
       },
     );
     await agree(admin, project.id, person.id);

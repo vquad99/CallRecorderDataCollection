@@ -1,4 +1,4 @@
-import { ApiError, apiRequest, query, seg, type Page } from "./client";
+import { apiRequest, query, seg, type Page } from "./client";
 
 export type ProjectStatus = "DRAFT" | "ACTIVE" | "PAUSED" | "COMPLETED" | "ARCHIVED";
 export type Mode = "TELEPHONY" | "FACE_TO_FACE";
@@ -114,6 +114,8 @@ export interface ProjectRules {
   max_conversations_per_speaker: number | null;
   /** The same two speakers never share a second task (D-143). */
   unique_pairs: boolean;
+  /** Each person added needs bank details or a UPI ID, to be paid (D-176); on at the start. */
+  payment_details_required: boolean;
   /** A task not recorded after this many hours with one moderator is taken back; null = never
    * (D-168). */
   task_hold_hours: number | null;
@@ -167,59 +169,6 @@ export interface Project extends ProjectSummary, ProjectFields {
    * refuse a save over someone else's newer one (PROJECT_CHANGED). */
   updated_at: string;
 }
-
-/** The Overview's own fields (the keys of ProjectSettings). */
-export const SETTINGS_KEYS = [
-  "name",
-  "description",
-  "allows_telephony",
-  "allows_face_to_face",
-  "target_telephony_hours_per_day",
-  "target_face_to_face_hours_per_day",
-  "phone_visibility_policy",
-  "consent_policy_version",
-  "consent_text",
-] as const satisfies readonly (keyof ProjectSettings)[];
-
-export const projectSettings = (p: Project): ProjectSettings => ({
-  name: p.name,
-  description: p.description,
-  allows_telephony: p.allows_telephony,
-  allows_face_to_face: p.allows_face_to_face,
-  target_telephony_hours_per_day: p.target_telephony_hours_per_day,
-  target_face_to_face_hours_per_day: p.target_face_to_face_hours_per_day,
-  phone_visibility_policy: p.phone_visibility_policy,
-  consent_policy_version: p.consent_policy_version,
-  consent_text: p.consent_text,
-});
-
-export const projectRules = (p: Project): ProjectRules => ({
-  speaker_min_age: p.speaker_min_age,
-  speaker_max_age: p.speaker_max_age,
-  required_speaker_details: p.required_speaker_details,
-  max_conversations_per_speaker: p.max_conversations_per_speaker,
-  unique_pairs: p.unique_pairs,
-  task_hold_hours: p.task_hold_hours,
-  consent_mode: p.consent_mode,
-  qc_final_approval: p.qc_final_approval,
-  qc_checklist: p.qc_checklist,
-  device_fields: p.device_fields,
-  recording_reminders: p.recording_reminders,
-  pause_limit_seconds: p.pause_limit_seconds,
-  long_pauses_need_review: p.long_pauses_need_review,
-  progress_counts: p.progress_counts,
-  target_hours: p.target_hours,
-  target_speakers: p.target_speakers,
-  target_conversations: p.target_conversations,
-  target_age_bands: p.target_age_bands,
-  target_gender: p.target_gender,
-  target_modes: p.target_modes,
-  target_districts: p.target_districts,
-  export_layout: p.export_layout,
-  speaker_id_style: p.speaker_id_style,
-  conversation_id_style: p.conversation_id_style,
-  audio_name_pattern: p.audio_name_pattern,
-});
 
 export interface Member {
   user_id: string;
@@ -310,32 +259,6 @@ const stableJson = (value: unknown) =>
 /** Whether two values hold the same data (a typed copy against the saved one, for example). */
 export const sameValue = (a: unknown, b: unknown) => stableJson(a) === stableJson(b);
 
-export const PROJECT_CHANGED_MESSAGE =
-  "Someone else saved this project after you opened it. Reload the page to see their changes, then save again.";
-
-/**
- * Saves one part of a project: the Overview's settings, or one section of the Rules (D-150). The
- * PATCH takes the whole project, so the project is read again first and everything else goes back
- * as it is now: what another person or another tab saved meanwhile is kept, not undone. When this
- * part itself was changed since `opened` was read, nothing is sent and the answer is
- * PROJECT_CHANGED, the same as the server gives when a save comes in between.
- */
-export async function saveProjectPart<K extends keyof ProjectFields>(
-  opened: Project,
-  keys: readonly K[],
-  values: Pick<ProjectFields, K>,
-): Promise<Project> {
-  const fresh = await getProject(opened.id);
-  if (keys.some((key) => !sameValue(fresh[key], opened[key])))
-    throw new ApiError({ status: 409, code: "PROJECT_CHANGED", message: PROJECT_CHANGED_MESSAGE });
-  const own = Object.fromEntries(keys.map((key) => [key, values[key]])) as Pick<ProjectFields, K>;
-  return updateProject(opened.id, {
-    ...projectSettings(fresh),
-    ...projectRules(fresh),
-    ...own,
-    expected_updated_at: fresh.updated_at,
-  });
-}
 export const changeProjectStatus = (id: string, status: ProjectStatus, reason: string) =>
   apiRequest<Project>(`${base(id)}/status`, {
     method: "POST",

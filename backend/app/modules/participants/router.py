@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import asdict
 from datetime import datetime
 from typing import Annotated, Literal
 
@@ -26,6 +27,7 @@ from app.modules.participants import (
     details,
     documents,
     manage,
+    payment,
     service,
     speakers,
 )
@@ -80,6 +82,18 @@ class PairingOut(BaseModel):
     paired_with: list[uuid.UUID]
 
 
+class PaymentOut(BaseModel):
+    """Bank details and UPI ID (D-176). Whole for people who manage participants and the
+    moderator who added the person; `masked` (the account's last four digits, the UPI ID's bank)
+    for others who see the person's name. Empty strings: not given."""
+
+    account_holder: str
+    account_number: str
+    ifsc: str
+    upi_id: str
+    masked: bool
+
+
 class ParticipantOut(BaseModel):
     id: uuid.UUID
     participant_code: str
@@ -112,6 +126,10 @@ class ParticipantOut(BaseModel):
     phone_masked: bool
     email: str | None  # only for people who may see contact details
     has_email: bool
+    # Bank details or a UPI ID are on file (D-176), to everyone who sees the row; the details
+    # themselves as PaymentOut says, null for others.
+    has_payment_details: bool = False
+    payment: PaymentOut | None = None
     # The participant's consent in this project as it counts now: their own answer on the
     # consent form (NONE: no answer yet), or UPLOADED when their signed form was uploaded in a
     # project that takes uploads (D-144); and whether they hold a working personal link. Empty
@@ -139,9 +157,11 @@ def present(
     assigned_ids: set[uuid.UUID] | None = None,
     overview: dict[uuid.UUID, tuple[str, bool]] | None = None,
     held: dict[uuid.UUID, set[str]] | None = None,
+    owned: set[uuid.UUID] | None = None,
 ) -> ParticipantOut:
     """One participant as this caller may see them. `held` (documents.held) says which documents
-    are uploaded for a whole list at once; without it, one query for this person."""
+    are uploaded for a whole list at once, and `owned` (service.owned_participants) which people
+    the moderator added; without them, queries for this person."""
     v = service.visibility(db, principal, project, p.id, assigned_ids)
     manager = principal.can_in_project(Perm.PARTICIPANTS_MANAGE, project.id)
     if manager and held is None:
@@ -157,6 +177,7 @@ def present(
         name: getattr(p, name) for name in speakers.FIELDS if name != "district" and v.profile
     }
     return ParticipantOut(
+        payment=_payment(db, principal, cipher, project, p, v, manager, owned),
         id=p.id,
         participant_code=p.participant_code,
         language_code=p.language_code,
@@ -170,6 +191,7 @@ def present(
         phone_masked=phone is not None and not v.contact,
         email=cipher.decrypt(p.email_enc) if p.email_enc and v.contact else None,
         has_email=p.email_enc is not None,
+        has_payment_details=p.payment_enc is not None,
         notes=p.notes if v.notes else None,
         deleted=p.deleted_at is not None,
         consent_visible=(
@@ -181,6 +203,31 @@ def present(
         has_address_proof=ADDRESS_PROOF in kinds if manager else None,
         created_at=p.created_at,
     )
+
+
+def _payment(
+    db: DbSession,
+    principal: Principal,
+    cipher: FieldCipher,
+    project: Project,
+    p: Participant,
+    v: service.Visibility,
+    manager: bool,
+    owned: set[uuid.UUID] | None,
+) -> PaymentOut | None:
+    """The bank details and UPI ID as this caller may see them (D-176)."""
+    if p.payment_enc is None or not (manager or v.profile):
+        return None
+    if manager:
+        whole = True
+    elif owned is not None:
+        whole = p.id in owned
+    else:
+        whole = service.owns(db, principal.user_id, p.id, project.id)
+    shown = payment.read(cipher, p.payment_enc)
+    if not whole:
+        shown = payment.masked(shown)
+    return PaymentOut(**asdict(shown), masked=not whole)
 
 
 class ParticipantPage(Page[ParticipantOut]):
@@ -206,11 +253,14 @@ def list_participants(
     if not own_only and not principal.can_in_project(Perm.PARTICIPANTS_MANAGE, project.id):
         raise forbidden()
     assigned = service.assigned_participants(db, principal.user_id, project.id)
+    owned = service.owned_participants(db, principal.user_id, project.id) if own_only else set()
     if own_only:
         assigned |= {p.id for p in items}  # all theirs
     overview = manage.consent_overview(db, project, [p.id for p in items])
     held = documents.held(db, project, [p.id for p in items])
-    shown = [present(db, principal, cipher, project, p, assigned, overview, held) for p in items]
+    shown = [
+        present(db, principal, cipher, project, p, assigned, overview, held, owned) for p in items
+    ]
     if principal.can_in_project(Perm.EXPORTS_CREATE, project.id):
         totals = minutes_report.per_participant(db, project.id, [p.id for p in items])
         for out in shown:
@@ -258,10 +308,23 @@ class ParticipantBody(BaseModel):
     recording_state: str | None = Field(default=None, max_length=60)
     recording_district: str | None = Field(default=None, max_length=100)
     recording_pincode: str | None = Field(default=None, max_length=10)
+    # Bank details and UPI ID (D-176), checked by participants/payment.py (422
+    # INVALID_PAYMENT_DETAILS naming the field). On PATCH, all four left out keep the stored ones;
+    # any sent replace them all.
+    account_holder: str | None = Field(default=None, max_length=200)
+    account_number: str | None = Field(default=None, max_length=40)
+    ifsc: str | None = Field(default=None, max_length=20)
+    upi_id: str | None = Field(default=None, max_length=200)
 
     def to_input(self) -> service.ParticipantInput:
         sent = self.model_fields_set
+        bank = ("account_holder", "account_number", "ifsc", "upi_id")
         return service.ParticipantInput(
+            payment=(
+                payment.clean(self.account_holder, self.account_number, self.ifsc, self.upi_id)
+                if sent & set(bank)
+                else None
+            ),
             display_label=self.display_label,
             phone=self.phone,
             email=self.email,

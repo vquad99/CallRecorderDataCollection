@@ -88,6 +88,9 @@ class Participant(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     phone_hint: Mapped[str | None] = mapped_column(String(2))
     # Optional email address, encrypted; used to send the participant their personal link.
     email_enc: Mapped[str | None] = mapped_column(Text)
+    # Bank details and UPI ID, one encrypted value, to pay the participant (D-176,
+    # participants/payment.py).
+    payment_enc: Mapped[str | None] = mapped_column(Text)
     language_code: Mapped[str] = mapped_column(String(35), nullable=False)
     dialect: Mapped[str] = mapped_column(String(100), nullable=False, server_default="")
     # The participant's native district (where they were born), free text; the dashboard filters

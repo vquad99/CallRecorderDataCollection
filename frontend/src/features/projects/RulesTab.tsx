@@ -15,6 +15,7 @@
 import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Navigate, useParams } from "react-router";
 
+import * as parts from "../../api/projectParts";
 import * as api from "../../api/projects";
 import { useAuth } from "../../auth/AuthContext";
 import { Button, IconButton } from "../../components/form/Button";
@@ -430,6 +431,13 @@ function SpeakerRules({ draft, change }: SectionProps) {
           ))}
         </div>
       </Part>
+      {/* D-176: to pay each person. */}
+      <Tick
+        label="Bank details or UPI ID needed for each participant"
+        hint="When ticked, Add participant asks for the bank account (holder name, number and IFSC code) or a UPI ID. People added before give them at their next edit."
+        checked={draft.payment_details_required}
+        onChange={(on) => change({ payment_details_required: on })}
+      />
     </>
   );
 }
@@ -1293,6 +1301,7 @@ const SECTIONS: Record<string, SectionEntry> = {
       "max_conversations_per_speaker",
       "unique_pairs",
       "task_hold_hours",
+      "payment_details_required",
     ],
     wrong: (d) => has(ageErrors(d)),
   },
@@ -1337,20 +1346,20 @@ const SECTIONS: Record<string, SectionEntry> = {
 
 /** One section of the rules: its card, with its title and Save at the top (kept in view while a
  * long section scrolls), and its fields. Its Save sends only this section's fields as typed; the
- * rest of the project goes back as it is now (api.saveProjectPart). */
+ * rest of the project goes back as it is now (parts.saveProjectPart). */
 function RulesSection({ sectionKey }: { sectionKey: string }) {
   const { project, replace } = useProject();
   const { can } = useAuth();
   const titleId = useId();
   const canManage = can("projects.manage");
   const canEdit = canManage && project.status !== "ARCHIVED";
-  const [draft, setDraft] = useState(() => draftOf(api.projectRules(project)));
+  const [draft, setDraft] = useState(() => draftOf(parts.projectRules(project)));
   const { busy, error, message, run } = useAction();
   // What is typed here and not saved yet asks before the page is left (FEA-04).
   const dirty =
     canEdit &&
     busy === null &&
-    !api.sameValue(rulesOf(draft), rulesOf(draftOf(api.projectRules(project))));
+    !api.sameValue(rulesOf(draft), rulesOf(draftOf(parts.projectRules(project))));
   const leaveGuard = useUnsavedChanges(dirty);
   const meta = RULE_SECTIONS.find((s) => s.key === sectionKey);
   const entry = SECTIONS[sectionKey];
@@ -1366,9 +1375,9 @@ function RulesSection({ sectionKey }: { sectionKey: string }) {
         e.preventDefault();
         if (wrong) return;
         void run(async () => {
-          const saved = await api.saveProjectPart(project, entry.fields, rulesOf(draft));
+          const saved = await parts.saveProjectPart(project, entry.fields, rulesOf(draft));
           replace(saved);
-          setDraft(draftOf(api.projectRules(saved)));
+          setDraft(draftOf(parts.projectRules(saved)));
           return "Rules saved.";
         });
       }}

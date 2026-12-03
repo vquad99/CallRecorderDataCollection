@@ -10,9 +10,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 
-from app.api.deps import AppSettings
+from app.api.deps import AppSettings, Cipher
 from app.core.permissions import Perm
 from app.modules.auth.deps import CurrentPrincipal, DbSession, client_ip, require
+from app.modules.auth.security import FieldCipher
 from app.modules.payments import service
 
 router = APIRouter(
@@ -208,8 +209,9 @@ def _csv(
     principal: CurrentPrincipal,
     db: DbSession,
     settings: AppSettings,
+    cipher: FieldCipher | None = None,
 ) -> Response:
-    report = service.earnings(db, principal, who, period, settings.report_timezone)
+    report = service.earnings(db, principal, who, period, settings.report_timezone, cipher)
     name = service.file_name(db, who, period, tz_name=settings.report_timezone)
     service.record_download(db, principal, who, period, len(report.rows), client_ip(request))
     return Response(
@@ -238,6 +240,8 @@ def participants_csv(
     principal: CurrentPrincipal,
     db: DbSession,
     settings: AppSettings,
+    cipher: Cipher,
 ) -> Response:
-    """The Participants tab as a CSV with a Total line; audited as payments.exported."""
-    return _csv("participants", period, request, principal, db, settings)
+    """The Participants tab as a CSV with a Total line, and each person's bank details and UPI
+    ID (D-176); audited as payments.exported."""
+    return _csv("participants", period, request, principal, db, settings, cipher)

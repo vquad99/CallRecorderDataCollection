@@ -45,6 +45,10 @@ export interface Participant extends Partial<SpeakerDetails> {
   consent_visible: boolean;
   email: string | null; // only for people who may see contact details
   has_email: boolean;
+  /** Bank details or a UPI ID are on file (D-176); the details as PaymentDetails says, null for
+   * people who may not see them. */
+  has_payment_details?: boolean;
+  payment?: PaymentDetails | null;
   /** The participant's consent as it counts now: their own answer on the consent form (D-129;
    * "NONE" = not answered yet; WITHDRAWN only on answers from before D-129), or UPLOADED for a
    * signed form uploaded where the project takes uploads (D-144). */
@@ -86,6 +90,23 @@ export interface ParticipantFields extends SpeakerDetails {
   notes: string;
   /** Not sent = keep the stored address; empty = remove it. */
   email?: string | undefined;
+  /** Bank details and UPI ID (D-176): none sent = keep the stored ones; any sent replace them
+   * all, empty = not given. */
+  account_holder?: string | undefined;
+  account_number?: string | undefined;
+  ifsc?: string | undefined;
+  upi_id?: string | undefined;
+}
+
+/** A participant's bank details and UPI ID (D-176): whole for the project's admins and the
+ * moderator who added them; `masked` (the account's last four digits, the UPI ID's bank) for
+ * others who see the person. Empty strings: not given. */
+export interface PaymentDetails {
+  account_holder: string;
+  account_number: string;
+  ifsc: string;
+  upi_id: string;
+  masked: boolean;
 }
 
 export interface Consent {

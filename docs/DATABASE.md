@@ -57,7 +57,7 @@ S = sensitive column (personal data or secret reference), protection noted in SE
 | project_audio_rules | project_id, mode, sample_rate, bit_depth, channels, qc thresholds (silence %, clipping %, min/max duration, leakage) | unique (project_id, mode) | cascade |
 | project_transcription_guidelines | dropped by migration 0008 (D-062) | - | - |
 | project_retention_rules | project_id, asset_kind, retain_days, delete_action | unique (project_id, asset_kind) | cascade |
-| participants | participant_code (P + 6 digits, from `participant_code_seq`), display_label (S), phone_e164_enc (S), phone_hash (S), phone_hint (last 2 digits), language_code, dialect, notes (S), created_by, deleted_at, deleted_by, deletion_reason | unique participant_code; index phone_hash (duplicate detection) | soft delete |
+| participants | participant_code (P + 6 digits, from `participant_code_seq`), display_label (S), phone_e164_enc (S), phone_hash (S), phone_hint (last 2 digits), payment_enc (S, D-176), language_code, dialect, notes (S), created_by, deleted_at, deleted_by, deletion_reason | unique participant_code; index phone_hash (duplicate detection) | soft delete |
 | participant_project_links | participant_id, project_id | unique pair | restrict |
 | consent_records | participant_id, project_id, task_id, status, method, policy_version, captured_by, note | index (participant_id, task_id) | restrict |
 | tasks | task_code (T + 6 digits, from `task_code_seq`), project_id, recording_mode, status, held_from, priority, due_at, participant_a_id, participant_b_id (must differ), reason_code, created_by | index (project_id, status), (due_at), (participant_a_id), (participant_b_id) (migration 0040) | restrict |
@@ -97,7 +97,7 @@ transcription not built); `exports` and `export_items` (replaced by `export_jobs
 |---|---|
 | users.email, users.display_name | access by `users.manage` or self |
 | users.password_hash, sessions.token_hash, password_reset_tokens.token_hash | never returned by any API (AUTH-015) |
-| users.mfa_secret_enc, users.telephony_password_enc, participants.phone_e164_enc | application-level encryption, key in secret manager |
+| users.mfa_secret_enc, users.telephony_password_enc, participants.phone_e164_enc, participants.email_enc, participants.payment_enc | application-level encryption, key in secret manager; `payment_enc` holds the bank details and UPI ID as one value (D-176) |
 | participants.phone_hash | keyed hash for duplicate detection; not reversible |
 | participants.display_label | project-scoped access |
 | sessions.ip, audit_logs.ip | admin and audit access only |

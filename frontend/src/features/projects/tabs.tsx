@@ -6,6 +6,7 @@
 import { Fragment, useId, useState, type ReactNode } from "react";
 
 import { ROLE_LABELS } from "../../api/admin";
+import * as parts from "../../api/projectParts";
 import * as api from "../../api/projects";
 import { useAuth } from "../../auth/AuthContext";
 import { useConfirm } from "../../components/ConfirmDialog";
@@ -190,7 +191,7 @@ export function OverviewTab() {
       <ProjectStatus />
       <ProjectForm
         key={saves}
-        initial={api.projectSettings(project)}
+        initial={parts.projectSettings(project)}
         submitLabel="Save project"
         busy={busy !== null}
         disabled={project.status === "ARCHIVED"}
@@ -207,7 +208,7 @@ export function OverviewTab() {
           void run(async () => {
             // Only the settings are this page's: the rules go back as they are now, including
             // what someone else saved on the Rules tab meanwhile (D-145).
-            replace(await api.saveProjectPart(project, api.SETTINGS_KEYS, fields));
+            replace(await parts.saveProjectPart(project, parts.SETTINGS_KEYS, fields));
             setSaves((n) => n + 1);
             return "Saved.";
           })

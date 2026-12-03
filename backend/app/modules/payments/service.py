@@ -14,6 +14,8 @@ uses the project's rate as it is now: a changed rate changes the amounts of work
 approved too (the audit log keeps every rate).
 
 Access: payments.manage in the project (Super Admin: every project; Project Admin: their own).
+The participants' download has their bank details and UPI ID (D-176), for whoever may see their
+names, to pay from.
 """
 
 from __future__ import annotations
@@ -34,7 +36,9 @@ from app.core.errors import forbidden
 from app.core.permissions import Perm
 from app.modules.audit import service as audit
 from app.modules.auth.deps import Principal
+from app.modules.auth.security import FieldCipher
 from app.modules.exports import minutes
+from app.modules.participants import payment as bank
 from app.modules.participants.models import Participant
 from app.modules.payments.models import PaymentRate
 from app.modules.projects.models import Project
@@ -168,6 +172,8 @@ class Row:
     count: int = 0
     ms: int = 0
     rate: Decimal | None = None
+    # A participant's bank details and UPI ID, in the download only (D-176).
+    payment: bank.PaymentDetails | None = None
 
     @property
     def minutes(self) -> Decimal:
@@ -209,9 +215,17 @@ def _scope(db: Session, principal: Principal, project_id: uuid.UUID | None) -> l
     return [get_manageable(db, principal, project_id, Perm.PAYMENTS_MANAGE)]
 
 
-def earnings(db: Session, principal: Principal, who: Who, period: Period, tz_name: str) -> Report:
+def earnings(
+    db: Session,
+    principal: Principal,
+    who: Who,
+    period: Period,
+    tz_name: str,
+    cipher: FieldCipher | None = None,
+) -> Report:
     """Every moderator's or participant's approved work in the period, one row per person and
-    project, by project code and name (participants: by code)."""
+    project, by project code and name (participants: by code). With `cipher`, the participants'
+    rows carry their bank details and UPI ID where their names are shown (D-176)."""
     start, end = day_bounds(period.date_from, period.date_to, tz_name)
     projects = {p.id: p for p in _scope(db, principal, period.project_id)}
     sums: dict[tuple[uuid.UUID, uuid.UUID], list[int]] = {}
@@ -263,6 +277,11 @@ def earnings(db: Session, principal: Principal, who: Who, period: Period, tz_nam
                     participant.participant_code,
                     count,
                     ms,
+                    payment=(
+                        bank.read(cipher, participant.payment_enc)
+                        if shown and cipher is not None
+                        else None
+                    ),
                 )
             )
     for r in rows:
@@ -293,6 +312,10 @@ _COLUMNS: dict[Who, list[str]] = {
         "payable_minutes",
         "rate_inr_per_minute",
         "amount_inr",
+        "account_holder",
+        "account_number",
+        "ifsc",
+        "upi_id",
     ],
 }
 
@@ -303,6 +326,12 @@ def table(report: Report, who: Who) -> str:
     lines: list[list[object]] = []
     for r in report.rows:
         person = [r.name or ""] if who == "moderators" else [r.code or "", r.name or ""]
+        paid = r.payment or bank.PaymentDetails()
+        account = (
+            []
+            if who == "moderators"
+            else [paid.account_holder, paid.account_number, paid.ifsc, paid.upi_id]
+        )
         lines.append(
             [
                 r.project.code,
@@ -311,10 +340,12 @@ def table(report: Report, who: Who) -> str:
                 r.minutes,
                 "" if r.rate is None else r.rate,
                 NO_RATE if r.amount is None else r.amount,
+                *account,
             ]
         )
     blank = [""] if who == "moderators" else ["", ""]
-    lines.append(["Total", *blank, report.count, report.minutes, "", report.amount])
+    after = [] if who == "moderators" else ["", "", "", ""]
+    lines.append(["Total", *blank, report.count, report.minutes, "", report.amount, *after])
     return write_table(_COLUMNS[who], lines, bom=True)
 
 
