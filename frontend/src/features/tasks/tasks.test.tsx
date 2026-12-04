@@ -7,6 +7,7 @@ import { fakeApi, renderAt, signedInAs } from "../../test/fakeApi";
 import {
   ALL_PERMISSIONS,
   DEVICE_DETAILS,
+  PARTICIPANT,
   PROJECT,
   TASK,
   TASK_ROW,
@@ -1051,6 +1052,77 @@ describe("one task on one screen (D-152)", () => {
       "aria-expanded",
       "true",
     );
+  });
+
+  it("lets the task's moderator open both people's details, without the admins' documents (D-182)", async () => {
+    const moderator = [
+      "projects.view",
+      "participants.view",
+      "participants.contact",
+      "participants.add_own",
+      "consent.view",
+      "tasks.view",
+      "tasks.create_own",
+      "calls.start",
+      "calls.end",
+      "recordings.create",
+      "recordings.view",
+      "dashboard.view",
+      "notes.view",
+    ];
+    fakeApi(
+      signedInAs(moderator, {
+        ...worldHandlers(),
+        "GET /api/v1/projects/p1/participants/a1/details": () => [
+          200,
+          {
+            participant: { ...PARTICIPANT, notes: "Prefers evening calls" },
+            updated_at: "2026-11-12T10:00:00Z",
+            added_by: "Priya Admin",
+            projects: [],
+            removed: null,
+            link: null,
+            consent_form: null,
+            sessions: [],
+            sessions_total: 0,
+            minutes: null,
+            calls: null,
+          },
+        ],
+      }),
+    );
+    renderAt("/tasks/t1");
+    const people = await screen.findByRole("table", { name: "Both participants" });
+    expect(within(people).getAllByRole("button", { name: /^View the details of / })).toHaveLength(
+      2,
+    );
+    await userEvent.click(
+      within(people).getByRole("button", { name: "View the details of P000001" }),
+    );
+    const panel = within(await screen.findByRole("dialog", { name: "Participant details" }));
+    expect(await panel.findByText("Prefers evening calls")).toBeInTheDocument();
+    expect(panel.queryByRole("region", { name: "Documents" })).toBeNull();
+  });
+
+  it("shows no way to the details to people who may not see them (D-182)", async () => {
+    const hidden = (p: typeof TASK.participant_a) => ({ ...p, can_view_details: false });
+    fakeApi(
+      signedInAs(["tasks.view", "recordings.view"], {
+        ...worldHandlers(),
+        "GET /api/v1/tasks/t1": () => [
+          200,
+          {
+            ...TASK,
+            participant_a: hidden(TASK.participant_a),
+            participant_b: hidden(TASK.participant_b),
+          },
+        ],
+      }),
+    );
+    renderAt("/tasks/t1");
+    const people = await screen.findByRole("table", { name: "Both participants" });
+    expect(within(people).queryByRole("row", { name: /^Speaker details/ })).toBeNull();
+    expect(within(people).queryByRole("button", { name: /^View the details of / })).toBeNull();
   });
 
   it("asks for a moderator in the work column while nobody is assigned", async () => {

@@ -479,20 +479,25 @@ export function ParticipantsMatrix({
               })}
             </tr>
           ) : null}
-          {manages ? (
+          {/* D-182: the project's admins, and the task's moderator while the task is open. */}
+          {people.some(([, p]) => p.can_view_details) ? (
             <tr>
               <th scope="row">Speaker details</th>
               {people.map(([side, p]) => (
                 <td key={side}>
-                  <button
-                    type="button"
-                    className="linkish"
-                    aria-label={`View the details of ${p.participant_code}`}
-                    onClick={() => setOpened(p)}
-                  >
-                    <Icon name="eye" size={15} />
-                    View
-                  </button>
+                  {p.can_view_details ? (
+                    <button
+                      type="button"
+                      className="linkish"
+                      aria-label={`View the details of ${p.participant_code}`}
+                      onClick={() => setOpened(p)}
+                    >
+                      <Icon name="eye" size={15} />
+                      View
+                    </button>
+                  ) : (
+                    <span className="muted">Hidden</span>
+                  )}
                 </td>
               ))}
             </tr>
@@ -509,6 +514,7 @@ export function ParticipantsMatrix({
             projectId={task.project_id}
             participantId={opened.id}
             consentMode={task.consent_mode}
+            documents={manages}
             onChanged={() =>
               void work.getTask(task.id).then(
                 (t) => onChange(t, `Documents of ${opened.participant_code} updated.`),

@@ -1146,12 +1146,13 @@ CASES: list[Case] = [
         {SA, PA},
         Perm.PARTICIPANTS_VIEW,
     ),
-    # Everything about one participant (D-104): the people who manage participants only.
+    # Everything about one participant (D-104): the people who manage participants, and the
+    # moderator of an open task with the person (D-182); not another moderator.
     case(
         "GET",
         PP + "/details",
         lambda e, s: f"/api/v1/projects/{s.project}/participants/{s.participant}/details",
-        {SA, PA},
+        {SA, PA, MO},
         Perm.PARTICIPANTS_VIEW,
     ),
     # Phone calls (D-101): anyone who sees tasks sees whether calls are set up; a task's calls are

@@ -164,6 +164,9 @@ export interface Party {
   /** Upload projects (D-175): the caller may photograph the address proof here (the project's
    * admins, the task's moderator before QC). */
   can_upload_address_proof?: boolean;
+  /** The caller may open everything about the person (the project's admins, the task's
+   * moderator while the task is open, D-182). */
+  can_view_details?: boolean;
 }
 
 /** The people ("A", "B") whose consent, or in an Upload project whose photos (D-175), calling and

@@ -1185,9 +1185,12 @@ def test_participant_details_tell_everything_about_the_person_to_those_who_manag
     assert [s["slot"] for s in b["sessions"]] == ["B", "B"]
     assert b["calls"] is None
 
-    # Only those who manage participants: not the moderator of the session; to another moderator
-    # the person is not there at all (D-174).
-    assert w["mod"].get(f"{base}/{w['a']['id']}/details").status_code == 403
+    # Those who manage participants, and the moderator of an open task with the person, with
+    # their own sessions (D-182: both are theirs here); to another moderator the person is not
+    # there at all (D-174).
+    theirs = w["mod"].get(f"{base}/{w['a']['id']}/details")
+    assert theirs.status_code == 200, theirs.text
+    assert theirs.json()["sessions_total"] == d["sessions_total"] == 2
     assert w["api"]("mod2@example.org").get(f"{base}/{w['a']['id']}/details").status_code == 404
     # A removed participant says so, with who and why.
     extra = w["pa"].post(

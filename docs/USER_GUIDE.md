@@ -717,7 +717,10 @@ Click **View** on a participant's row. One window shows all the platform holds a
 project, as small tables in two columns (one column on a phone): **Profile** on the left; **Work
 in this project**, **Personal link**, **Consent form** and **Documents** on the right; the
 **Sessions** table under both. Admins open the same window from a task page (**Speaker details**
-→ **View** in the **Participants** table).
+→ **View** in the **Participants** table). The task's moderator does too while the task is open,
+for both people on it, also people an admin added; they see only their own sessions and calls
+with the person, never another moderator's, and no **Documents** block (the task page has the
+consent form and address proof). Once the task is closed it names the people by code only.
 
 - **Profile**: code, name, phone, email, language, the speaker details (**Speaker details**
   says **Complete** or what is missing; **Age**, **Gender**, **Lives in**, **Native place**,

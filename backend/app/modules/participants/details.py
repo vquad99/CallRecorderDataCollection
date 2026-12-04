@@ -100,12 +100,26 @@ def get(
     db: Session, principal: Principal, project_id: uuid.UUID, participant_id: uuid.UUID
 ) -> Details:
     project, participant = service.get_in_project(db, principal, project_id, participant_id)
-    # For the people who manage participants, and a moderator for the people they added (D-174).
-    if not principal.can_in_project(Perm.PARTICIPANTS_MANAGE, project.id) and not (
-        service.sees_own_only(principal, project)
-        and service.owns(db, principal.user_id, participant.id, project.id)
-    ):
+    # For the people who see the person's profile: those who manage participants, a moderator for
+    # the people they added (D-174) and the moderator of an open task with the person (D-182).
+    if not service.visibility(db, principal, project, participant.id).profile:
         raise forbidden()
+    manager = principal.can_in_project(Perm.PARTICIPANTS_MANAGE, project.id)
+    # A moderator sees only their own sessions and calls with the person, never another
+    # moderator's work (D-174, D-182).
+    own_tasks = (
+        ()
+        if manager
+        else (
+            Task.id.in_(
+                select(TaskAssignment.task_id).where(
+                    TaskAssignment.user_id == principal.user_id,
+                    TaskAssignment.role_code == Role.MODERATOR.value,
+                    TaskAssignment.active.is_(True),
+                )
+            ),
+        )
+    )
 
     def name(user_id: uuid.UUID | None) -> str | None:
         user = db.get(User, user_id) if user_id else None
@@ -149,7 +163,7 @@ def get(
     )
 
     mine = or_(Task.participant_a_id == participant.id, Task.participant_b_id == participant.id)
-    in_project = (Task.project_id == project.id, mine)
+    in_project = (Task.project_id == project.id, mine, *own_tasks)
     sessions_total = int(db.scalar(select(func.count()).select_from(Task).where(*in_project)) or 0)
     tasks = list(
         db.scalars(
@@ -237,6 +251,7 @@ def get(
             Task.participant_a_id == pid,
             and_(Task.participant_b_id == pid, Call.b_dial_attempts > 0),
         ),
+        *own_tasks,
     )
     rung_at = case((Task.participant_a_id == pid, Call.dialled_at), else_=Call.b_dialled_at)
     total, recorded_calls = db.execute(

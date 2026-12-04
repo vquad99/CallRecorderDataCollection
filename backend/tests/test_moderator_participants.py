@@ -175,6 +175,45 @@ def test_a_moderator_makes_tasks_from_their_own_people_for_themself(
     assert world["ravi"].get(f"{_base(project)}/{asha['id']}").status_code == 200
 
 
+def test_the_tasks_moderator_opens_the_details_of_its_people(world: dict[str, Any]) -> None:
+    """D-182: the moderator of an open task opens everything about both people on it, people an
+    admin added too, but sees only their own sessions with them; another moderator does not find
+    them, and the details close with the task."""
+    project = world["project"]
+    chitra = make_participant(world["pa"], project.id, "Chitra")
+    dev = make_participant(world["pa"], project.id, "Dev")
+    esha = make_participant(world["pa"], project.id, "Esha")
+    ravi_id = world["ravi"].get("/api/v1/auth/me").json()["id"]
+    meena_id = world["meena"].get("/api/v1/auth/me").json()["id"]
+    mine = _task(world["pa"], project, chitra, dev, moderator_id=ravi_id)
+    theirs = _task(world["pa"], project, chitra, esha, moderator_id=meena_id)
+    assert mine.status_code == theirs.status_code == 201, (mine.text, theirs.text)
+    tid = mine.json()["id"]
+
+    def parties(api: Api) -> list[bool]:
+        task = api.get(f"/api/v1/tasks/{tid}").json()
+        return [task[side]["can_view_details"] for side in ("participant_a", "participant_b")]
+
+    assert parties(world["ravi"]) == parties(world["pa"]) == [True, True]
+    seen = world["ravi"].get(f"{_base(project)}/{chitra['id']}/details")
+    assert seen.status_code == 200, seen.text
+    body = seen.json()
+    assert body["participant"]["display_label"] == "Chitra"
+    # Only their own session with the person: not the one with another moderator.
+    assert [s["task_code"] for s in body["sessions"]] == [mine.json()["task_code"]]
+    assert body["sessions_total"] == 1
+    assert world["pa"].get(f"{_base(project)}/{chitra['id']}/details").json()["sessions_total"] == 2
+    assert world["ravi"].get(f"{_base(project)}/{dev['id']}/details").status_code == 200
+    # Not someone on another moderator's task only.
+    assert world["ravi"].get(f"{_base(project)}/{esha['id']}/details").status_code == 404
+    assert world["meena"].get(f"{_base(project)}/{dev['id']}/details").status_code == 404
+    # Once the task is closed the task names them by code only.
+    cancel = {"to": "CANCELLED", "reason_code": "CLIENT_REQUEST"}
+    assert world["pa"].post(f"/api/v1/tasks/{tid}/transition", json=cancel).status_code == 200
+    assert parties(world["ravi"]) == [False, False]
+    assert world["ravi"].get(f"{_base(project)}/{dev['id']}/details").status_code == 403
+
+
 def test_an_admin_still_makes_any_task(world: dict[str, Any]) -> None:
     project = world["project"]
     asha = make_participant(world["ravi"], project.id, "Asha")

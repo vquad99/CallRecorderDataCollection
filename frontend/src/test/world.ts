@@ -209,6 +209,7 @@ const party = (p: typeof PARTICIPANT) => ({
   consent_status: "GIVEN",
   consent_at: "2026-11-09T00:00:00Z",
   may_record: true,
+  can_view_details: true,
 });
 
 export const CALL_ANALYTICS = {

@@ -80,6 +80,9 @@ class PartyOut(BaseModel):
     # caller may photograph it now.
     has_address_proof: bool = False
     can_upload_address_proof: bool = False
+    # The caller may open everything about the person (GET .../participants/{id}/details): the
+    # project's admins, and the moderator of the task while it is open (D-182).
+    can_view_details: bool = False
 
 
 class ConsentFixParty(BaseModel):
@@ -198,6 +201,7 @@ def detail(db: DbSession, principal: Principal, t: Task) -> TaskDetail:
             consent_status=side.status,
             consent_at=side.standing.at,
             may_record=side.may_record,
+            can_view_details=seen.profile,
         )
         if uploads:
             # The documents' own rule (D-144): who may look at and upload the signed form.
