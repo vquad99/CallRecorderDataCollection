@@ -18,6 +18,7 @@ import { useAction } from "../../hooks/useAction";
 import { useResource } from "../../hooks/useResource";
 import { day } from "../../lib/format";
 import { CONSENT_ANSWER, labelFor, MODE_LABELS } from "../../lib/labels";
+import { DeviceCheck } from "../devicecheck/DeviceCheck";
 import { languageLabel } from "../projects/choices";
 import "./portal.css";
 import { DataTable } from "../../components/DataTable";
@@ -223,6 +224,15 @@ export function ParticipantView({
             </tbody>
           </DataTable>
         )}
+      </section>
+      {/* Before a session: whether this browser may use the camera and microphone, and a test of
+          each (D-180). Nothing is recorded or sent. */}
+      <section className="card stack stack--tight" aria-labelledby="devices-title">
+        <h2 id="devices-title">Your camera and microphone</h2>
+        <p className="muted">
+          Check them before your session. Nothing is recorded or sent from this page.
+        </p>
+        <DeviceCheck heading="h3" />
       </section>
     </>
   );

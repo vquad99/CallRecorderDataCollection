@@ -17,13 +17,13 @@ Dates and times are in India time, written the Indian way, for example 17 Nov 20
 
 | Role | What they do | Menu they see |
 |---|---|---|
-| Super Admin | Everything: users, projects, settings | Dashboard, Projects, Tasks, Phone calls, Participants, Users, Settings, Payments, Audit log, System status |
-| Project Admin | Runs projects they belong to: participants, tasks, who records, who checks, downloads, payments | Dashboard, Projects, Tasks, Phone calls, Participants, Payments, Audit log |
-| Moderator | Adds their own participants, makes tasks from them, and records conversations on their tasks | Dashboard, Projects, Tasks, Phone calls, Participants |
-| QC Executive | Listens to recordings and approves or rejects them | Dashboard, Projects, Tasks |
-| SQC | Checks a random share of the recordings QC passed, and approves or rejects them | Dashboard, Projects, Tasks |
-| Client Viewer | Sees the progress of their projects | Dashboard, Projects |
-| Participant | The person being recorded; has no login, uses a private link | (their own private page) |
+| Super Admin | Everything: users, projects, settings | Dashboard, Projects, Tasks, Phone calls, Participants, Camera and mic, Users, Settings, Payments, Audit log, System status |
+| Project Admin | Runs projects they belong to: participants, tasks, who records, who checks, downloads, payments | Dashboard, Projects, Tasks, Phone calls, Participants, Camera and mic, Payments, Audit log |
+| Moderator | Adds their own participants, makes tasks from them, and records conversations on their tasks | Dashboard, Projects, Tasks, Phone calls, Participants, Camera and mic |
+| QC Executive | Listens to recordings and approves or rejects them | Dashboard, Projects, Tasks, Camera and mic |
+| SQC | Checks a random share of the recordings QC passed, and approves or rejects them | Dashboard, Projects, Tasks, Camera and mic |
+| Client Viewer | Sees the progress of their projects | Dashboard, Projects, Camera and mic |
+| Participant | The person being recorded; has no login, uses a private link | (their own private page, with the camera and microphone check) |
 
 People only see projects they have been added to. The Super Admin sees every project.
 
@@ -130,6 +130,25 @@ a page to close it.
 
 **Printing.** Any page prints without the menus, and long tables print all their rows. The
 **Progress** page prints as a report (section 4).
+
+### Check your camera and microphone
+
+**Camera and mic** in the side menu (every role) shows, for the **Microphone** and the **Camera**,
+whether this browser lets the site use it:
+
+- **Allowed**: it may be used.
+- **Blocked**: it may not. The page says how to allow it: click the lock or settings icon at the
+  left of the web address, set it to **Allow**, then reload the page. On a phone, also check the
+  phone's own settings for the browser.
+- **Not asked yet**: the browser asks at the first test; choose **Allow**.
+- **Not known yet**: this browser does not say; the test finds out.
+
+The words change at once when someone allows or blocks it in the browser's settings.
+
+**Test microphone** turns it on: speak, and the bar moves when it hears you. **Test camera** shows
+its picture. **Stop test** turns it off. If access is taken away or the device is unplugged during
+a test, the test stops and says so. When a test cannot start, the page says why: blocked, none
+found on this device, or in use by another app. Nothing is recorded or sent.
 
 ---
 
@@ -1335,6 +1354,8 @@ The participant opens the link from the consent email. No login is needed. The p
   says **The project team has your signed consent form (received on <date>).** and asks nothing.
 - **Your sessions**: each session and its state (**Planned**, **Recorded, being checked**,
   **Accepted**, **Not used**).
+- **Your camera and microphone**: whether their browser may use each, and a test of each, as on
+  the staff page (section 2, **Check your camera and microphone**). Nothing is recorded or sent.
 
 The link works for 30 days. If it stops working, the project team sends a new one.
 

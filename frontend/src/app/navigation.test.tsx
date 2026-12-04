@@ -75,6 +75,7 @@ const MENU: Record<string, string[]> = {
     "Tasks",
     "Phone calls",
     "Participants",
+    "Camera and mic",
     "Users",
     "Settings",
     "Payments",
@@ -87,12 +88,14 @@ const MENU: Record<string, string[]> = {
     "Tasks",
     "Phone calls",
     "Participants",
+    "Camera and mic",
     "Payments",
     "Audit log",
   ],
-  Moderator: ["Dashboard", "Projects", "Tasks", "Phone calls"],
-  "QC Executive": ["Dashboard", "Projects", "Tasks"],
-  "Client Viewer": ["Dashboard", "Projects"],
+  // D-180: every role checks its camera and microphone.
+  Moderator: ["Dashboard", "Projects", "Tasks", "Phone calls", "Camera and mic"],
+  "QC Executive": ["Dashboard", "Projects", "Tasks", "Camera and mic"],
+  "Client Viewer": ["Dashboard", "Projects", "Camera and mic"],
 };
 
 const HEADING: Record<string, string> = {
@@ -104,6 +107,7 @@ const HEADING: Record<string, string> = {
   Settings: "Settings",
   "Audit log": "Audit log",
   "System status": "System status",
+  "Camera and mic": "Camera and microphone",
 };
 
 async function menu() {

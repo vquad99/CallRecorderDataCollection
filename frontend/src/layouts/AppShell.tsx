@@ -41,6 +41,8 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
         permission: ["participants.manage", "participants.add_own"],
         icon: "people",
       },
+      // Every role checks its camera and microphone here (D-180).
+      { to: "/device-check", label: "Camera and mic", permission: null, icon: "camera" },
     ],
   },
   {

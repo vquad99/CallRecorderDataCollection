@@ -380,6 +380,20 @@ def test_ten_mb_is_taken_and_one_byte_more_is_refused(world: dict[str, Any]) -> 
     assert json_too_big.status_code == 413
 
 
+def test_the_web_server_lets_the_site_use_the_camera_and_microphone() -> None:
+    """D-181: `camera=()` made every browser refuse the camera before asking, so photos of
+    signed forms (D-175) showed "blocked" on every phone."""
+    conf = (ROOT / "frontend" / "nginx.conf").read_text(encoding="utf-8")
+    policy = re.search(r'add_header Permissions-Policy "([^"]*)"', conf)
+    assert policy, "the web server names what the site may use"
+    rules = dict(part.strip().split("=", 1) for part in policy.group(1).split(","))
+    assert (rules["camera"], rules["microphone"], rules["geolocation"]) == (
+        "(self)",
+        "(self)",
+        "()",
+    )
+
+
 def test_the_web_server_and_the_form_allow_the_same_10_mb() -> None:
     conf = (ROOT / "frontend" / "nginx.conf").read_text(encoding="utf-8")
     block = re.search(r"documents/\(consent-form\|address-proof\)\$ \{(.*?)\}", conf, re.S)

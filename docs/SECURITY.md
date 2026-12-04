@@ -112,7 +112,9 @@ SEC-*, AUTH-*, ROLE-*, STOR-*, TEL-012..013, TEL-035, PWA-004, PWA-007, OPS-003.
 - Input validation on every endpoint (pydantic schemas) (SEC-006).
 - Output encoding by React; no raw HTML from user content (SEC-013).
 - Secure headers: HSTS, Content-Security-Policy, X-Content-Type-Options, frame-ancestors none,
-  Referrer-Policy, Permissions-Policy allowing microphone only for the app origin (SEC-013).
+  Referrer-Policy, Permissions-Policy allowing the microphone and the camera only for the app
+  origin, never location (SEC-013; the camera since D-181: it was blocked for every browser while
+  the photos of D-175 needed it).
 - Rate limits on every /api/v1 request: per session, or per IP when signed out (SEC-005, D-039).
 - Request limits: 413 above 2.5 MB (audio chunks 8 MB; a participant's scanned document 10 MB, only
   PDF, JPEG or PNG by its first bytes, D-144); NUL characters refused with 422; every API

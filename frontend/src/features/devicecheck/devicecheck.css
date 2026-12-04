@@ -1,0 +1,41 @@
+/* The camera and microphone check (D-180): the sound level as a bar, the camera's picture as wide
+   as its section. Inside another section (the participant's page) the title and its badge share a
+   line as on a section's title bar. */
+.devcheck__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.devcheck__head > h3 {
+  margin: 0;
+}
+.devcheck__meter {
+  width: 100%;
+  height: 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-hover);
+}
+.devcheck__meter::-webkit-meter-bar {
+  height: 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-hover);
+}
+.devcheck__meter::-webkit-meter-optimum-value {
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--teal), var(--primary));
+}
+.devcheck__video {
+  display: block;
+  width: 100%;
+  max-height: 50vh;
+  object-fit: contain;
+  background: #000;
+  border-radius: 8px;
+}
+.devcheck__video[hidden] {
+  display: none;
+}

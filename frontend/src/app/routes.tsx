@@ -107,6 +107,15 @@ export const routes: RouteObject[] = [
             ...titled("My account"),
             element: page(() => import("../features/account/AccountPage"), "AccountPage"),
           },
+          // Everyone who signs in may check their camera and microphone (D-180).
+          {
+            path: "device-check",
+            ...titled("Camera and microphone"),
+            element: page(
+              () => import("../features/devicecheck/DeviceCheckPage"),
+              "DeviceCheckPage",
+            ),
+          },
           {
             element: <RequirePermission permission="projects.view" />,
             children: [
