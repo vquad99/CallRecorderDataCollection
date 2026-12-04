@@ -261,6 +261,7 @@ export function TeamTab() {
               <tr>
                 <th scope="col">Name</th>
                 <th scope="col">Roles</th>
+                <th scope="col">Adds participants</th>
                 {canEdit ? (
                   <th scope="col" className="actions-col">
                     Actions
@@ -275,6 +276,36 @@ export function TeamTab() {
                     <Person name={m.display_name} email={m.email} />
                   </td>
                   <td>{rolesOf(m.roles)}</td>
+                  <td>
+                    {/* D-183: no moderator adds people until an admin ticks them here. */}
+                    {!m.roles.includes("MODERATOR") ? (
+                      <span className="muted">-</span>
+                    ) : canEdit ? (
+                      <label className="checkbox">
+                        <input
+                          type="checkbox"
+                          aria-label={`Let ${m.display_name} add participants`}
+                          checked={m.may_add_participants}
+                          disabled={busy !== null}
+                          onChange={(e) => {
+                            const allowed = e.target.checked;
+                            void run(async () => {
+                              await api.setMemberAddsParticipants(project.id, m.user_id, allowed);
+                              members.reload();
+                              return allowed
+                                ? `${m.display_name} may add participants.`
+                                : `${m.display_name} may no longer add participants.`;
+                            }, `adds-${m.user_id}`);
+                          }}
+                        />
+                        {m.may_add_participants ? "Yes" : "No"}
+                      </label>
+                    ) : m.may_add_participants ? (
+                      "Yes"
+                    ) : (
+                      "No"
+                    )}
+                  </td>
                   {canEdit ? (
                     <td className="actions">
                       {/* One way to remove, as in every list (D-158): the bin, its words on

@@ -52,7 +52,7 @@ from app.modules.participants.models import (
     ParticipantProjectLink,
 )
 from app.modules.participants.payment import PaymentDetails
-from app.modules.projects.models import Project
+from app.modules.projects.models import Project, ProjectMembership
 from app.modules.projects.service import get_manageable
 from app.modules.tasks.models import Task, TaskAssignment
 from app.modules.tasks.workflow import TERMINAL
@@ -155,6 +155,19 @@ def sees_own_only(principal: Principal, project: Project) -> bool:
     return not principal.can_in_project(
         Perm.PARTICIPANTS_MANAGE, project.id
     ) and principal.can_in_project(Perm.PARTICIPANTS_ADD_OWN, project.id)
+
+
+def may_add_own(db: Session, principal: Principal, project: Project) -> bool:
+    """A moderator adds people of their own only where an admin of the project allowed it on the
+    Team tab (D-183); nobody may by default."""
+    return sees_own_only(principal, project) and bool(
+        db.scalar(
+            select(ProjectMembership.may_add_participants).where(
+                ProjectMembership.project_id == project.id,
+                ProjectMembership.user_id == principal.user_id,
+            )
+        )
+    )
 
 
 def owned_participants(db: Session, user_id: uuid.UUID, project_id: uuid.UUID) -> set[uuid.UUID]:
@@ -549,6 +562,12 @@ def create_participant(
     own = sees_own_only(principal, project)
     if not own and not principal.can_in_project(Perm.PARTICIPANTS_MANAGE, project.id):
         raise forbidden()
+    if own and not may_add_own(db, principal, project):
+        raise AppError(
+            "An admin of this project has not allowed you to add participants",
+            code="ADDING_NOT_ALLOWED",
+            status_code=403,
+        )
     moderator = principal.user_id if own else None
     check_language(project, data.language_code, data.dialect)
     phone = normalize_phone(data.phone) if data.phone else None

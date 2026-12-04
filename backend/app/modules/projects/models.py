@@ -358,3 +358,8 @@ class ProjectMembership(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
     )
     added_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    # A moderator may add participants of their own here (D-183): ticked by the project's admins
+    # on the Team tab; nobody may by default.
+    may_add_participants: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )

@@ -26,7 +26,11 @@ describe("a moderator's own participants (D-174)", () => {
       signedInAs(MODERATOR, {
         "GET /api/v1/projects": () => [200, page([PROJECT])],
         "GET /api/v1/projects/p1": () => [200, PROJECT],
-        "GET /api/v1/projects/p1/participants": () => [200, page([PARTICIPANT])],
+        // An admin of the project allowed this moderator to add people (D-183).
+        "GET /api/v1/projects/p1/participants": () => [
+          200,
+          { ...page([PARTICIPANT]), can_add: true },
+        ],
       }),
     );
     renderAt("/participants");
@@ -52,6 +56,27 @@ describe("a moderator's own participants (D-174)", () => {
     expect(within(form).queryByText("Documents")).toBeNull();
     expect(within(form).queryByLabelText(/Signed consent form/)).toBeNull();
     expect(calls.some((c) => c.path.includes("/documents"))).toBe(false);
+  });
+
+  it("adds nobody where an admin has not allowed it (D-183)", async () => {
+    fakeApi(
+      signedInAs(MODERATOR, {
+        "GET /api/v1/projects": () => [200, page([PROJECT])],
+        "GET /api/v1/projects/p1": () => [200, PROJECT],
+        "GET /api/v1/projects/p1/participants": () => [
+          200,
+          { ...page([PARTICIPANT]), can_add: false },
+        ],
+      }),
+    );
+    renderAt("/participants");
+    await userEvent.selectOptions(await screen.findByLabelText("Project", {}, wait), "p1");
+    expect(
+      await screen.findByText(/An admin of this project has not allowed you to add participants/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add participant" })).toBeNull();
+    // The people they added before are still theirs.
+    expect(screen.getByText(PARTICIPANT.participant_code)).toBeInTheDocument();
   });
 
   it("keeps the page from someone with neither permission", async () => {

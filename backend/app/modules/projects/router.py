@@ -553,6 +553,8 @@ class MemberOut(BaseModel):
     roles: list[str]
     status: str
     added_at: datetime
+    # A moderator may add participants of their own here (D-183).
+    may_add_participants: bool = False
 
 
 @router.get("/{project_id}/members", response_model=list[MemberOut])
@@ -573,6 +575,7 @@ def list_members(
             roles=sorted(r.code for r in u.roles),
             status=u.status,
             added_at=m.created_at,
+            may_add_participants=m.may_add_participants,
         )
         for m, u in members
     ]
@@ -620,6 +623,25 @@ def add_member(
 ) -> None:
     service.add_member(
         db, principal, project_id, body.user_id, client_ip(request), email=body.email
+    )
+
+
+class MemberChange(BaseModel):
+    may_add_participants: bool
+
+
+@router.patch("/{project_id}/members/{user_id}", status_code=204)
+def change_member(
+    project_id: uuid.UUID,
+    user_id: uuid.UUID,
+    body: MemberChange,
+    request: Request,
+    principal: CurrentPrincipal,
+    db: DbSession,
+) -> None:
+    """Whether a moderator may add participants of their own in this project (D-183)."""
+    service.set_member_adds_participants(
+        db, principal, project_id, user_id, body.may_add_participants, client_ip(request)
     )
 
 

@@ -631,6 +631,18 @@ CASES: list[Case] = [
         Perm.PROJECTS_VIEW,
         lambda e, s, who: {"user_id": e.spare_user, "email": "spare@example.org"},
     ),
+    # D-183: whether a moderator may add participants, chosen by the people who run the team.
+    case(
+        "PATCH",
+        P + "/members/{user_id}",
+        lambda e, s: f"/api/v1/projects/{s.project}/members/{e.spare_user}",
+        {SA, PA},
+        Perm.PROJECTS_VIEW,
+        lambda e, s, who: {"may_add_participants": False},
+        before=lambda e: e.callers[SA].post(
+            f"/api/v1/projects/{e.own.project}/members", json={"user_id": e.spare_user}
+        ),
+    ),
     case(
         "DELETE",
         P + "/members/{user_id}",
@@ -657,7 +669,9 @@ CASES: list[Case] = [
         "POST",
         P + "/participants",
         lambda e, s: f"/api/v1/projects/{s.project}/participants",
-        {SA, PA, MO, MO2},  # a moderator adds people of their own (D-174)
+        # A moderator adds people of their own (D-174) only where an admin allowed it (D-183):
+        # nobody here.
+        {SA, PA},
         Perm.PARTICIPANTS_VIEW,
         lambda e, s, who: {"display_label": f"Made by {who}", "language_code": "hi"},
     ),

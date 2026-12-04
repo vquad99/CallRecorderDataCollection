@@ -51,7 +51,7 @@ S = sensitive column (personal data or secret reference), protection noted in SE
 | password_reset_tokens | user_id, token_hash (S), expires_at, used_at | unique token_hash | cascade with user |
 | projects | code, name, status, recording_modes, daily targets per mode, phone_visibility_policy, consent_policy_version, the project's rules (later sections), deleted_at | unique code; index status | soft delete |
 | project_languages | project_id, language_code, dialect | unique (project_id, language_code, dialect) | cascade |
-| project_memberships | user_id, project_id, added_by | unique (user_id, project_id) | cascade |
+| project_memberships | user_id, project_id, added_by, may_add_participants (0047, D-183) | unique (user_id, project_id) | cascade |
 | user_roles | user_id, role_id | primary key (user_id, role_id) | cascade with user |
 | login_attempts | email, ip, succeeded | index (email, created_at), (ip, created_at) | kept for throttling |
 | project_audio_rules | project_id, mode, sample_rate, bit_depth, channels, qc thresholds (silence %, clipping %, min/max duration, leakage) | unique (project_id, mode) | cascade |
@@ -376,3 +376,12 @@ each with a history row by the platform; `held_from` is changed the same way; ol
 ADMIN_REVIEW. Going back to 0045: SQC_REVIEW tasks return to ADMIN_REVIEW (with a history row),
 the role, its user-role rows and the permission are removed, `qc_final_approval` comes back as
 true where the share was 0, and the share is dropped.
+
+## Who may add participants (migration 0047, D-183)
+
+`project_memberships.may_add_participants` (boolean, default false): a moderator adds people of
+their own in this project only when it is true; the project's admins set it on the Team tab.
+Every membership starts false, so no moderator adds people until allowed; people added before
+stay theirs. A project made from now on asks an admin's approval for the people a moderator
+adds (`moderator_participants_need_approval` true when made; the column's default stays false,
+so projects made before keep their choice). Going back to 0046 drops the column.

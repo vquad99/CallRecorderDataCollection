@@ -800,6 +800,51 @@ describe("project detail", () => {
     expect(await within(dialog).findByText(/still has 1 open task/)).toBeInTheDocument();
   });
 
+  it("lets an admin choose which moderators add participants (D-183)", async () => {
+    const mona = {
+      user_id: "m1",
+      email: "mona@example.org",
+      display_name: "Mona Moderator",
+      roles: ["MODERATOR"],
+      status: "ACTIVE",
+      added_at: "2026-11-09T00:00:00Z",
+      may_add_participants: false,
+    };
+    const qc = { ...mona, user_id: "q1", display_name: "Quinn QC", roles: ["QC_EXECUTIVE"] };
+    let allowed = false;
+    const { calls } = fakeApi(
+      signedInAs([...MANAGER, "projects.members"], {
+        "GET /api/v1/projects/p1": () => [200, project],
+        "GET /api/v1/projects/p1/members": () => [
+          200,
+          [{ ...mona, may_add_participants: allowed }, qc],
+        ],
+        "PATCH /api/v1/projects/p1/members/m1": (body) => {
+          allowed = (body as { may_add_participants: boolean }).may_add_participants;
+          return [204, null];
+        },
+      }),
+    );
+    renderAt("/projects/p1/team");
+    const members = await screen.findByRole("table", { name: "Members" });
+    const tick = within(members).getByRole("checkbox", {
+      name: "Let Mona Moderator add participants",
+    });
+    expect(tick).not.toBeChecked();
+    // Only moderators add people of their own: nothing to tick for anyone else.
+    expect(within(members).getAllByRole("checkbox")).toHaveLength(1);
+    await userEvent.click(tick);
+    expect(await screen.findByText("Mona Moderator may add participants.")).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ may_add_participants: true });
+    // The list is read again: the tick shows what the server now holds.
+    expect(
+      await screen.findByRole("checkbox", {
+        name: "Let Mona Moderator add participants",
+        checked: true,
+      }),
+    ).toBeInTheDocument();
+  });
+
   it("goes back to the project list with a note after creating a project", async () => {
     const created = { ...project, id: "p9", code: "PRJ0009", name: "Tamil talk" };
     const { calls } = fakeApi(

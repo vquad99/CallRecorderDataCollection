@@ -181,6 +181,9 @@ export interface Member {
   roles: string[];
   status: string;
   added_at: string;
+  /** A moderator may add participants of their own in this project (D-183): an admin allows it
+   * on the Team tab; nobody may by default. */
+  may_add_participants: boolean;
 }
 
 export interface Candidate {
@@ -363,6 +366,11 @@ export const addMember = (id: string, userId: string, email: string) =>
   apiRequest<null>(`${base(id)}/members`, {
     method: "POST",
     body: { user_id: userId, email },
+  });
+export const setMemberAddsParticipants = (id: string, userId: string, allowed: boolean) =>
+  apiRequest<null>(`${base(id)}/members/${seg(userId)}`, {
+    method: "PATCH",
+    body: { may_add_participants: allowed },
   });
 export const removeMember = (id: string, userId: string) =>
   apiRequest<null>(`${base(id)}/members/${seg(userId)}`, { method: "DELETE" });

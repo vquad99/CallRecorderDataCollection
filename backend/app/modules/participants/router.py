@@ -239,7 +239,9 @@ def _payment(
 
 
 class ParticipantPage(Page[ParticipantOut]):
-    pass
+    # The caller may add someone to the project: its admins, and a moderator an admin allowed
+    # (D-183).
+    can_add: bool = False
 
 
 @router.get("", response_model=ParticipantPage)
@@ -292,6 +294,8 @@ def list_participants(
         total=total,
         page=page,
         page_size=page_size,
+        can_add=principal.can_in_project(Perm.PARTICIPANTS_MANAGE, project.id)
+        or (own_only and service.may_add_own(db, principal, project)),
     )
 
 

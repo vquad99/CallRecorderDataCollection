@@ -32,7 +32,7 @@ def world(db: Any, new_api: Any) -> dict[str, Any]:
         ("meena", "MODERATOR", [project]),
         ("qc", "QC_EXECUTIVE", [project]),
     ):
-        make_user(db, f"{name}@example.org", [role], projects=projects)
+        make_user(db, f"{name}@example.org", [role], projects=projects, adds_participants=True)
         api = new_api()
         assert api.login(f"{name}@example.org").status_code == 200
         apis[name] = api
@@ -89,6 +89,50 @@ def test_a_moderator_adds_people_who_are_theirs_alone(world: dict[str, Any]) -> 
     )
     assert entry is not None
     assert '"added_by_moderator": true' in (entry.after_summary or "")
+
+
+def test_a_moderator_adds_people_only_where_an_admin_allowed_it(
+    db: Any, new_api: Any, world: dict[str, Any]
+) -> None:
+    """D-183: no moderator adds people until an admin of the project ticks them on the Team tab;
+    the people they added before stay theirs when it is unticked."""
+    project = world["project"]
+    make_user(db, "sita@example.org", ["MODERATOR"], projects=[project])
+    sita = new_api()
+    assert sita.login("sita@example.org").status_code == 200
+    sita_id = sita.get("/api/v1/auth/me").json()["id"]
+    body = {"display_label": "Gita", "language_code": "hi", "email": email_for("Gita")}
+    refused = sita.post(_base(project), json=body)
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["error"]["code"] == "ADDING_NOT_ALLOWED"
+    assert sita.get(_base(project)).json()["can_add"] is False
+    assert world["pa"].get(_base(project)).json()["can_add"] is True
+
+    def team() -> dict[str, bool]:
+        members = world["pa"].get(f"/api/v1/projects/{project.id}/members").json()
+        return {m["display_name"]: m["may_add_participants"] for m in members}
+
+    assert team()["sita"] is False
+    member = f"/api/v1/projects/{project.id}/members/{sita_id}"
+    # Only the people who run the team choose; a moderator cannot allow themself.
+    assert sita.patch(member, json={"may_add_participants": True}).status_code == 403
+    assert world["pa"].patch(member, json={"may_add_participants": True}).status_code == 204
+    assert team()["sita"] is True
+    assert sita.get(_base(project)).json()["can_add"] is True
+    gita = sita.post(_base(project), json=body)
+    assert gita.status_code == 201, gita.text
+    entry = db.scalar(select(AuditLog).where(AuditLog.action == "project.member_changed"))
+    assert entry is not None
+    assert '"may_add_participants": true' in (entry.after_summary or "")
+    # Unticked: nobody new, but Gita stays theirs.
+    assert world["pa"].patch(member, json={"may_add_participants": False}).status_code == 204
+    assert sita.post(_base(project), json={**body, "display_label": "Hema"}).status_code == 403
+    assert sita.get(f"{_base(project)}/{gita.json()['id']}").status_code == 200
+    # Only a moderator adds people of their own: nothing to allow for anyone else.
+    qc_id = world["qc"].get("/api/v1/auth/me").json()["id"]
+    qc_member = f"/api/v1/projects/{project.id}/members/{qc_id}"
+    wrong = world["pa"].patch(qc_member, json={"may_add_participants": True})
+    assert (wrong.status_code, wrong.json()["error"]["code"]) == (422, "NOT_A_MODERATOR")
 
 
 def test_others_still_cannot_list_or_add(world: dict[str, Any]) -> None:

@@ -228,8 +228,14 @@ def _endpoints(
 def test_role_against_every_protected_endpoint(role: Role, db: Any, new_api: Any) -> None:
     p1, p2 = make_project(db, "P1"), make_project(db, "P2")
     other = make_user(db, "other@example.org", ["MODERATOR"])
+    # The role's permissions are what is tested here: a moderator is also one an admin of P1
+    # allowed to add people (D-183, tested in test_moderator_participants).
     make_user(
-        db, "who@example.org", [role.value], projects=[] if role is Role.SUPER_ADMIN else [p1]
+        db,
+        "who@example.org",
+        [role.value],
+        projects=[] if role is Role.SUPER_ADMIN else [p1],
+        adds_participants=True,
     )
     api: Api = new_api()
     assert api.login("who@example.org").status_code == 200

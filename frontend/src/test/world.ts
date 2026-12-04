@@ -465,6 +465,7 @@ export const MEMBER = {
   roles: ["MODERATOR"],
   status: "ACTIVE",
   added_at: "2026-11-09T00:00:00Z",
+  may_add_participants: false,
 };
 
 export const MEMBER_2 = {

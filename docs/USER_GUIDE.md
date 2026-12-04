@@ -289,6 +289,9 @@ The project's menu:
   tasks here still need them: a moderator with a task not yet sent to QC (assigned, in progress,
   recorded, on hold, or a consent form to fix), or a QC Executive with a recording still to
   check. The window names the tasks: reassign them first, or let them reach QC.
+  **Adds participants**: tick a moderator to let them add participants of their own in this
+  project. Nobody is ticked at the start, so no moderator adds people until you allow them.
+  Unticking stops new additions; the people they added stay theirs.
 - **Participants**: the project's participants (section 5).
 - **Tasks**: every task of this project, with the same search, status and recording type filters
   as the Tasks page. **New task** here starts with this project already chosen.
@@ -348,7 +351,8 @@ browser tab asks too.
     participant** (and **Add many**) then needs the bank account or a UPI ID for each person, to
     pay them. Someone added before gives them at their next **Edit**. Untick it when this project
     pays people another way.
-  - **People a moderator adds need an admin's approval**: unticked at the start. Tick it so a
+  - **People a moderator adds need an admin's approval**: ticked at the start for a new project
+    (projects made before keep their choice). Keep it ticked so a
     moderator cannot start recording with people you have not checked: each person a moderator
     adds shows **Waiting for approval** until a Super Admin or Project Admin clicks **Approve**
     (the tick icon) on their row, on the **Participants** page or the project's **Participants**
@@ -894,8 +898,11 @@ payments. QC Executives see only the newest one.
 
 ## 7. Moderator: recording
 
-**Your own participants and tasks.** Open **Participants**, choose the project and click **Add
-participant**: the same form as the admins', without documents. The people you add are yours:
+**Your own participants and tasks.** You add people only in projects whose admins allowed you
+(the project's **Team** tab, **Adds participants**); elsewhere the page says **An admin of this
+project has not allowed you to add participants** and has no **Add participant**. Open
+**Participants**, choose the project and click **Add participant**: the same form as the
+admins', without documents. The people you add are yours:
 only you and the project's admins see them, and other moderators never do. Click **View** to see
 everything about one of them. Then **Tasks** → **New task**: choose the project and two of your
 own people (only they are listed); there is no moderator to choose, as the task is yours and

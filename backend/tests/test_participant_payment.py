@@ -64,7 +64,9 @@ def world(db: Any, db_app: Any, new_api: Any) -> dict[str, Any]:
         ("meena", "MODERATOR"),
         ("qc", "QC_EXECUTIVE"),
     ):
-        user = make_user(db, f"{name}@example.org", [role], projects=[project])
+        user = make_user(
+            db, f"{name}@example.org", [role], projects=[project], adds_participants=True
+        )
         ids[name] = str(user.id)
         api = new_api()
         assert api.login(f"{name}@example.org").status_code == 200

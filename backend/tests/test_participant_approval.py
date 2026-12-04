@@ -26,7 +26,7 @@ def world(db: Any, new_api: Any) -> dict[str, Any]:
     db.commit()
     apis: dict[str, Api] = {}
     for name, role in (("sa", "SUPER_ADMIN"), ("pa", "PROJECT_ADMIN"), ("ravi", "MODERATOR")):
-        make_user(db, f"{name}@example.org", [role], projects=[project])
+        make_user(db, f"{name}@example.org", [role], projects=[project], adds_participants=True)
         api = new_api()
         assert api.login(f"{name}@example.org").status_code == 200
         apis[name] = api
@@ -113,7 +113,7 @@ def test_a_task_file_says_who_waits_before_anything_is_added(world: dict[str, An
     assert check.json()["ready"] == 0
 
 
-def test_an_admins_people_never_wait_and_the_rule_is_off_by_default(
+def test_an_admins_people_never_wait_and_the_rule_is_on_by_default(
     world: dict[str, Any],
 ) -> None:
     project, db, pa, sa = world["project"], world["db"], world["pa"], world["sa"]
@@ -121,17 +121,17 @@ def test_an_admins_people_never_wait_and_the_rule_is_off_by_default(
     dev = make_participant(pa, project.id, "Dev")
     assert chitra["waiting_approval"] is False
     assert _task(pa, project, chitra, dev).status_code == 201
-    # A project made through the API does not ask; its admins turn it on and off.
+    # A new project asks (D-183); its admins turn it off and on.
     one_type = {"allows_telephony": False, "allows_face_to_face": True}
     made = sa.post("/api/v1/projects", json={"name": "Open", **one_type}).json()
-    assert made["moderator_participants_need_approval"] is False
-    on = sa.patch(
+    assert made["moderator_participants_need_approval"] is True
+    off = sa.patch(
         f"/api/v1/projects/{made['id']}",
-        json={"name": "Open", **one_type, "moderator_participants_need_approval": True},
+        json={"name": "Open", **one_type, "moderator_participants_need_approval": False},
     )
-    assert on.json()["moderator_participants_need_approval"] is True
+    assert off.json()["moderator_participants_need_approval"] is False
     kept = sa.patch(f"/api/v1/projects/{made['id']}", json={"name": "Open", **one_type})
-    assert kept.json()["moderator_participants_need_approval"] is True
+    assert kept.json()["moderator_participants_need_approval"] is False
     # Turned off, nobody waits any more: the people added meanwhile go on tasks.
     ravi = world["ravi"]
     eka = make_participant(ravi, project.id, "Eka")
@@ -144,7 +144,7 @@ def test_an_admins_people_never_wait_and_the_rule_is_off_by_default(
 
 def test_people_a_moderator_added_while_the_rule_was_off_do_not_wait(db: Any, new_api: Any) -> None:
     project = make_project(db, "LATER")
-    make_user(db, "mo@example.org", ["MODERATOR"], projects=[project])
+    make_user(db, "mo@example.org", ["MODERATOR"], projects=[project], adds_participants=True)
     mo = new_api()
     assert mo.login("mo@example.org").status_code == 200
     asha = make_participant(mo, project.id, "Asha")

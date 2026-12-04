@@ -227,7 +227,9 @@ def make_user(
     password: str | None = TEST_PASSWORD,
     status: str = "ACTIVE",
     projects: list[Any] | None = None,
+    adds_participants: bool = False,
 ) -> Any:
+    """`adds_participants`: an admin of each project let this moderator add people (D-183)."""
     from sqlalchemy import select as _select
 
     from app.modules.auth.models import RoleRecord, User
@@ -244,7 +246,11 @@ def make_user(
     db.add(user)
     db.flush()
     for project in projects or []:
-        db.add(ProjectMembership(user_id=user.id, project_id=project.id))
+        db.add(
+            ProjectMembership(
+                user_id=user.id, project_id=project.id, may_add_participants=adds_participants
+            )
+        )
     db.commit()
     return user
 

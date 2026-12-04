@@ -275,8 +275,10 @@ export interface AuditEntry {
 type Params = Record<string, string | number | undefined>;
 const pp = (projectId: string) => `/api/v1/projects/${seg(projectId)}/participants`;
 
+/** A page of participants; `can_add`: the caller may add someone here (the project's admins, and
+ * a moderator an admin allowed, D-183). */
 export const listParticipants = (projectId: string, params: Params) =>
-  apiRequest<Page<Participant>>(`${pp(projectId)}${query(params)}`);
+  apiRequest<Page<Participant> & { can_add?: boolean }>(`${pp(projectId)}${query(params)}`);
 export interface LinkCandidate {
   id: string;
   participant_code: string;

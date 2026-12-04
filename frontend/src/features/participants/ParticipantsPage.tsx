@@ -204,6 +204,9 @@ export function ParticipantsPage() {
   const { busy, error, message, run, setMessage } = useAction(list.reload);
   const confirm = useConfirm(setMessage);
   const rows = list.state.status === "loaded" && list.state.data ? list.state.data.items : [];
+  // D-183: a moderator adds people only where an admin of the project allowed it.
+  const canAdd = manager || (list.state.status === "loaded" && Boolean(list.state.data?.can_add));
+  const refused = !manager && list.state.status === "loaded" && list.state.data && !canAdd;
   // The chosen project's languages fill the participant form's language list.
   const detail = useResource(
     () => (projectId ? getProject(projectId) : Promise.resolve(null)),
@@ -301,16 +304,24 @@ export function ParticipantsPage() {
                 Add many
               </Button>
             ) : null}
-            <Button
-              icon="userPlus"
-              disabled={!projectId}
-              onClick={() => windows.open({ kind: "add" })}
-            >
-              Add participant
-            </Button>
+            {manager || canAdd ? (
+              <Button
+                icon="userPlus"
+                disabled={!projectId}
+                onClick={() => windows.open({ kind: "add" })}
+              >
+                Add participant
+              </Button>
+            ) : null}
           </>
         }
       />
+      {refused ? (
+        <p className="notice" role="status">
+          An admin of this project has not allowed you to add participants. Ask them to tick you
+          under Adds participants on the project&apos;s Team tab.
+        </p>
+      ) : null}
       {all.length === 0 ? (
         <EmptyState title="No projects" message="You are not a member of any project yet." />
       ) : (

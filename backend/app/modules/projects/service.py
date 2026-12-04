@@ -442,7 +442,9 @@ def create_project(
         "task_hold_hours": DEFAULT_TASK_HOLD_HOURS,
         "consent_mode": "ONLINE",
         "payment_details_required": True,
-        "moderator_participants_need_approval": False,
+        # D-183: a person a moderator adds waits for an admin's approval, unless a project's
+        # admins untick it on the Rules tab.
+        "moderator_participants_need_approval": True,
         "sqc_percent": DEFAULT_SQC_PERCENT,
         **_values(data),
     }
@@ -835,6 +837,53 @@ def remove_member(
         actor_id=principal.user_id,
         ip=ip,
         before={"user_id": str(user_id)},
+    )
+    db.commit()
+
+
+def set_member_adds_participants(
+    db: Session,
+    principal: Principal,
+    project_id: uuid.UUID,
+    user_id: uuid.UUID,
+    allowed: bool,
+    ip: str | None,
+) -> None:
+    """Whether a moderator may add participants of their own in this project (D-183): chosen by
+    the people who run the project's team; only a moderator adds people of their own. The people
+    they added before stay theirs either way."""
+    project = get_manageable(db, principal, project_id, Perm.PROJECTS_MEMBERS)
+    membership = db.scalar(
+        select(ProjectMembership).where(
+            ProjectMembership.project_id == project.id, ProjectMembership.user_id == user_id
+        )
+    )
+    if membership is None:
+        raise not_found("Member")
+    moderator = db.scalar(
+        select(UserRole.user_id)
+        .join(RoleRecord)
+        .where(UserRole.user_id == user_id, RoleRecord.code == Role.MODERATOR.value)
+    )
+    if moderator is None:
+        raise AppError(
+            "Only a moderator adds participants of their own",
+            code="NOT_A_MODERATOR",
+            status_code=422,
+        )
+    if membership.may_add_participants == allowed:
+        return
+    membership.may_add_participants = allowed
+    audit.record(
+        db,
+        action="project.member_changed",
+        entity_type="project",
+        entity_id=project.id,
+        project_id=project.id,
+        actor_id=principal.user_id,
+        ip=ip,
+        before={"user_id": str(user_id), "may_add_participants": not allowed},
+        after={"user_id": str(user_id), "may_add_participants": allowed},
     )
     db.commit()
 
