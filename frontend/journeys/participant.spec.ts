@@ -85,7 +85,13 @@ test("a participant answers the consent form on their personal page", async ({
     await expect(visitor.getByText(/^You agreed on .+\.$/)).toBeVisible();
     await visitor.reload();
     await expect(visitor.getByText(/^You agreed on .+\.$/)).toBeVisible();
-    await expect(visitor.getByRole("button")).toHaveCount(0);
+    await expect(
+      visitor.getByRole("region", { name: "Consent form" }).getByRole("button"),
+    ).toHaveCount(0);
+    // The only buttons left test the camera and the microphone (D-180).
+    await expect(
+      visitor.getByRole("button").filter({ hasNotText: /^Test (microphone|camera)$/ }),
+    ).toHaveCount(0);
     await expect(visitor.getByText(/withdraw/i)).toHaveCount(0);
   });
 
