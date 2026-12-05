@@ -23,7 +23,11 @@ from app.db.session import create_db_engine, make_session_factory
 from app.modules.auth.models import RoleRecord, User
 from app.modules.auth.security import hash_password
 from app.modules.projects.models import Project, ProjectAudioRule, ProjectMembership
-from app.modules.projects.service import DEFAULT_AUDIO, DEFAULT_MAX_SILENCE_PCT
+from app.modules.projects.service import (
+    DEFAULT_AUDIO,
+    DEFAULT_MAX_CLIPPING_PCT,
+    DEFAULT_MAX_SILENCE_PCT,
+)
 
 # Reserved for documentation (RFC 2606) and accepted by the email checker (.test is not).
 DEMO_DOMAIN = "example.org"
@@ -65,6 +69,7 @@ def seed_dev(settings: Settings, password: str) -> list[str]:
                     mode=mode,
                     **fmt,
                     max_silence_pct=DEFAULT_MAX_SILENCE_PCT,
+                    max_clipping_pct=DEFAULT_MAX_CLIPPING_PCT,
                     min_duration_seconds=0,
                 )
                 for mode, fmt in DEFAULT_AUDIO.items()

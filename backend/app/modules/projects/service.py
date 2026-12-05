@@ -62,6 +62,9 @@ DEFAULT_AUDIO = {
     "FACE_TO_FACE": {"sample_rate": 16000, "bit_depth": 16, "channels": 1},
 }
 DEFAULT_MAX_SILENCE_PCT = Decimal("25")
+# No clipping (owner, D-185): one clipped sample fails the automatic check; an admin may set
+# another limit on the project's Audio rules page.
+DEFAULT_MAX_CLIPPING_PCT = Decimal("0")
 # Settings whose column has a database default: a None left as it is would be left out of the
 # INSERT, and the default (3, 500, 600) stored instead of "no limit" or "no target" (PROJ-08).
 _NULLABLE_WITH_DEFAULT = (
@@ -401,7 +404,7 @@ def _ensure_default_audio_rules(project: Project) -> None:
                     mode=mode,
                     **DEFAULT_AUDIO[mode],
                     max_silence_pct=DEFAULT_MAX_SILENCE_PCT,
-                    max_clipping_pct=None,
+                    max_clipping_pct=DEFAULT_MAX_CLIPPING_PCT,
                     min_duration_seconds=0,
                     max_duration_seconds=None,
                 )

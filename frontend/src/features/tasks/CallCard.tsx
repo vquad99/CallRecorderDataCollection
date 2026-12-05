@@ -26,7 +26,7 @@ import { labelFor } from "../../lib/labels";
 import { CallBadge } from "../calls/callUi";
 import { usePhoneLine, type PhoneLine } from "../phoneline/PhoneLine";
 import { seatLog } from "../phoneline/seatLink";
-import { devicesWait } from "./DeviceDetails";
+import { qcWait } from "./DeviceDetails";
 import { ListenLatest } from "./Listen";
 import { Reminders } from "./Reminders";
 import type { OnTaskChange } from "./TaskDetailPage";
@@ -386,8 +386,8 @@ function CallCard({
   );
 
   if (review) {
-    // D-147: the device details of both people come before QC.
-    const devices = devicesWait(task);
+    // D-147: the device details of both people come before QC; D-185: a clipped call never goes.
+    const devices = qcWait(task);
     title = "Check the call recording";
     body = (
       <div className="record-card__listen">

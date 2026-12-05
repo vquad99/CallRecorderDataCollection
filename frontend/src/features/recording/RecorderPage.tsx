@@ -25,7 +25,7 @@ import { usePageTitle } from "../../hooks/usePageTitle";
 import { useResource } from "../../hooks/useResource";
 import { clock, plural } from "../../lib/format";
 import { labelFor, TASK_STATUS_LABELS } from "../../lib/labels";
-import { DeviceDetailsCard, devicesWait } from "../tasks/DeviceDetails";
+import { DeviceDetailsCard, qcWait } from "../tasks/DeviceDetails";
 import { Reminders } from "../tasks/Reminders";
 import { ChunkUploader } from "./uploader";
 import "./recorder.css";
@@ -230,20 +230,40 @@ export function AfterRecording({
   );
 }
 
+/** A sample this close to the top of the range is clipped, or about to be (D-185). */
+const CLIP_LEVEL = 0.99;
+
+/** The microphone reached the top of its range: what clips is lost, so it is said at once. */
+function TooLoud({ recording = false }: { recording?: boolean }) {
+  return (
+    <p className="notice notice--error" role="alert">
+      Too loud: the sound is clipping.{" "}
+      {recording
+        ? "This recording will fail the audio check. Stop, move the microphone further away or ask the speakers to talk more softly, then record again."
+        : "Move the microphone further away or ask the speakers to talk more softly, then test again."}
+    </p>
+  );
+}
+
 /** The saved recording: one file to listen to; the Super Admin also sees every file made.
  * `maxSilence`: the project's silence limit in percent; more silence than that is said at once,
- * while both speakers are still there (UXW-12). It is a warning: QC listens and decides. */
+ * while both speakers are still there (UXW-12). It is a warning: QC listens and decides.
+ * `maxClipping`: the project's clipping limit in percent (0 by default: none, D-185); a file
+ * clipped beyond it fails the automatic check, so the moderator is asked to record again. */
 export function Result({
   recording,
   maxSilence,
+  maxClipping,
 }: {
   recording: rec.Recording;
   maxSilence?: number;
+  maxClipping?: number | undefined;
 }) {
   const superAdmin = Boolean(useAuth().user?.roles.includes("SUPER_ADMIN"));
   const [src, setSrc] = useState<string | null>(null);
   const file = rec.deliveryAsset(recording.assets);
   const tooSilent = file !== undefined && maxSilence !== undefined && file.silence_pct > maxSilence;
+  const clipped = file !== undefined && maxClipping !== undefined && file.clip_pct > maxClipping;
   return (
     <section className="card stack stack--tight" aria-labelledby="result-title">
       <h2 id="result-title">
@@ -270,7 +290,21 @@ export function Result({
             <dt>Silence</dt>
             <dd>{file.silence_pct.toFixed(1)}%</dd>
           </div>
+          <div className="checks__row">
+            <dt>Clipping</dt>
+            <dd>{file.clip_pct === 0 ? "None" : `${file.clip_pct.toFixed(3)}%`}</dd>
+          </div>
         </dl>
+      ) : null}
+      {file && clipped ? (
+        <p className="notice notice--error" role="alert">
+          This recording is too loud in places (clipped: {file.clip_pct.toFixed(3)}%);{" "}
+          {maxClipping === 0
+            ? "this project allows no clipping"
+            : `this project allows at most ${maxClipping}%`}
+          . Record again while both speakers are here: move the microphone further away or ask them
+          to speak a little more softly.
+        </p>
       ) : null}
       {file && tooSilent ? (
         <p className="notice notice--warning" role="status">
@@ -357,6 +391,8 @@ export function RecorderPage() {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [deviceId, setDeviceId] = useState("");
   const [level, setLevel] = useState(0);
+  // The microphone reached the top of its range since the last test or recording began (D-185).
+  const [tooLoud, setTooLoud] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [progress, setProgress] = useState({ sent: 0, waiting: 0 });
   const [problem, setProblem] = useState<string | null>(null);
@@ -408,6 +444,11 @@ export function RecorderPage() {
       : undefined;
   const rate = rules?.sample_rate ?? DEFAULT_RATE;
   const maxSilence = Number(rules?.max_silence_pct ?? 25);
+  // No clipping by default (D-185); an empty limit (set so by an admin) is not judged.
+  const maxClipping =
+    rules?.max_clipping_pct === undefined || rules.max_clipping_pct === null
+      ? undefined
+      : Number(rules.max_clipping_pct);
 
   /** The capture ended by itself during a recording (FEW-01): what reached the server is kept,
    * the microphone is let go, and the page offers to keep or discard the saved audio, saying
@@ -526,9 +567,14 @@ export function RecorderPage() {
           if (phaseRef.current === "opening") setPhaseBoth("ready");
         }
         let sum = 0;
-        for (const s of samples) sum += s * s;
+        let peak = 0;
+        for (const s of samples) {
+          sum += s * s;
+          peak = Math.max(peak, Math.abs(s));
+        }
         const db = 10 * Math.log10(sum / samples.length + 1e-12);
         setLevel(Math.max(0, Math.min(1, (db + 60) / 60)));
+        if (peak >= CLIP_LEVEL) setTooLoud(true);
         if (phaseRef.current === "recording") uploader.current?.push(samples);
         if (phaseRef.current === "testing")
           testBuffer.current.push(firstChannel(samples, event.data.channels));
@@ -563,6 +609,7 @@ export function RecorderPage() {
   const runTest = async () => {
     if (!ctx.current) return;
     testBuffer.current = [];
+    setTooLoud(false);
     setPhaseBoth("testing");
     await new Promise((resolve) => setTimeout(resolve, TEST_SECONDS * 1000));
     setPhaseBoth("ready");
@@ -624,6 +671,7 @@ export function RecorderPage() {
       uploader.current = up;
       setProgress({ sent: 0, waiting: 0 });
       setElapsed(0);
+      setTooLoud(false);
       setPhaseBoth("recording");
     });
   };
@@ -704,7 +752,12 @@ export function RecorderPage() {
   return (
     <Frame back={`/tasks/${t.id}`} backLabel="Back to the task" title={title}>
       {/* The project's reminders for face-to-face (D-147), with its silence limit: read first. */}
-      <Reminders task={t} extra={`At most ${maxSilence}% of the recording may be silence.`} />
+      <Reminders
+        task={t}
+        extra={`At most ${maxSilence}% of the recording may be silence.${
+          maxClipping === 0 ? " No part may be too loud (clipped)." : ""
+        }`}
+      />
       {/* Whatever stopped it (this page or an earlier one), an unfinished recording is kept or
           discarded here (FEW-01); once kept it is prepared and shown below (FEW-02). */}
       {open && phase === "idle" ? (
@@ -791,6 +844,7 @@ export function RecorderPage() {
               </label>
               <meter id="level" min={0} max={1} low={0.2} high={0.9} optimum={0.6} value={level} />
             </div>
+            {tooLoud ? <TooLoud /> : null}
             {phase === "ready" ? (
               <div className="actions page-actions">
                 <Button
@@ -816,6 +870,7 @@ export function RecorderPage() {
               {phase === "recording" ? "Recording" : "Finishing upload"} {clock(elapsed)}
             </p>
             <meter aria-label="Input level" min={0} max={1} value={level} />
+            {tooLoud ? <TooLoud recording /> : null}
             <p>
               Saved parts: {progress.sent}; waiting to upload: {progress.waiting}. Keep this tab
               open and the computer awake.
@@ -854,12 +909,14 @@ export function RecorderPage() {
           </div>
         ) : null}
       </section>
-      {result ? <Result recording={result} maxSilence={maxSilence} /> : null}
+      {result ? (
+        <Result recording={result} maxSilence={maxSilence} maxClipping={maxClipping} />
+      ) : null}
       {phase === "done" && result?.state === "READY" ? (
         <>
           {/* D-147: filled here, near Send to QC; the task is loaded again quietly once saved. */}
           <DeviceDetailsCard task={t} onSaved={() => void getTask(taskId).then(task.replace)} />
-          <AfterRecording taskId={t.id} waits={devicesWait(t)} onAgain={startOver} />
+          <AfterRecording taskId={t.id} waits={qcWait(t)} onAgain={startOver} />
         </>
       ) : null}
     </Frame>

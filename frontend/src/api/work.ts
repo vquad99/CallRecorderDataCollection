@@ -237,6 +237,8 @@ export interface TaskDetail extends TaskSummary {
    * to QC waits for them. */
   device_fields?: DeviceField[];
   device_details_missing?: string[];
+  /** D-185: the recording is clipped; Send to QC is refused. */
+  recording_clipped?: boolean;
   /** What the moderator reads before recording or calling, for the task's mode (D-147). */
   reminders?: TaskReminders | null;
 }

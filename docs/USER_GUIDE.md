@@ -298,7 +298,9 @@ The project's menu:
   as the Tasks page. **New task** here starts with this project already chosen.
 - **Audio rules**: the sound format and limits the automatic check uses. Defaults: face-to-face
   16 000 Hz, 16-bit, mono; phone calls 16 000 Hz, 16-bit, stereo (TxContact records calls in
-  stereo). Both allow at most 25 % silence. A phone recording with one channel fails the check
+  stereo). Both allow at most 25 % silence and no clipping (**Maximum clipping (%)** 0): a
+  recording that is too loud in places fails the check and cannot be sent to QC. Empty the box
+  only if the client accepts some clipping. A phone recording with one channel fails the check
   with "A track is missing".
 - **Languages**: the languages allowed for participants, chosen from a list (for example Hindi,
   Tamil, English (India)). For a language the list does not have, choose **Other (type the
@@ -973,6 +975,14 @@ approval**).
 
 If the recording has more silence than the project allows, the recorder says so at once under the
 result (for example "92.2% of this recording is silence; this project allows at most 25%.").
+
+**No clipping.** If the sound reaches the top of the microphone's range (too loud) during the test
+or the recording, the recorder says **Too loud: the sound is clipping** at once: move the
+microphone further away or ask the speakers to talk more softly, then test or record again. A
+saved recording that is clipped says so under the result, and **Send to QC** stays grey ("This
+recording is too loud in places (clipped), so it cannot go to QC. Record it again."): click
+**Record again**. The same holds for a phone call: call again. The **Camera and mic** page also
+says when the microphone was too loud.
 Listen, and record again while both speakers are still there if it is not good. If a recording
 could not be prepared (**Processing failed**), **Record again** starts a new one; the uploaded
 audio is kept for your admin.

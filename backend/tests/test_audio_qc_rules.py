@@ -157,7 +157,7 @@ def test_a_file_with_no_sound_at_all_fails(tmp_path: Path) -> None:
     assert checks["LEVELS"].measured == "silent"
 
 
-def test_clipping_is_shown_without_a_limit_and_flagged_over_one(tmp_path: Path) -> None:
+def test_clipping_is_shown_without_a_limit_and_fails_over_one(tmp_path: Path) -> None:
     samples = np.round(_tone(3, amp=0.5) * 32767).astype(np.int64)
     samples[:4800] = 32767  # 0.3 s pinned at full scale = 10 % of the file
     path = pcm16_wav(tmp_path / "clip.wav", samples)
@@ -165,8 +165,23 @@ def test_clipping_is_shown_without_a_limit_and_flagged_over_one(tmp_path: Path) 
     assert checks["CLIPPING"].state == "INFO"
     limited = qc.Limits(**{**RULE.__dict__, "max_clipping_pct": 1.0})
     outcome, reason, checks = _run(path, limited)
-    assert (outcome, reason) == ("NEEDS_REVIEW", "CLIPPING")
+    # D-185: clipped sound cannot be mended, so it fails.
+    assert (outcome, reason) == ("FAIL", "CLIPPING")
     assert checks["CLIPPING"].measured == "10.000 %"
+    assert "record it again" in checks["CLIPPING"].message
+
+
+def test_no_clipping_fails_on_one_clipped_sample_and_passes_without(tmp_path: Path) -> None:
+    """D-185, the owner's rule: no clipping at all (the default limit, 0 %)."""
+    none = qc.Limits(**{**RULE.__dict__, "max_clipping_pct": 0.0})
+    clean = np.round(_tone(3, amp=0.5) * 32767).astype(np.int64)
+    _, _, checks = _run(pcm16_wav(tmp_path / "clean.wav", clean), none)
+    assert checks["CLIPPING"].state == "PASS"
+    once = clean.copy()
+    once[RATE] = 32767
+    outcome, reason, checks = _run(pcm16_wav(tmp_path / "once.wav", once), none)
+    assert (outcome, reason) == ("FAIL", "CLIPPING")
+    assert checks["CLIPPING"].expected == "0 % or less"
 
 
 @pytest.mark.parametrize(

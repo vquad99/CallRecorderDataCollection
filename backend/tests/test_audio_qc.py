@@ -10,6 +10,7 @@ import json
 from types import SimpleNamespace
 from typing import Any, cast
 
+import numpy as np
 import pytest
 from sqlalchemy import select, update
 
@@ -300,6 +301,40 @@ def test_qc_can_only_pass_or_reject_not_return(world: dict[str, Any]) -> None:
     assert returned.status_code == 422, returned.text
     assert world["pa"].get(f"/api/v1/tasks/{tid}").json()["status"] == "AUDIO_QC"
     assert set(qc.get(f"/api/v1/tasks/{tid}/audio-qc").json()["reasons"]) == {"FAIL"}
+
+
+def test_a_clipped_recording_cannot_be_sent_to_qc(world: dict[str, Any]) -> None:
+    """D-185, the owner's rule: no clipping. A recording clipped beyond the project's limit (0 %,
+    the default) fails its automatic check and cannot be sent to QC; recorded again cleanly, it
+    can."""
+    db, mod = world["db"], world["mod"]
+    db.execute(
+        update(ProjectAudioRule)
+        .where(ProjectAudioRule.project_id == world["project"].id)
+        .values(max_clipping_pct=0)
+    )
+    db.commit()
+    tid = world["task"]["id"]
+    rid: str = mod.post(f"/api/v1/tasks/{tid}/recordings", json=test_recordings.START).json()["id"]
+    parts = chunks(6, 0)
+    loud = np.frombuffer(parts[1], dtype="<f4").copy()
+    loud[:100] = 1.0  # 100 samples at the top of the range
+    parts[1] = loud.tobytes()
+    for seq, data in enumerate(parts):
+        assert test_recordings.put(mod, rid, seq, data).status_code == 200
+    done = mod.post(f"/api/v1/recordings/{rid}/complete", json={"chunk_count": len(parts)})
+    assert done.status_code == 200, done.text
+    task = mod.get(f"/api/v1/tasks/{tid}").json()
+    assert (task["status"], task["recording_clipped"]) == ("RECORDED", True)
+    refused = mod.post(f"/api/v1/tasks/{tid}/transition", json={"to": "AUDIO_QC"})
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["error"]["code"] == "RECORDING_CLIPPED"
+    assert mod.get(f"/api/v1/tasks/{tid}").json()["status"] == "RECORDED"
+    # Recorded again without clipping: it goes.
+    again = mod.post(f"/api/v1/tasks/{tid}/transition", json={"to": "IN_PROGRESS"})
+    assert again.status_code == 200, again.text
+    _record(world)
+    assert mod.get(f"/api/v1/tasks/{tid}").json()["status"] == "AUDIO_QC"
 
 
 def test_passing_a_failed_automatic_check_needs_a_comment(world: dict[str, Any]) -> None:

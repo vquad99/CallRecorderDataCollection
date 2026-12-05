@@ -170,6 +170,9 @@ class TaskDetail(TaskSummary):
     # Send to QC waits for them.
     device_fields: list[str] = []
     device_details_missing: list[str] = []
+    # D-185: at RECORDED, the recording is clipped beyond the project's limit: Send to QC is
+    # refused, the moderator records again.
+    recording_clipped: bool = False
     reminders: RemindersOut | None = None
 
 
@@ -244,6 +247,7 @@ def detail(db: DbSession, principal: Principal, t: Task) -> TaskDetail:
         consent_fix=audio_qc.consent_fix_view(db, principal, t),
         device_fields=list(project.device_fields),
         device_details_missing=devices.missing_codes(db, project, t),
+        recording_clipped=t.status == "RECORDED" and audio_qc.clipped(db, t),
         reminders=RemindersOut(
             **moderation.reminders_for(project.recording_reminders, t.recording_mode)
         ),

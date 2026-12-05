@@ -56,7 +56,7 @@ def test_create_project_with_spec_defaults(admin: Api) -> None:
         rules["TELEPHONY"]["channels"],
     ) == (16000, 16, 2)  # stereo: TxContact's recordings are 16 kHz stereo (D-134)
     assert rules["TELEPHONY"]["max_silence_pct"] == "25.00"
-    assert rules["TELEPHONY"]["max_clipping_pct"] is None
+    assert rules["TELEPHONY"]["max_clipping_pct"] == "0.00", "no clipping by default (D-185)"
     face = admin.post(
         "/api/v1/projects",
         json={
@@ -147,7 +147,7 @@ def test_languages_audio_rules_retention(admin: Api, db: Any) -> None:
             {
                 **common,
                 "max_silence_pct": "25.00",
-                "max_clipping_pct": None,
+                "max_clipping_pct": "0.00",  # no clipping by default (D-185)
                 "min_duration_seconds": 0,
                 "max_duration_seconds": None,
             }

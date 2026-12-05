@@ -1100,7 +1100,9 @@ def _call_details(db: Session, rec: Recording) -> dict[str, Any] | None:
 
 
 def ensure_checked(db: Session, task: Task) -> None:
-    """The newest finished recording has its automatic check, so QC has something to read."""
+    """The newest finished recording has its automatic check, so QC has something to read; and
+    the check found no more clipping than the project allows (D-185), since clipped sound cannot
+    be mended: such a recording is recorded again, never sent to QC (422 RECORDING_CLIPPED)."""
     rec = _latest_ready_recording(db, task)
     checked = rec is not None and db.scalar(
         select(AudioQcResult.id).where(
@@ -1113,6 +1115,23 @@ def ensure_checked(db: Session, task: Task) -> None:
             code="CHECK_PENDING",
             status_code=409,
         )
+    if clipped(db, task):
+        raise AppError(
+            "This recording is too loud in places (clipped), so it cannot go to QC. Record it "
+            "again.",
+            code="RECORDING_CLIPPED",
+            status_code=422,
+        )
+
+
+def clipped(db: Session, task: Task) -> bool:
+    """The automatic check of the task's current recording found more clipping than the
+    project allows (D-185)."""
+    rec = _latest_ready_recording(db, task)
+    result = _automatic_of(db, rec.id) if rec is not None else None
+    return result is not None and any(
+        c.code == "CLIPPING" and c.state == "FAIL" for c in result.checks
+    )
 
 
 def pending_automatic(db: Session, limit: int = 50) -> list[uuid.UUID]:

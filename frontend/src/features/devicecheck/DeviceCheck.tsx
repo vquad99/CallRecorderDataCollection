@@ -87,6 +87,10 @@ function stopTracks(stream: RefObject<MediaStream | null>) {
   stream.current = null;
 }
 
+/** The bar's value when the sound reaches the top of its range, where it clips (D-185); the bar
+ * shows the square root of the peak. */
+const LOUD_LEVEL = Math.sqrt(0.99);
+
 /** The sound the microphone hears, 0 to 1, about 60 times a second; null where the browser has
  * no audio processing. Returns the function that stops it. */
 function listen(media: MediaStream, onLevel: (n: number) => void): (() => void) | null {
@@ -123,6 +127,8 @@ export function DeviceTest({ kind, heading = "h2" }: { kind: Kind; heading?: "h2
   const [result, setResult] = useState<Result>(null);
   const [level, setLevel] = useState(0);
   const [heard, setHeard] = useState(false);
+  // The microphone reached the top of its range during this test (D-185).
+  const [tooLoud, setTooLoud] = useState(false);
   const stream = useRef<MediaStream | null>(null);
   const video = useRef<HTMLVideoElement>(null);
   const stopLevel = useRef<(() => void) | null>(null);
@@ -158,6 +164,7 @@ export function DeviceTest({ kind, heading = "h2" }: { kind: Kind; heading?: "h2
   const start = async () => {
     setResult(null);
     setHeard(false);
+    setTooLoud(false);
     setStage("opening");
     try {
       const media = await navigator.mediaDevices.getUserMedia(
@@ -178,6 +185,7 @@ export function DeviceTest({ kind, heading = "h2" }: { kind: Kind; heading?: "h2
         stopLevel.current = listen(media, (n) => {
           setLevel(n);
           if (n > 0.2) setHeard(true);
+          if (n >= LOUD_LEVEL) setTooLoud(true);
         });
       }
       setStage("live");
@@ -217,6 +225,12 @@ export function DeviceTest({ kind, heading = "h2" }: { kind: Kind; heading?: "h2
       {result ? (
         <p className={`notice ${result.ok ? "notice--success" : "notice--error"}`} role="alert">
           {result.text}
+        </p>
+      ) : null}
+      {kind === "microphone" && stage === "live" && tooLoud ? (
+        <p className="notice notice--warning" role="status">
+          Too loud at times: the sound clipped. In a recording, keep the microphone a little further
+          away or speak a little more softly.
         </p>
       ) : null}
       {kind === "microphone" && stage === "live" ? (

@@ -28,7 +28,7 @@ import { CameraButton } from "../participants/Camera";
 import "../participants/participants.css";
 import { AudioQcPanel, useAudioQc } from "./AudioQcPanel";
 import { PhoneCalls } from "./CallCard";
-import { DeviceDetailsCard, devicesWait, useDeviceDetails } from "./DeviceDetails";
+import { DeviceDetailsCard, qcWait, useDeviceDetails } from "./DeviceDetails";
 import { ListenLatest, Player } from "./Listen";
 import { Assignment, ParticipantsMatrix, TaskSummary, Timeline, useSignedForms } from "./TaskSide";
 import { WorkCard } from "./WorkCard";
@@ -161,7 +161,7 @@ function RecordCard({ task, onChange }: { task: work.TaskDetail; onChange: OnTas
   const waiting = work.waitingFor(task).length > 0;
   const photos = task.consent_mode === "UPLOAD";
   const steps = photos ? RECORD_STEPS.map((t, i) => (i === 1 ? PHOTO_STEP : t)) : RECORD_STEPS;
-  const devices = devicesWait(task);
+  const devices = qcWait(task);
   const move = (to: work.TaskStatus, message: string) =>
     void run(async () => onChange(await work.transitionTask(task.id, to, "", ""), message), to);
   // The step in progress (1-based); while recording it is consent first, then the recorder.
@@ -192,7 +192,7 @@ function RecordCard({ task, onChange }: { task: work.TaskDetail; onChange: OnTas
             >
               Record again
             </Button>
-            {/* D-147: the device details of both people come first. */}
+            {/* D-147: the device details of both people come first; D-185: never clipped. */}
             {devices ? (
               <p id="record-qc-waits" className="muted">
                 {devices}

@@ -393,3 +393,10 @@ their own people in this project only when it is true; the project's admins set 
 tab. `participant_project_links.added_by_moderator_id` now means the person's moderator in the
 project: the moderator who added them, or the one an admin gave them to (no new column).
 Going back to 0047 drops `may_create_tasks`.
+
+## No clipping (migration 0049, D-185)
+
+`project_audio_rules.max_clipping_pct`: rules with no limit (empty) were set to 0, so a recording
+with any clipped sample fails the automatic check and cannot be sent to QC; limits already set
+were kept. New projects get 0 from the application. Going back changes nothing (which rules were
+empty is not known after the upgrade).

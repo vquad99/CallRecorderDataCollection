@@ -5,8 +5,10 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type * as work from "../../api/work";
 import { AuthProvider } from "../../auth/AuthContext";
 import { fakeApi, ME, renderAt, signedInAs, type Handler } from "../../test/fakeApi";
+import { qcWait } from "../tasks/DeviceDetails";
 import { AfterRecording } from "./RecorderPage";
 
 const task = {
@@ -342,12 +344,12 @@ function fakeAudio({ refuse = false, keptRate }: { refuse?: boolean; keptRate?: 
       enumerateDevices: () => Promise.resolve([]),
     },
   });
+  /** A block of audio from the microphone. */
+  const send = (samples: Float32Array) =>
+    act(() => nodes[0]?.port.onmessage?.({ data: { samples, channels: 1 } }));
   /** The first block of audio from the microphone: the page then knows its channels. */
-  const speak = () =>
-    act(() =>
-      nodes[0]?.port.onmessage?.({ data: { samples: new Float32Array(160), channels: 1 } }),
-    );
-  return { asked, speak, track };
+  const speak = () => send(new Float32Array(160));
+  return { asked, speak, send, track };
 }
 
 /** The microphone is allowed, audio arrives, and Start recording is pressed. */
@@ -499,6 +501,82 @@ describe("the silence of a saved recording (UXW-12)", () => {
       }
       unmount();
     }
+  });
+});
+
+describe("no clipping (D-185)", () => {
+  it("says at once when the microphone clips while recording", async () => {
+    const audio = fakeAudio();
+    api([], {
+      "POST /api/v1/tasks/t1/recordings": () => [201, { id: "r1", state: "RECORDING" }],
+    });
+    await startRecording(audio);
+    expect(screen.queryByText(/Too loud/)).not.toBeInTheDocument();
+    const loud = new Float32Array(160);
+    loud[10] = 1;
+    await audio.send(loud);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Too loud: the sound is clipping. This recording will fail the audio check. Stop, move " +
+        "the microphone further away or ask the speakers to talk more softly, then record again.",
+    );
+  });
+
+  it("says a saved recording is clipped, and the project allows none", async () => {
+    const { Result } = await import("./RecorderPage");
+    for (const [clip, warned] of [
+      [0.012, true],
+      [0, false],
+    ] as const) {
+      fakeApi(signedInAs(["tasks.view"]));
+      const made = prepared();
+      const recording = { ...made, assets: made.assets.map((a) => ({ ...a, clip_pct: clip })) };
+      const router = createMemoryRouter([
+        { path: "/", element: <Result recording={recording} maxClipping={0} /> },
+      ]);
+      const { unmount } = render(
+        <AuthProvider>
+          <RouterProvider router={router} />
+        </AuthProvider>,
+      );
+      expect(await screen.findByText("Recorded at 16000 Hz.")).toBeInTheDocument();
+      const warning = screen.queryByText(/too loud in places/);
+      if (warned) {
+        expect(warning).toHaveTextContent(
+          "This recording is too loud in places (clipped: 0.012%); this project allows no " +
+            "clipping. Record again while both speakers are here",
+        );
+        expect(warning).toHaveAttribute("role", "alert");
+      } else {
+        expect(warning).toBeNull();
+        expect(screen.getByText("None")).toBeInTheDocument();
+      }
+      unmount();
+    }
+  });
+
+  it("does not send a clipped recording to QC", () => {
+    const { calls } = fakeApi({});
+    const clipped = {
+      ...task,
+      status: "RECORDED",
+      recording_clipped: true,
+    } as unknown as work.TaskDetail;
+    const waits = qcWait(clipped);
+    expect(waits).toBe(
+      "This recording is too loud in places (clipped), so it cannot go to QC. Record it again.",
+    );
+    render(
+      <RouterProvider
+        router={createMemoryRouter([
+          { path: "/", element: <AfterRecording taskId="t1" onAgain={vi.fn()} waits={waits} /> },
+        ])}
+      />,
+    );
+    const send = screen.getByRole("button", { name: "Send to QC" });
+    expect(send).toBeDisabled();
+    expect(send).toHaveAccessibleDescription(waits ?? "");
+    expect(screen.getByRole("button", { name: "Record again" })).toBeEnabled();
+    expect(calls).toHaveLength(0);
   });
 });
 

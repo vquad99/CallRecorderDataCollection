@@ -457,14 +457,15 @@ def evaluate(
                     )
                 )
             else:
+                # Clipped sound cannot be mended: more than the project allows fails (D-185).
                 clipped = m.clip_pct > limits.max_clipping_pct
                 out.append(
                     Check(
                         "CLIPPING",
-                        "REVIEW" if clipped else "PASS",
+                        "FAIL" if clipped else "PASS",
                         f"{m.clip_pct:.3f} %",
                         f"{limits.max_clipping_pct:g} % or less",
-                        "Too loud in places (clipped); listen to it" if clipped else "",
+                        "Too loud in places (clipped); record it again" if clipped else "",
                         "CLIPPING" if clipped else None,
                     )
                 )

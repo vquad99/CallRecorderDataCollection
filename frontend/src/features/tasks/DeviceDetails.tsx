@@ -22,6 +22,14 @@ import "./moderator.css";
 type Side = "A" | "B";
 type Values = devices.DeviceValues;
 
+/** Why Send to QC is refused or waits: a clipped recording (D-185, recorded again), then the
+ * device details; null when it need not. */
+export function qcWait(task: work.TaskDetail): string | null {
+  return task.recording_clipped
+    ? "This recording is too loud in places (clipped), so it cannot go to QC. Record it again."
+    : devicesWait(task);
+}
+
 /** Why Send to QC waits for the device details, or null when it need not. */
 export function devicesWait(task: work.TaskDetail): string | null {
   const missing = task.device_details_missing ?? [];

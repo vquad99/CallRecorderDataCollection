@@ -118,8 +118,10 @@ Independent inspection: `ffprobe -v error -show_streams -show_format <file>`.
 
 ## 5. Audio QC (AQC-*)
 
-Read-only analysis. Thresholds come from `project_audio_rules`; the only initial default is
-silence > 25 % flagged. Metrics: container, codec, sample rate, bit depth, channels, duration, size,
+Read-only analysis. Thresholds come from `project_audio_rules`; the initial defaults are
+silence > 25 % flagged and no clipping (`max_clipping_pct` 0, D-185): a recording with more
+clipping than the project allows fails the CLIPPING check and is not sent to QC; it is recorded
+again (clipped sound cannot be mended). Metrics: container, codec, sample rate, bit depth, channels, duration, size,
 peak, RMS, clipping ratio, silence ratio, dynamic range, leakage indicator (stereo), duplicate check,
 decode errors; SNR only with a validated method, otherwise null with the reason.
 Outcomes: PASS, FAIL, NEEDS_REVIEW with reason code and comment. Fixtures: TEST_PLAN.md section 3.
