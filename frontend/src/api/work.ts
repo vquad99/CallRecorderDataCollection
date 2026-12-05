@@ -52,6 +52,10 @@ export interface Participant extends Partial<SpeakerDetails> {
   /** A moderator added them and the project asks an admin to approve them first: no task is
    * made with them until then (D-177). */
   waiting_approval?: boolean;
+  /** The person's moderator in this project (the one who added them, or the one an admin gave
+   * them to, D-184), for the people who manage participants; null: the admins'. */
+  moderator_id?: string | null;
+  moderator_name?: string | null;
   /** The participant's consent as it counts now: their own answer on the consent form (D-129;
    * "NONE" = not answered yet; WITHDRAWN only on answers from before D-129), or UPLOADED for a
    * signed form uploaded where the project takes uploads (D-144). */
@@ -275,10 +279,12 @@ export interface AuditEntry {
 type Params = Record<string, string | number | undefined>;
 const pp = (projectId: string) => `/api/v1/projects/${seg(projectId)}/participants`;
 
-/** A page of participants; `can_add`: the caller may add someone here (the project's admins, and
- * a moderator an admin allowed, D-183). */
+/** A page of participants; `can_add`: the caller may add someone here, `can_create_task`: may
+ * make a task here (the project's admins, and a moderator an admin allowed, D-183, D-184). */
 export const listParticipants = (projectId: string, params: Params) =>
-  apiRequest<Page<Participant> & { can_add?: boolean }>(`${pp(projectId)}${query(params)}`);
+  apiRequest<Page<Participant> & { can_add?: boolean; can_create_task?: boolean }>(
+    `${pp(projectId)}${query(params)}`,
+  );
 export interface LinkCandidate {
   id: string;
   participant_code: string;
@@ -302,6 +308,16 @@ export const correctParticipant = (projectId: string, id: string, body: Particip
 /** An admin approves a person a moderator added, where the project asks it (D-177). */
 export const approveParticipant = (projectId: string, id: string) =>
   apiRequest<Participant>(`${pp(projectId)}/${seg(id)}/approve`, { method: "POST" });
+/** Gives the person to a moderator of the project, or back to the admins (null) (D-184). */
+export const setParticipantModerator = (
+  projectId: string,
+  id: string,
+  moderatorId: string | null,
+) =>
+  apiRequest<Participant>(`${pp(projectId)}/${seg(id)}/moderator`, {
+    method: "PUT",
+    body: { moderator_id: moderatorId },
+  });
 export const deleteParticipant = (projectId: string, id: string, reason: string) =>
   apiRequest<Participant>(`${pp(projectId)}/${seg(id)}/delete`, {
     method: "POST",

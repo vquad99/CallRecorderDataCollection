@@ -553,8 +553,10 @@ class MemberOut(BaseModel):
     roles: list[str]
     status: str
     added_at: datetime
-    # A moderator may add participants of their own here (D-183).
+    # A moderator may add participants of their own here (D-183), and make tasks from their own
+    # people (D-184).
     may_add_participants: bool = False
+    may_create_tasks: bool = False
 
 
 @router.get("/{project_id}/members", response_model=list[MemberOut])
@@ -576,6 +578,7 @@ def list_members(
             status=u.status,
             added_at=m.created_at,
             may_add_participants=m.may_add_participants,
+            may_create_tasks=m.may_create_tasks,
         )
         for m, u in members
     ]
@@ -627,7 +630,9 @@ def add_member(
 
 
 class MemberChange(BaseModel):
-    may_add_participants: bool
+    # Each left out stays as it is.
+    may_add_participants: bool | None = None
+    may_create_tasks: bool | None = None
 
 
 @router.patch("/{project_id}/members/{user_id}", status_code=204)
@@ -639,9 +644,15 @@ def change_member(
     principal: CurrentPrincipal,
     db: DbSession,
 ) -> None:
-    """Whether a moderator may add participants of their own in this project (D-183)."""
-    service.set_member_adds_participants(
-        db, principal, project_id, user_id, body.may_add_participants, client_ip(request)
+    """What a moderator may do in this project: add participants of their own (D-183), make
+    tasks from their own people (D-184)."""
+    service.change_member(
+        db,
+        principal,
+        project_id,
+        user_id,
+        body.model_dump(exclude_none=True),
+        client_ip(request),
     )
 
 

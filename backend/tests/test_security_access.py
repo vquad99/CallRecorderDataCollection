@@ -631,14 +631,15 @@ CASES: list[Case] = [
         Perm.PROJECTS_VIEW,
         lambda e, s, who: {"user_id": e.spare_user, "email": "spare@example.org"},
     ),
-    # D-183: whether a moderator may add participants, chosen by the people who run the team.
+    # D-183/D-184: whether a moderator may add participants or create tasks, chosen by the people
+    # who run the team.
     case(
         "PATCH",
         P + "/members/{user_id}",
         lambda e, s: f"/api/v1/projects/{s.project}/members/{e.spare_user}",
         {SA, PA},
         Perm.PROJECTS_VIEW,
-        lambda e, s, who: {"may_add_participants": False},
+        lambda e, s, who: {"may_add_participants": False, "may_create_tasks": False},
         before=lambda e: e.callers[SA].post(
             f"/api/v1/projects/{e.own.project}/members", json={"user_id": e.spare_user}
         ),
@@ -817,6 +818,15 @@ CASES: list[Case] = [
         {SA, PA},
         Perm.PARTICIPANTS_VIEW,
     ),
+    # D-184: an admin gives a person to a moderator of the project, or back to the admins.
+    case(
+        "PUT",
+        PP + "/moderator",
+        lambda e, s: f"/api/v1/projects/{s.project}/participants/{s.spare_participant}/moderator",
+        {SA, PA},
+        Perm.PARTICIPANTS_VIEW,
+        lambda e, s, who: {"moderator_id": None},
+    ),
     case(
         "POST",
         PP + "/delete",
@@ -899,8 +909,9 @@ CASES: list[Case] = [
         "POST",
         "/api/v1/tasks",
         lambda e, s: "/api/v1/tasks",
-        # A moderator makes tasks from their own people only (D-174): these are not, 422.
-        {SA, PA, MO, MO2},
+        # A moderator makes tasks from their own people (D-174) only where an admin allowed it
+        # (D-184): nobody here.
+        {SA, PA},
         Perm.TASKS_VIEW,
         lambda e, s, who: {
             "project_id": s.project,

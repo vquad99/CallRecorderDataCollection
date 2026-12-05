@@ -137,8 +137,9 @@ class ParticipantProjectLink(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     project_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False, index=True
     )
-    # The moderator who added this person to this project (D-174): the person is theirs, seen and
-    # put on tasks by them only (and the project's admins). Empty: added by an admin, for admins.
+    # The person's moderator in this project: the moderator who added them (D-174), or the one an
+    # admin gave them to (D-184). The person is theirs, seen and put on tasks by them only (and the
+    # project's admins). Empty: an admin's, for admins.
     added_by_moderator_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT")
     )

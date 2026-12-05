@@ -32,7 +32,14 @@ def world(db: Any, new_api: Any) -> dict[str, Any]:
         ("meena", "MODERATOR", [project]),
         ("qc", "QC_EXECUTIVE", [project]),
     ):
-        make_user(db, f"{name}@example.org", [role], projects=projects, adds_participants=True)
+        make_user(
+            db,
+            f"{name}@example.org",
+            [role],
+            projects=projects,
+            adds_participants=True,
+            creates_tasks=True,
+        )
         api = new_api()
         assert api.login(f"{name}@example.org").status_code == 200
         apis[name] = api
@@ -256,6 +263,61 @@ def test_the_tasks_moderator_opens_the_details_of_its_people(world: dict[str, An
     assert world["pa"].post(f"/api/v1/tasks/{tid}/transition", json=cancel).status_code == 200
     assert parties(world["ravi"]) == [False, False]
     assert world["ravi"].get(f"{_base(project)}/{dev['id']}/details").status_code == 403
+
+
+def test_an_admin_gives_people_to_a_moderator_who_makes_tasks_where_allowed(
+    db: Any, new_api: Any, world: dict[str, Any]
+) -> None:
+    """D-184: an admin gives people they added to a moderator of the project; the moderator then
+    has them as their own and makes tasks with them, once an admin lets them create tasks."""
+    project, pa = world["project"], world["pa"]
+    make_user(db, "tara@example.org", ["MODERATOR"], projects=[project])
+    tara = new_api()
+    assert tara.login("tara@example.org").status_code == 200
+    tara_id = tara.get("/api/v1/auth/me").json()["id"]
+    chitra = make_participant(pa, project.id, "Chitra")
+    dev = make_participant(pa, project.id, "Dev")
+    assert _codes(tara, project) == []
+
+    def give(api: Api, person: Any, moderator: str | None) -> Any:
+        return api.put(
+            f"{_base(project)}/{person['id']}/moderator", json={"moderator_id": moderator}
+        )
+
+    # Only someone who manages participants gives people, and only to a moderator of the project.
+    assert give(tara, chitra, tara_id).status_code == 404
+    qc_id = world["qc"].get("/api/v1/auth/me").json()["id"]
+    assert give(pa, chitra, qc_id).json()["error"]["code"] == "NOT_A_MODERATOR"
+    outsider = make_user(db, "out@example.org", ["MODERATOR"])
+    assert give(pa, chitra, str(outsider.id)).json()["error"]["code"] == "NOT_PROJECT_MEMBER"
+    for person in (chitra, dev):
+        given = give(pa, person, tara_id)
+        assert given.status_code == 200, given.text
+    assert sorted(_codes(tara, project)) == sorted(p["participant_code"] for p in (chitra, dev))
+    listed = {p["participant_code"]: p for p in pa.get(_base(project)).json()["items"]}
+    assert listed[chitra["participant_code"]]["moderator_name"] == "tara"
+    entry = db.scalar(select(AuditLog).where(AuditLog.action == "participant.moderator_changed"))
+    assert entry is not None
+    # Another moderator still does not find them.
+    assert world["meena"].get(f"{_base(project)}/{chitra['id']}").status_code == 404
+    # No tasks until an admin lets them create tasks here.
+    assert tara.get(_base(project)).json()["can_create_task"] is False
+    refused = _task(tara, project, chitra, dev)
+    assert (refused.status_code, refused.json()["error"]["code"]) == (403, "CREATING_NOT_ALLOWED")
+    member = f"/api/v1/projects/{project.id}/members/{tara_id}"
+    assert pa.patch(member, json={"may_create_tasks": True}).status_code == 204
+    team = {m["display_name"]: m for m in pa.get(f"/api/v1/projects/{project.id}/members").json()}
+    assert (team["tara"]["may_create_tasks"], team["tara"]["may_add_participants"]) == (True, False)
+    assert tara.get(_base(project)).json()["can_create_task"] is True
+    made = _task(tara, project, chitra, dev)
+    assert made.status_code == 201, made.text
+    assert (made.json()["status"], made.json()["is_moderator"]) == ("ASSIGNED", True)
+    # Back to the admins: no longer theirs for new tasks.
+    assert give(pa, dev, None).status_code == 200
+    eka = make_participant(pa, project.id, "Eka")
+    assert give(pa, eka, tara_id).status_code == 200
+    again = _task(tara, project, eka, dev)
+    assert again.json()["error"]["code"] == "NOT_YOUR_PARTICIPANT"
 
 
 def test_an_admin_still_makes_any_task(world: dict[str, Any]) -> None:

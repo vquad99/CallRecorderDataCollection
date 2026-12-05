@@ -97,7 +97,11 @@ describe("a moderator's own tasks (D-174)", () => {
       signedInAs(MODERATOR, {
         "GET /api/v1/projects": () => [200, page([proj])],
         "GET /api/v1/projects/p1": () => [200, proj],
-        "GET /api/v1/projects/p1/participants": () => [200, page(people)],
+        // An admin of the project lets this moderator create tasks (D-184).
+        "GET /api/v1/projects/p1/participants": () => [
+          200,
+          { ...page(people), can_create_task: true },
+        ],
         "POST /api/v1/tasks": () => [201, { id: "t9", task_code: "T000009" }],
         "GET /api/v1/tasks/t9": () => [404, { error: { code: "NOT_FOUND", message: "" } }],
       }),
@@ -109,7 +113,7 @@ describe("a moderator's own tasks (D-174)", () => {
     );
     expect(
       await screen.findByText(
-        "The task is yours: it is assigned to you as soon as it is made. Only the people you added can be chosen.",
+        "The task is yours: it is assigned to you as soon as it is made. Only your own people can be chosen: those you added and those an admin gave you.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText("Moderator")).toBeNull();
@@ -127,6 +131,35 @@ describe("a moderator's own tasks (D-174)", () => {
     expect(sent).not.toHaveProperty("moderator_id");
     // The project's team is for the people who assign tasks: never asked here.
     expect(calls.some((c) => c.path.endsWith("/members"))).toBe(false);
+  });
+
+  it("creates nothing where an admin has not allowed it (D-184)", async () => {
+    const proj = { ...PROJECT, allows_telephony: false, allows_face_to_face: true };
+    const people = [
+      { ...PARTICIPANT, consent_status: "GIVEN" },
+      { ...PARTICIPANT_B, consent_status: "GIVEN" },
+    ];
+    fakeApi(
+      signedInAs(MODERATOR, {
+        "GET /api/v1/projects": () => [200, page([proj])],
+        "GET /api/v1/projects/p1": () => [200, proj],
+        "GET /api/v1/projects/p1/participants": () => [
+          200,
+          { ...page(people), can_create_task: false },
+        ],
+      }),
+    );
+    renderAt("/tasks/new");
+    await userEvent.selectOptions(
+      await screen.findByLabelText("Project (active projects)", {}, wait),
+      "p1",
+    );
+    expect(
+      await screen.findByText(/An admin of this project has not allowed you to create tasks/),
+    ).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText(/^Participant A/), PARTICIPANT.id);
+    await userEvent.selectOptions(screen.getByLabelText(/^Participant B/), PARTICIPANT_B.id);
+    expect(screen.getByRole("button", { name: "Create task" })).toBeDisabled();
   });
 
   it("sends a moderator with too few people to their own Participants page", async () => {

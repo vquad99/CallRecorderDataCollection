@@ -841,17 +841,20 @@ def remove_member(
     db.commit()
 
 
-def set_member_adds_participants(
+MEMBER_RIGHTS = ("may_add_participants", "may_create_tasks")
+
+
+def change_member(
     db: Session,
     principal: Principal,
     project_id: uuid.UUID,
     user_id: uuid.UUID,
-    allowed: bool,
+    changes: dict[str, bool],
     ip: str | None,
 ) -> None:
-    """Whether a moderator may add participants of their own in this project (D-183): chosen by
-    the people who run the project's team; only a moderator adds people of their own. The people
-    they added before stay theirs either way."""
+    """What a moderator may do in this project, chosen by the people who run its team: add
+    participants of their own (D-183), make tasks from their own people (D-184). Only a moderator
+    has these. Their people and tasks stay theirs either way."""
     project = get_manageable(db, principal, project_id, Perm.PROJECTS_MEMBERS)
     membership = db.scalar(
         select(ProjectMembership).where(
@@ -871,9 +874,16 @@ def set_member_adds_participants(
             code="NOT_A_MODERATOR",
             status_code=422,
         )
-    if membership.may_add_participants == allowed:
+    changed = {
+        name: value
+        for name, value in changes.items()
+        if name in MEMBER_RIGHTS and getattr(membership, name) != value
+    }
+    if not changed:
         return
-    membership.may_add_participants = allowed
+    before = {name: getattr(membership, name) for name in changed}
+    for name, value in changed.items():
+        setattr(membership, name, value)
     audit.record(
         db,
         action="project.member_changed",
@@ -882,8 +892,8 @@ def set_member_adds_participants(
         project_id=project.id,
         actor_id=principal.user_id,
         ip=ip,
-        before={"user_id": str(user_id), "may_add_participants": not allowed},
-        after={"user_id": str(user_id), "may_add_participants": allowed},
+        before={"user_id": str(user_id), **before},
+        after={"user_id": str(user_id), **changed},
     )
     db.commit()
 

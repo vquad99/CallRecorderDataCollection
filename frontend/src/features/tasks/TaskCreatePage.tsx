@@ -236,6 +236,8 @@ export function TaskCreatePage() {
     : [];
   const listed = people.state.status === "loaded" ? people.state.data : null;
   const rows = listed?.items ?? [];
+  // D-184: a moderator makes tasks only where an admin of the project allowed it.
+  const refused = own && listed !== null && listed.can_create_task === false;
   // The list holds what the search found (the whole project when nothing is typed).
   const searching = search !== "";
   // A task is only for people who agreed to the project's consent form (D-129). Where the project
@@ -360,6 +362,12 @@ export function TaskCreatePage() {
           }}
           options={[{ value: "", label: "Choose a project" }, ...projectOptions]}
         />
+        {refused ? (
+          <p className="notice notice--error" role="alert">
+            An admin of this project has not allowed you to create tasks. Ask them to tick you under
+            Creates tasks on the project&apos;s Team tab.
+          </p>
+        ) : null}
         {projectId && tooFew !== null ? (
           <p className="notice notice--info" role="status">
             {/* A moderator's lists hold only their own people (D-174). */}
@@ -444,8 +452,8 @@ export function TaskCreatePage() {
             ) : null}
             {own ? (
               <p className="field__hint">
-                The task is yours: it is assigned to you as soon as it is made. Only the people you
-                added can be chosen.
+                The task is yours: it is assigned to you as soon as it is made. Only your own people
+                can be chosen: those you added and those an admin gave you.
               </p>
             ) : (
               <Select
@@ -494,7 +502,7 @@ export function TaskCreatePage() {
           type="submit"
           icon="plus"
           busy={busy !== null}
-          disabled={!projectId || !chosenMode || !a || !b}
+          disabled={!projectId || !chosenMode || !a || !b || refused}
         >
           Create task
         </Button>

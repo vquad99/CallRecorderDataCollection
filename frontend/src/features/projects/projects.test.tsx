@@ -800,7 +800,7 @@ describe("project detail", () => {
     expect(await within(dialog).findByText(/still has 1 open task/)).toBeInTheDocument();
   });
 
-  it("lets an admin choose which moderators add participants (D-183)", async () => {
+  it("lets an admin choose which moderators add participants and create tasks (D-183, D-184)", async () => {
     const mona = {
       user_id: "m1",
       email: "mona@example.org",
@@ -809,6 +809,7 @@ describe("project detail", () => {
       status: "ACTIVE",
       added_at: "2026-11-09T00:00:00Z",
       may_add_participants: false,
+      may_create_tasks: true,
     };
     const qc = { ...mona, user_id: "q1", display_name: "Quinn QC", roles: ["QC_EXECUTIVE"] };
     let allowed = false;
@@ -831,8 +832,11 @@ describe("project detail", () => {
       name: "Let Mona Moderator add participants",
     });
     expect(tick).not.toBeChecked();
-    // Only moderators add people of their own: nothing to tick for anyone else.
-    expect(within(members).getAllByRole("checkbox")).toHaveLength(1);
+    expect(
+      within(members).getByRole("checkbox", { name: "Let Mona Moderator create tasks" }),
+    ).toBeChecked();
+    // Only moderators have these: nothing to tick for anyone else.
+    expect(within(members).getAllByRole("checkbox")).toHaveLength(2);
     await userEvent.click(tick);
     expect(await screen.findByText("Mona Moderator may add participants.")).toBeInTheDocument();
     expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ may_add_participants: true });

@@ -228,8 +228,10 @@ def make_user(
     status: str = "ACTIVE",
     projects: list[Any] | None = None,
     adds_participants: bool = False,
+    creates_tasks: bool = False,
 ) -> Any:
-    """`adds_participants`: an admin of each project let this moderator add people (D-183)."""
+    """`adds_participants` / `creates_tasks`: an admin of each project let this moderator add
+    people (D-183) / make tasks from their own people (D-184)."""
     from sqlalchemy import select as _select
 
     from app.modules.auth.models import RoleRecord, User
@@ -248,7 +250,10 @@ def make_user(
     for project in projects or []:
         db.add(
             ProjectMembership(
-                user_id=user.id, project_id=project.id, may_add_participants=adds_participants
+                user_id=user.id,
+                project_id=project.id,
+                may_add_participants=adds_participants,
+                may_create_tasks=creates_tasks,
             )
         )
     db.commit()

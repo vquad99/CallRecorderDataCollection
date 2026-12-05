@@ -19,6 +19,7 @@ from app.core.errors import forbidden
 from app.core.permissions import Perm
 from app.db.paging import Page, PageNumber, PageSize
 from app.modules.auth.deps import CurrentPrincipal, DbSession, Principal, client_ip, require
+from app.modules.auth.models import User
 from app.modules.auth.security import FieldCipher
 from app.modules.exports import minutes as minutes_report
 from app.modules.participants import (
@@ -37,10 +38,12 @@ from app.modules.participants.models import (
     ConsentStatus,
     Participant,
     ParticipantDocument,
+    ParticipantProjectLink,
 )
 from app.modules.portal import service as portal
 from app.modules.projects.models import Project
 from app.modules.tasks import pairing
+from app.modules.tasks import service as tasks_service
 
 router = APIRouter(
     prefix="/projects/{project_id}/participants",
@@ -133,6 +136,10 @@ class ParticipantOut(BaseModel):
     # A moderator added them and the project asks an admin to approve them first: no task is made
     # with them until then (D-177).
     waiting_approval: bool = False
+    # The person's moderator in this project (D-184: the one who added them, or the one an admin
+    # gave them to), for the people who manage participants; empty: the admins'.
+    moderator_id: uuid.UUID | None = None
+    moderator_name: str | None = None
     # The participant's consent in this project as it counts now: their own answer on the
     # consent form (NONE: no answer yet), or UPLOADED when their signed form was uploaded in a
     # project that takes uploads (D-144); and whether they hold a working personal link. Empty
@@ -242,6 +249,8 @@ class ParticipantPage(Page[ParticipantOut]):
     # The caller may add someone to the project: its admins, and a moderator an admin allowed
     # (D-183).
     can_add: bool = False
+    # The caller may make a task here: its admins, and a moderator an admin allowed (D-184).
+    can_create_task: bool = False
 
 
 @router.get("", response_model=ParticipantPage)
@@ -279,6 +288,27 @@ def list_participants(
         totals = minutes_report.per_participant(db, project.id, [p.id for p in items])
         for out in shown:
             out.minutes = minutes_out(totals.get(out.id))
+    manager = principal.can_in_project(Perm.PARTICIPANTS_MANAGE, project.id)
+    if manager and items:
+        # Whose each person is (D-184), for the admins who give them to moderators: one query
+        # for the whole page.
+        theirs = {
+            pid: (uid, name)
+            for pid, uid, name in db.execute(
+                select(
+                    ParticipantProjectLink.participant_id,
+                    ParticipantProjectLink.added_by_moderator_id,
+                    User.display_name,
+                )
+                .join(User, User.id == ParticipantProjectLink.added_by_moderator_id)
+                .where(
+                    ParticipantProjectLink.project_id == project.id,
+                    ParticipantProjectLink.participant_id.in_([p.id for p in items]),
+                )
+            )
+        }
+        for out in shown:
+            out.moderator_id, out.moderator_name = theirs.get(out.id, (None, None))
     if principal.can_in_project(Perm.TASKS_ASSIGN, project.id) or (
         own_only and principal.can_in_project(Perm.TASKS_CREATE_OWN, project.id)
     ):
@@ -294,8 +324,9 @@ def list_participants(
         total=total,
         page=page,
         page_size=page_size,
-        can_add=principal.can_in_project(Perm.PARTICIPANTS_MANAGE, project.id)
-        or (own_only and service.may_add_own(db, principal, project)),
+        can_add=manager or (own_only and service.may_add_own(db, principal, project)),
+        can_create_task=principal.can_in_project(Perm.TASKS_ASSIGN, project.id)
+        or tasks_service.may_create_own(db, principal, project.id),
     )
 
 
@@ -529,6 +560,29 @@ def correct_participant(
 
 class DeleteBody(BaseModel):
     reason: str = Field(min_length=3, max_length=1000)
+
+
+class ModeratorBody(BaseModel):
+    # None: the person goes back to the admins.
+    moderator_id: uuid.UUID | None = None
+
+
+@router.put("/{participant_id}/moderator", response_model=ParticipantOut)
+def set_moderator(
+    project_id: uuid.UUID,
+    participant_id: uuid.UUID,
+    body: ModeratorBody,
+    request: Request,
+    principal: CurrentPrincipal,
+    db: DbSession,
+    cipher: Cipher,
+) -> ParticipantOut:
+    """An admin gives the person to a moderator of the project, or back to the admins (D-184)."""
+    p = service.set_moderator(
+        db, principal, project_id, participant_id, body.moderator_id, client_ip(request)
+    )
+    project, _ = service.get_in_project(db, principal, project_id, p.id)
+    return present(db, principal, cipher, project, p)
 
 
 @router.post("/{participant_id}/approve", response_model=ParticipantOut)

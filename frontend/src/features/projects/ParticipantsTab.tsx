@@ -365,6 +365,9 @@ export function ParticipantsTab() {
                         <DocumentBadges p={p} mode={project.consent_mode} />
                       </div>
                     )}
+                    {p.moderator_name ? (
+                      <div className="muted">Moderator: {p.moderator_name}</div>
+                    ) : null}
                   </td>
                   <td>
                     {p.phone ?? <span className="muted">{p.has_phone ? "Hidden" : "-"}</span>}
@@ -418,6 +421,14 @@ export function ParticipantsTab() {
                           label="Documents"
                           onClick={() => windows.open({ kind: "documents", participant: p })}
                         />
+                        {/* D-184: the person's moderator, who makes tasks with them. */}
+                        {p.deleted ? null : (
+                          <IconButton
+                            icon="user"
+                            label="Moderator"
+                            onClick={() => windows.open({ kind: "moderator", participant: p })}
+                          />
+                        )}
                         {online && p.has_email && p.consent_status !== "GIVEN" ? (
                           <IconButton
                             icon="mail"

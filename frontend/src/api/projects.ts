@@ -181,9 +181,10 @@ export interface Member {
   roles: string[];
   status: string;
   added_at: string;
-  /** A moderator may add participants of their own in this project (D-183): an admin allows it
-   * on the Team tab; nobody may by default. */
+  /** A moderator may add participants of their own in this project (D-183), and make tasks from
+   * their own people (D-184): an admin allows each on the Team tab; nobody may by default. */
   may_add_participants: boolean;
+  may_create_tasks: boolean;
 }
 
 export interface Candidate {
@@ -367,10 +368,11 @@ export const addMember = (id: string, userId: string, email: string) =>
     method: "POST",
     body: { user_id: userId, email },
   });
-export const setMemberAddsParticipants = (id: string, userId: string, allowed: boolean) =>
+export type MemberRight = "may_add_participants" | "may_create_tasks";
+export const changeMember = (id: string, userId: string, right: MemberRight, allowed: boolean) =>
   apiRequest<null>(`${base(id)}/members/${seg(userId)}`, {
     method: "PATCH",
-    body: { may_add_participants: allowed },
+    body: { [right]: allowed },
   });
 export const removeMember = (id: string, userId: string) =>
   apiRequest<null>(`${base(id)}/members/${seg(userId)}`, { method: "DELETE" });

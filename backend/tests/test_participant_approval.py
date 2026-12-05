@@ -26,7 +26,14 @@ def world(db: Any, new_api: Any) -> dict[str, Any]:
     db.commit()
     apis: dict[str, Api] = {}
     for name, role in (("sa", "SUPER_ADMIN"), ("pa", "PROJECT_ADMIN"), ("ravi", "MODERATOR")):
-        make_user(db, f"{name}@example.org", [role], projects=[project], adds_participants=True)
+        make_user(
+            db,
+            f"{name}@example.org",
+            [role],
+            projects=[project],
+            adds_participants=True,
+            creates_tasks=True,
+        )
         api = new_api()
         assert api.login(f"{name}@example.org").status_code == 200
         apis[name] = api
@@ -144,7 +151,14 @@ def test_an_admins_people_never_wait_and_the_rule_is_on_by_default(
 
 def test_people_a_moderator_added_while_the_rule_was_off_do_not_wait(db: Any, new_api: Any) -> None:
     project = make_project(db, "LATER")
-    make_user(db, "mo@example.org", ["MODERATOR"], projects=[project], adds_participants=True)
+    make_user(
+        db,
+        "mo@example.org",
+        ["MODERATOR"],
+        projects=[project],
+        adds_participants=True,
+        creates_tasks=True,
+    )
     mo = new_api()
     assert mo.login("mo@example.org").status_code == 200
     asha = make_participant(mo, project.id, "Asha")

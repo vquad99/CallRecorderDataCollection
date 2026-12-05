@@ -528,6 +528,9 @@ export function ParticipantsPage() {
                           />
                         </div>
                       )}
+                      {p.moderator_name ? (
+                        <div className="muted">Moderator: {p.moderator_name}</div>
+                      ) : null}
                     </td>
                     <td>
                       {p.phone ?? (p.has_phone ? "Phone on file" : "")}
@@ -579,6 +582,12 @@ export function ParticipantsPage() {
                                 icon="fileText"
                                 label="Documents"
                                 onClick={() => windows.open({ kind: "documents", participant: p })}
+                              />
+                              {/* D-184: the person's moderator, who makes tasks with them. */}
+                              <IconButton
+                                icon="user"
+                                label="Moderator"
+                                onClick={() => windows.open({ kind: "moderator", participant: p })}
                               />
                             </>
                           ) : null}

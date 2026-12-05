@@ -363,3 +363,8 @@ class ProjectMembership(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     may_add_participants: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("false")
     )
+    # A moderator may make tasks here from their own people (D-184): ticked by the project's
+    # admins on the Team tab; nobody may by default.
+    may_create_tasks: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )

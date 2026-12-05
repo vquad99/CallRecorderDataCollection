@@ -466,10 +466,23 @@ def system_transition(
 
 
 def makes_own_tasks(principal: Principal, project_id: uuid.UUID) -> bool:
-    """A moderator who makes tasks for themself from the people they added (D-174), not someone
-    who assigns the project's tasks."""
+    """A moderator who makes tasks for themself from their own people (D-174), not someone who
+    assigns the project's tasks."""
     return not principal.can_in_project(Perm.TASKS_ASSIGN, project_id) and principal.can_in_project(
         Perm.TASKS_CREATE_OWN, project_id
+    )
+
+
+def may_create_own(db: Session, principal: Principal, project_id: uuid.UUID) -> bool:
+    """Such a moderator makes tasks only where an admin of the project allowed it on the Team
+    tab (D-184); nobody may by default."""
+    return makes_own_tasks(principal, project_id) and bool(
+        db.scalar(
+            select(ProjectMembership.may_create_tasks).where(
+                ProjectMembership.project_id == project_id,
+                ProjectMembership.user_id == principal.user_id,
+            )
+        )
     )
 
 
@@ -481,8 +494,9 @@ def _project_participant(
     *,
     approval: bool = False,
 ) -> Participant:
-    """The participant, in the project and not removed; with `moderator`, one they added
-    (D-174): anyone else is not there for them (422 NOT_YOUR_PARTICIPANT, nothing said of who).
+    """The participant, in the project and not removed; with `moderator`, one of theirs (added
+    by them, D-174, or given to them by an admin, D-184): anyone else is not there for them (422
+    NOT_YOUR_PARTICIPANT, nothing said of who).
     With `approval` (the project asks an admin to approve a moderator's people, D-177), someone
     still waiting is 422 PARTICIPANT_NOT_APPROVED."""
     participant = db.get(Participant, participant_id)
@@ -498,7 +512,7 @@ def _project_participant(
     )
     if moderator is not None and (link is None or link.added_by_moderator_id != moderator):
         raise AppError(
-            "Put only the people you added on your tasks",
+            "Put only your own people on your tasks: those you added or an admin gave you",
             code="NOT_YOUR_PARTICIPANT",
             status_code=422,
         )
@@ -586,6 +600,12 @@ def create_task(
     own = makes_own_tasks(principal, project.id)
     if not own and not principal.can_in_project(Perm.TASKS_ASSIGN, project.id):
         raise forbidden()
+    if own and not may_create_own(db, principal, project.id):
+        raise AppError(
+            "An admin of this project has not allowed you to create tasks",
+            code="CREATING_NOT_ALLOWED",
+            status_code=403,
+        )
     ensure_accepts_new_work(project)
     mode = recording_mode_for(project, data.recording_mode)
     if data.participant_a_id == data.participant_b_id:

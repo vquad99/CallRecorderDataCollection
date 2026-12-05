@@ -51,7 +51,7 @@ S = sensitive column (personal data or secret reference), protection noted in SE
 | password_reset_tokens | user_id, token_hash (S), expires_at, used_at | unique token_hash | cascade with user |
 | projects | code, name, status, recording_modes, daily targets per mode, phone_visibility_policy, consent_policy_version, the project's rules (later sections), deleted_at | unique code; index status | soft delete |
 | project_languages | project_id, language_code, dialect | unique (project_id, language_code, dialect) | cascade |
-| project_memberships | user_id, project_id, added_by, may_add_participants (0047, D-183) | unique (user_id, project_id) | cascade |
+| project_memberships | user_id, project_id, added_by, may_add_participants (0047, D-183), may_create_tasks (0048, D-184) | unique (user_id, project_id) | cascade |
 | user_roles | user_id, role_id | primary key (user_id, role_id) | cascade with user |
 | login_attempts | email, ip, succeeded | index (email, created_at), (ip, created_at) | kept for throttling |
 | project_audio_rules | project_id, mode, sample_rate, bit_depth, channels, qc thresholds (silence %, clipping %, min/max duration, leakage) | unique (project_id, mode) | cascade |
@@ -385,3 +385,11 @@ Every membership starts false, so no moderator adds people until allowed; people
 stay theirs. A project made from now on asks an admin's approval for the people a moderator
 adds (`moderator_participants_need_approval` true when made; the column's default stays false,
 so projects made before keep their choice). Going back to 0046 drops the column.
+
+## Who may make tasks; giving people to a moderator (migration 0048, D-184)
+
+`project_memberships.may_create_tasks` (boolean, default false): a moderator makes tasks from
+their own people in this project only when it is true; the project's admins set it on the Team
+tab. `participant_project_links.added_by_moderator_id` now means the person's moderator in the
+project: the moderator who added them, or the one an admin gave them to (no new column).
+Going back to 0047 drops `may_create_tasks`.

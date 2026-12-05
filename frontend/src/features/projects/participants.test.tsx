@@ -268,6 +268,57 @@ describe("participants tab", () => {
     });
   }, 20000);
 
+  it("gives a participant to one of the project's moderators (D-184)", async () => {
+    const mona = {
+      user_id: "m1",
+      email: "mona@example.org",
+      display_name: "Mona Moderator",
+      roles: ["MODERATOR"],
+      status: "ACTIVE",
+      added_at: "2026-11-09T00:00:00Z",
+      may_add_participants: false,
+      may_create_tasks: true,
+    };
+    const qc = { ...mona, user_id: "q1", display_name: "Quinn QC", roles: ["QC_EXECUTIVE"] };
+    let given: string | null = null;
+    const { calls } = fakeApi(
+      signedInAs([...MANAGERS, "tasks.assign"], {
+        "GET /api/v1/projects/p1": () => [200, project],
+        "GET /api/v1/projects/p1/participants": () => [
+          200,
+          {
+            items: [
+              { ...asha, moderator_id: given, moderator_name: given ? "Mona Moderator" : null },
+            ],
+            total: 1,
+            page: 1,
+            page_size: 25,
+          },
+        ],
+        "GET /api/v1/projects/p1/members": () => [200, [mona, qc]],
+        "PUT /api/v1/projects/p1/participants/a1/moderator": (body) => {
+          given = (body as { moderator_id: string | null }).moderator_id;
+          return [200, asha];
+        },
+      }),
+    );
+    renderAt("/projects/p1/participants");
+    await userEvent.click(await screen.findByRole("button", { name: "Moderator" }));
+    const box = within(await screen.findByRole("dialog", { name: "Moderator of P000001" }));
+    // Only the project's moderators are offered, and "nobody" (the admins').
+    const choice = await box.findByLabelText("Moderator");
+    expect(Array.from((choice as HTMLSelectElement).options, (o) => o.textContent)).toEqual([
+      "None (the admins')",
+      "Mona Moderator",
+    ]);
+    await userEvent.selectOptions(choice, "m1");
+    await userEvent.click(box.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("P000001 given to Mona Moderator.")).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ moderator_id: "m1" });
+    // The list read again names the person's moderator.
+    expect(await screen.findByText("Moderator: Mona Moderator")).toBeInTheDocument();
+  });
+
   it("takes a 10-digit phone number with the country code chosen from a list", async () => {
     const { calls } = fakeApi(
       signedInAs(["projects.view", "projects.manage", "participants.view", "participants.manage"], {

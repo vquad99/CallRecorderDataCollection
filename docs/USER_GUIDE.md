@@ -290,8 +290,9 @@ The project's menu:
   recorded, on hold, or a consent form to fix), or a QC Executive with a recording still to
   check. The window names the tasks: reassign them first, or let them reach QC.
   **Adds participants**: tick a moderator to let them add participants of their own in this
-  project. Nobody is ticked at the start, so no moderator adds people until you allow them.
-  Unticking stops new additions; the people they added stay theirs.
+  project. **Creates tasks**: tick a moderator to let them make tasks from their own people.
+  Nobody is ticked at the start, so no moderator adds people or makes tasks until you allow
+  them. Unticking stops new additions or tasks; their people and tasks stay theirs.
 - **Participants**: the project's participants (section 5).
 - **Tasks**: every task of this project, with the same search, status and recording type filters
   as the Tasks page. **New task** here starts with this project already chosen.
@@ -556,6 +557,13 @@ as no effective speech and the page says how many.
 ---
 
 ## 5. Project Admin: participants
+
+**Give a participant to a moderator.** On a participant's row (the Participants page or the
+project's **Participants** tab) click **Moderator** (the person icon), choose one of the project's
+moderators and click **Save**. That moderator then sees the person as their own and, if you
+ticked them under **Creates tasks** on the **Team** tab, makes tasks with them. **None (the
+admins')** takes the person back. The row shows **Moderator:** and the name. Tasks already made
+keep their moderators.
 
 **Participants → Add participant** (opens a window; choose the project first):
 
@@ -898,16 +906,19 @@ payments. QC Executives see only the newest one.
 
 ## 7. Moderator: recording
 
-**Your own participants and tasks.** You add people only in projects whose admins allowed you
-(the project's **Team** tab, **Adds participants**); elsewhere the page says **An admin of this
-project has not allowed you to add participants** and has no **Add participant**. Open
+**Your own participants and tasks.** Your own people are those you added and those an admin gave
+you. You add people only in projects whose admins allowed you (the project's **Team** tab,
+**Adds participants**); elsewhere the page says **An admin of this project has not allowed you to
+add participants** and has no **Add participant**. You make tasks only where they ticked you
+under **Creates tasks**; elsewhere **New task** says **An admin of this project has not allowed
+you to create tasks**. Open
 **Participants**, choose the project and click **Add participant**: the same form as the
 admins', without documents. The people you add are yours:
 only you and the project's admins see them, and other moderators never do. Click **View** to see
 everything about one of them. Then **Tasks** → **New task**: choose the project and two of your
 own people (only they are listed); there is no moderator to choose, as the task is yours and
-assigned to you as soon as it is made. People an admin added are not listed for you: the admins
-put them on tasks.
+assigned to you as soon as it is made. People an admin added are listed for you only once an
+admin gives them to you; otherwise the admins put them on tasks.
 
 Where the project's admins approve the people a moderator adds, the message after **Add
 participant** ends with **An admin approves them before a task.** and their row shows **Waiting

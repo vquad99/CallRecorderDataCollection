@@ -40,6 +40,7 @@ from app.db.paging import paginate
 from app.modules.audit import service as audit
 from app.modules.audit.models import AuditLog
 from app.modules.auth.deps import Principal, in_projects
+from app.modules.auth.models import User
 from app.modules.auth.security import FieldCipher
 from app.modules.participants import payment, speakers
 from app.modules.participants.models import (
@@ -666,6 +667,70 @@ def approve_participant(
             after={"participant_code": participant.participant_code},
         )
         db.commit()
+    return participant
+
+
+def set_moderator(
+    db: Session,
+    principal: Principal,
+    project_id: uuid.UUID,
+    participant_id: uuid.UUID,
+    moderator_id: uuid.UUID | None,
+    ip: str | None,
+) -> Participant:
+    """An admin gives the person to a moderator of the project (D-184), or back to the admins
+    (None): that moderator then lists them, sees them as their own and, where allowed, makes tasks
+    with them. Their open tasks keep their moderators."""
+    project, participant = get_in_project(
+        db, principal, project_id, participant_id, Perm.PARTICIPANTS_MANAGE
+    )
+    if participant.deleted_at is not None:
+        raise AppError("This participant was deleted", code="PARTICIPANT_DELETED", status_code=409)
+    if moderator_id is not None:
+        moderator = db.scalar(
+            select(User)
+            .join(ProjectMembership, ProjectMembership.user_id == User.id)
+            .where(ProjectMembership.project_id == project.id, User.id == moderator_id)
+        )
+        if moderator is None:
+            raise AppError(
+                "The moderator must be a member of the project",
+                code="NOT_PROJECT_MEMBER",
+                status_code=422,
+            )
+        if moderator.status != "ACTIVE" or Role.MODERATOR.value not in {
+            r.code for r in moderator.roles
+        }:
+            raise AppError(
+                "Choose an active user with the Moderator role",
+                code="NOT_A_MODERATOR",
+                status_code=422,
+            )
+    link = db.scalar(
+        select(ParticipantProjectLink).where(
+            ParticipantProjectLink.project_id == project.id,
+            ParticipantProjectLink.participant_id == participant.id,
+        )
+    )
+    if link is None or link.added_by_moderator_id == moderator_id:
+        return participant
+    before = link.added_by_moderator_id
+    link.added_by_moderator_id = moderator_id
+    audit.record(
+        db,
+        action="participant.moderator_changed",
+        entity_type="participant",
+        entity_id=participant.id,
+        project_id=project.id,
+        actor_id=principal.user_id,
+        ip=ip,
+        before={"moderator_id": str(before) if before else None},
+        after={
+            "participant_code": participant.participant_code,
+            "moderator_id": str(moderator_id) if moderator_id else None,
+        },
+    )
+    db.commit()
     return participant
 
 

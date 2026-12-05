@@ -4,7 +4,7 @@
 import { useId, useState, type ReactNode } from "react";
 
 import type { ApiError } from "../../api/client";
-import type { ConsentMode, Language } from "../../api/projects";
+import { listMembers, type ConsentMode, type Language } from "../../api/projects";
 import * as work from "../../api/work";
 import { Button } from "../../components/form/Button";
 import { Select } from "../../components/form/Select";
@@ -535,7 +535,7 @@ export function ConsentList({
 
 type Opened =
   | { kind: "add" }
-  | { kind: "edit" | "history" | "details"; participant: work.Participant }
+  | { kind: "edit" | "history" | "details" | "moderator"; participant: work.Participant }
   /** `problem`: an upload that failed while adding them (D-144). */
   | { kind: "documents"; participant: work.Participant; problem?: string };
 
@@ -635,6 +635,77 @@ function ParticipantFormWindow({
   );
 }
 
+/** An admin gives the person to one of the project's moderators, or back to the admins (D-184):
+ * that moderator then sees them as their own and, where allowed, makes tasks with them. */
+function ModeratorWindow({
+  projectId,
+  participant,
+  close,
+  onSaved,
+}: {
+  projectId: string;
+  participant: work.Participant;
+  close: () => void;
+  onSaved: (message: string) => void;
+}) {
+  const members = useResource(() => listMembers(projectId), [projectId]);
+  const [chosen, setChosen] = useState(participant.moderator_id ?? "");
+  const { busy, error, run } = useAction();
+  const moderators =
+    members.state.status === "loaded"
+      ? members.state.data.filter((m) => m.roles.includes("MODERATOR") && m.status === "ACTIVE")
+      : [];
+  const code = participant.participant_code;
+  return (
+    <Modal title={`Moderator of ${code}`} onClose={close} size="medium">
+      {members.state.status === "loading" ? <LoadingState label="Loading the team" /> : null}
+      {members.state.status === "failed" ? (
+        <ErrorState error={members.state.error} onRetry={members.reload} />
+      ) : null}
+      {members.state.status === "loaded" ? (
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run(async () => {
+              await work.setParticipantModerator(projectId, participant.id, chosen || null);
+              const name = moderators.find((m) => m.user_id === chosen)?.display_name;
+              close();
+              onSaved(name ? `${code} given to ${name}.` : `${code} is the admins' again.`);
+            });
+          }}
+        >
+          <p className="muted">
+            The moderator sees this person as their own and, where you let them create tasks (Team
+            tab), makes tasks with them. Their open tasks keep their moderators.
+          </p>
+          <Select
+            label="Moderator"
+            value={chosen}
+            onChange={(e) => setChosen(e.target.value)}
+            options={[
+              { value: "", label: "None (the admins')" },
+              ...moderators.map((m) => ({ value: m.user_id, label: m.display_name })),
+            ]}
+          />
+          {moderators.length === 0 ? (
+            <p className="muted">This project has no moderators yet: add them on the Team tab.</p>
+          ) : null}
+          <ErrorNotice error={error} />
+          <div className="actions">
+            <Button type="submit" busy={busy !== null}>
+              Save
+            </Button>
+            <Button type="button" variant="secondary" onClick={close}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      ) : null}
+    </Modal>
+  );
+}
+
 /** The windows for one project's participants. `open(...)` shows one; render `dialog`. */
 export function useParticipantWindows({
   projectId,
@@ -700,6 +771,15 @@ export function useParticipantWindows({
           onChanged={() => onSaved(`Documents of ${code} updated.`)}
         />
       </Modal>
+    );
+  } else if (opened?.kind === "moderator") {
+    dialog = (
+      <ModeratorWindow
+        projectId={projectId}
+        participant={opened.participant}
+        close={close}
+        onSaved={onSaved}
+      />
     );
   } else if (opened?.kind === "documents") {
     dialog = (

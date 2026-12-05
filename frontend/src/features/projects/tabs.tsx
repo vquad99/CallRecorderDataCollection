@@ -218,6 +218,12 @@ export function OverviewTab() {
   );
 }
 
+/** What an admin lets each moderator do in the project (D-183, D-184). */
+const RIGHTS: readonly { right: api.MemberRight; words: string }[] = [
+  { right: "may_add_participants", words: "add participants" },
+  { right: "may_create_tasks", words: "create tasks" },
+];
+
 export function TeamTab() {
   const { project } = useProject();
   const { can } = useAuth();
@@ -262,6 +268,7 @@ export function TeamTab() {
                 <th scope="col">Name</th>
                 <th scope="col">Roles</th>
                 <th scope="col">Adds participants</th>
+                <th scope="col">Creates tasks</th>
                 {canEdit ? (
                   <th scope="col" className="actions-col">
                     Actions
@@ -276,36 +283,39 @@ export function TeamTab() {
                     <Person name={m.display_name} email={m.email} />
                   </td>
                   <td>{rolesOf(m.roles)}</td>
-                  <td>
-                    {/* D-183: no moderator adds people until an admin ticks them here. */}
-                    {!m.roles.includes("MODERATOR") ? (
-                      <span className="muted">-</span>
-                    ) : canEdit ? (
-                      <label className="checkbox">
-                        <input
-                          type="checkbox"
-                          aria-label={`Let ${m.display_name} add participants`}
-                          checked={m.may_add_participants}
-                          disabled={busy !== null}
-                          onChange={(e) => {
-                            const allowed = e.target.checked;
-                            void run(async () => {
-                              await api.setMemberAddsParticipants(project.id, m.user_id, allowed);
-                              members.reload();
-                              return allowed
-                                ? `${m.display_name} may add participants.`
-                                : `${m.display_name} may no longer add participants.`;
-                            }, `adds-${m.user_id}`);
-                          }}
-                        />
-                        {m.may_add_participants ? "Yes" : "No"}
-                      </label>
-                    ) : m.may_add_participants ? (
-                      "Yes"
-                    ) : (
-                      "No"
-                    )}
-                  </td>
+                  {/* D-183, D-184: no moderator adds people or makes tasks until an admin ticks
+                      them here. */}
+                  {RIGHTS.map(({ right, words }) => (
+                    <td key={right}>
+                      {!m.roles.includes("MODERATOR") ? (
+                        <span className="muted">-</span>
+                      ) : canEdit ? (
+                        <label className="checkbox">
+                          <input
+                            type="checkbox"
+                            aria-label={`Let ${m.display_name} ${words}`}
+                            checked={m[right]}
+                            disabled={busy !== null}
+                            onChange={(e) => {
+                              const allowed = e.target.checked;
+                              void run(async () => {
+                                await api.changeMember(project.id, m.user_id, right, allowed);
+                                members.reload();
+                                return allowed
+                                  ? `${m.display_name} may ${words}.`
+                                  : `${m.display_name} may no longer ${words}.`;
+                              }, `${right}-${m.user_id}`);
+                            }}
+                          />
+                          {m[right] ? "Yes" : "No"}
+                        </label>
+                      ) : m[right] ? (
+                        "Yes"
+                      ) : (
+                        "No"
+                      )}
+                    </td>
+                  ))}
                   {canEdit ? (
                     <td className="actions">
                       {/* One way to remove, as in every list (D-158): the bin, its words on

@@ -466,6 +466,7 @@ export const MEMBER = {
   status: "ACTIVE",
   added_at: "2026-11-09T00:00:00Z",
   may_add_participants: false,
+  may_create_tasks: false,
 };
 
 export const MEMBER_2 = {
