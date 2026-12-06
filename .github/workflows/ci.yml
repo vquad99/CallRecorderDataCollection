@@ -21,7 +21,10 @@ jobs:
         run: python3 tools/check_repo.py
       - name: Requirements checklist matches the tracker (D-076)
         run: python3 tools/requirements_checklist.py --check
+      # The scans run even when an earlier step failed: a failure elsewhere must never turn them
+      # off without a word (they were skipped for five days, security review 2026-11-22).
       - name: Secret scan (TA-SEC-02)
+        if: ${{ !cancelled() }}
         uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -48,7 +51,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.3
         with:
-          version: "0.13.1"
+          version: "0.13.9"
           python-version: "3.12"
       - name: Install FFmpeg for the independent file check (ffprobe)
         run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
@@ -57,6 +60,7 @@ jobs:
       - name: Format, lint, types, tests
         run: make check-backend UV=uv
       - name: Dependency vulnerability scan (TA-SEC-09)
+        if: ${{ !cancelled() }}
         run: cd backend && uv run --with pip-audit pip-audit
 
   frontend:
@@ -85,6 +89,7 @@ jobs:
           microsoft-edge --version
           npx playwright test
       - name: Dependency vulnerability scan (TA-SEC-09)
+        if: ${{ !cancelled() }}
         run: cd frontend && npm audit --audit-level=high
 
   journeys:
@@ -114,11 +119,20 @@ jobs:
       STORAGE_ENDPOINT_URL: http://127.0.0.1:8333
       STORAGE_BUCKET: ccp-journeys
       STORAGE_CREATE_BUCKET: "true"
+      # Phone calls: a stand-in for TxContact on this machine (backend/tests/fake_txcontact.py),
+      # so the phone-call journey runs without ringing anyone. These logins exist nowhere else.
+      TXCONTACT_BASE_URL: http://127.0.0.1:8765
+      TXCONTACT_DIALER_USERNAME: fake_dialer
+      TXCONTACT_DIALER_PASSWORD: fake-dialer-pass
+      TXCONTACT_RECORD_USER: fake_rec
+      TXCONTACT_RECORD_PASSWORD: fake-rec-pass
+      TELEPHONY_FIRST_LOOK_SECONDS: "1"
+      RECOVERY_INTERVAL_SECONDS: "2"
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.3
         with:
-          version: "0.13.1"
+          version: "0.13.9"
           python-version: "3.12"
       - uses: actions/setup-node@v7
         with:
@@ -152,6 +166,7 @@ jobs:
           cd backend
           uv run alembic upgrade head
           uv run python -m app.cli seed-dev
+          nohup uv run python -m tests.fake_txcontact 8765 > /tmp/fake-txcontact.log 2>&1 &
           nohup uv run uvicorn app.main:create_app --factory --port 8000 > /tmp/backend.log 2>&1 &
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8000/health/ready >/dev/null && break; sleep 1; done
           curl -fsS http://127.0.0.1:8000/health/ready
