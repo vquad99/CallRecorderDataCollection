@@ -7,7 +7,8 @@ the lockfile or image tag it names.
 
 Security fixes are the exception: a package with a published vulnerability (found by `pip-audit`
 or `npm audit` in CI) takes its fixed release at once, through `exclude-newer-package` in
-`backend/pyproject.toml` (2026-11-14: dnspython 2.9.2, opentelemetry-api 1.45.2).
+`backend/pyproject.toml` (2026-11-14: dnspython 2.9.2, opentelemetry-api 1.45.2; 2026-12-06:
+filelock 4.3.3, used only by the `pip-audit` step).
 
 ## Pinned versions
 
