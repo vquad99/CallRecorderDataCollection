@@ -662,8 +662,9 @@ h1 > .tile {
   min-width: 0;
   background: var(--page-bg);
 }
+/* As wide as the screen allows (D-186): no fixed width, so a wide screen has no empty strip on
+   the right. Form fields and notes keep their own readable widths (below). */
 .shell__content {
-  max-width: 1440px;
   padding: 20px 24px 48px;
   animation: page-in 0.25s var(--ease);
 }
@@ -685,7 +686,6 @@ h1 > .tile {
 }
 .section-layout__main {
   min-width: 0;
-  max-width: 1320px;
   padding: 20px 24px 48px;
 }
 .section-panel {
