@@ -92,7 +92,9 @@ Render asks for them only when a Blueprint is first created and ignores them on 
   `SMTP_PASSWORD=<Resend API key>`, `EMAIL_FROM=Conversation Collection <no-reply@dubdesk.live>`.
 
 To apply a change to `render.yaml`: Render dashboard > Blueprints > `ccp-staging` > Manual sync.
-Code changes deploy by themselves on every push to `main`.
+Code changes deploy by themselves on every push to `main`, once every CI check on that commit has
+passed (`autoDeployTrigger: checksPass`, D-187). A commit whose CI fails is never deployed; fix it
+and push again.
 
 Address: custom domain on `ccp-web`; `www.dubdesk.live` redirects to it; GoDaddy `A @ 216.24.57.1`,
 `CNAME www ccp-web-5mws.onrender.com`.

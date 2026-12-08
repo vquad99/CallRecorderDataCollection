@@ -114,6 +114,9 @@ export interface PaymentDetails {
   ifsc: string;
   upi_id: string;
   masked: boolean;
+  /** Shown whole but the UPI ID, which holds a number while the project keeps the person's phone
+   * from this user (D-187): shown by its bank only, and not sent back by a form. */
+  upi_masked?: boolean;
 }
 
 export interface Consent {

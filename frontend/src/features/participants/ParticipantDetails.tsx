@@ -200,6 +200,12 @@ function Payment({ p }: { p: work.Participant }) {
           full.
         </p>
       ) : null}
+      {pay?.upi_masked ? (
+        <p className="field__hint">
+          The UPI ID holds a phone number, which this project keeps from moderators: only its bank
+          is shown.
+        </p>
+      ) : null}
     </Block>
   );
 }

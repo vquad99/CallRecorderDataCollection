@@ -31,8 +31,9 @@ Where to look first:
 
 ## 2. Rollback: taking a bad release back
 
-Every push to `main` deploys by itself. Before a deploy goes live, `python -m app.cli
-prepare-deploy` runs the database migrations.
+Every push to `main` deploys by itself once every CI check on it has passed (D-187); a commit whose
+CI fails is not deployed. Before a deploy goes live, `python -m app.cli prepare-deploy` runs the
+database migrations.
 
 **Preferred: go forward with a revert.** It keeps the history and automatic deploys as they are.
 

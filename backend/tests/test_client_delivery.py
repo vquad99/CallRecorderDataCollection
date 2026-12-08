@@ -51,7 +51,9 @@ FRONTEND_DELIVERY = (
 )
 # Complete files: the upload checks what follows the first bytes too (D-160).
 CONSENT_PDF = b"%PDF-1.4 signed consent form of speaker 001\n%%EOF\n"
-PROOF_JPEG = b"\xff\xd8\xff\xe0 address proof of speaker 001\xff\xd9"
+# A JPEG's segments are followed to its end (D-187): its start, a comment segment (FF FE, its
+# length, the text) and its end marker.
+PROOF_JPEG = b"\xff\xd8\xff\xfe\x00\x1f address proof of speaker 001\xff\xd9"
 KONKANI = "कोंकणी"
 
 # Speaker-level files and the tables every bundle in the client's format has.

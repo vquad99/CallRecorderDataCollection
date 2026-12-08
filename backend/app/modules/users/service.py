@@ -22,6 +22,7 @@ from app.db.paging import paginate
 from app.modules.audit import service as audit
 from app.modules.auth import service as auth_service
 from app.modules.auth.models import PasswordResetToken, RoleRecord, User, UserRole
+from app.modules.participants.models import ParticipantProjectLink
 from app.modules.tasks.models import ASSIGNMENT_ROLES, TaskAssignment
 
 logger = logging.getLogger("app.users")
@@ -264,6 +265,22 @@ def set_roles(
                     .returning(TaskAssignment.id)
                 ).all()
             )
+        # So do the people a moderator added or was given (D-174, D-184): they go back to the
+        # projects' admins, and the person no longer sees them, their bank details included
+        # (security audit 2026-12-08, D-187).
+        returned = 0
+        if Role.MODERATOR.value in old_codes and Role.MODERATOR.value not in new_codes:
+            returned = len(
+                db.execute(
+                    update(ParticipantProjectLink)
+                    .where(ParticipantProjectLink.added_by_moderator_id == user.id)
+                    .values(added_by_moderator_id=None)
+                    .returning(ParticipantProjectLink.id)
+                ).all()
+            )
+        after: dict[str, Any] = {"roles": new_codes, "assignments_ended": ended}
+        if returned:
+            after["participants_returned"] = returned
         audit.record(
             db,
             action="user.roles_changed",
@@ -272,7 +289,7 @@ def set_roles(
             actor_id=actor_id,
             ip=ip,
             before={"roles": old_codes},
-            after={"roles": new_codes, "assignments_ended": ended},
+            after=after,
         )
     db.commit()
     return user

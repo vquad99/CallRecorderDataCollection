@@ -23,8 +23,9 @@ from app.core.errors import AppError
 from app.modules.audit.models import AuditLog
 from app.modules.auth.security import FieldCipher
 from app.modules.participants import payment
-from app.modules.participants.models import Participant
+from app.modules.participants.models import Participant, ParticipantProjectLink
 from app.modules.participants.payment import PaymentDetails
+from app.modules.projects.models import Project
 from tests.conftest import (
     SPEAKER_DETAILS,
     TEST_FERNET_KEY,
@@ -46,6 +47,7 @@ WHOLE = {
     "ifsc": "SBIN0001234",
     "upi_id": "bala.d@okaxis",
     "masked": False,
+    "upi_masked": False,
 }
 SECRETS = ("123456789012", "SBIN0001234", "bala.d@okaxis", "Bala Devi")
 
@@ -139,6 +141,7 @@ def test_each_person_needs_bank_details_or_a_upi_id(world: dict[str, Any]) -> No
         "ifsc": "",
         "upi_id": "asha@ybl",
         "masked": False,
+        "upi_masked": False,
     }
     refused = world["ravi"].post(
         _base(project),
@@ -193,6 +196,7 @@ def test_admins_and_the_moderator_who_added_them_see_them_whole_others_masked(
         "ifsc": "",
         "upi_id": "ba••••@okaxis",
         "masked": True,
+        "upi_masked": False,
     }
     for secret in SECRETS:
         assert secret not in seen.text
@@ -200,6 +204,84 @@ def test_admins_and_the_moderator_who_added_them_see_them_whole_others_masked(
     qc = world["qc"].get(f"{base}/{bala['id']}")
     for secret in (*SECRETS, "9012"):
         assert secret not in qc.text
+
+
+def test_a_moderator_moved_to_another_role_no_longer_has_their_people(
+    world: dict[str, Any],
+) -> None:
+    """D-187 (security audit 2026-12-08): a moderator moved to QC, SQC or Client Viewer kept the
+    people they had added, and saw their bank details whole. Their people go back to the
+    project's admins, and a person still marked as theirs counts only while they moderate."""
+    project, base, db = world["project"], _base(world["project"]), world["db"]
+    ravi = world["ids"]["ravi"]
+    bala = make_participant(world["ravi"], project.id, "Bala", payment={**BANK, **UPI})
+    assert world["ravi"].get(f"{base}/{bala['id']}").json()["payment"] == WHOLE
+    moved = world["sa"].put(f"/api/v1/users/{ravi}/roles", json={"roles": ["QC_EXECUTIVE"]})
+    assert moved.status_code == 200, moved.text
+
+    def nothing_seen() -> None:
+        for url in (f"{base}/{bala['id']}", f"{base}/{bala['id']}/details"):
+            answer = world["ravi"].get(url)
+            for secret in (*SECRETS, "9012"):
+                assert secret not in answer.text, url
+
+    nothing_seen()
+    db.expire_all()
+    mine = select(ParticipantProjectLink.added_by_moderator_id).where(
+        ParticipantProjectLink.participant_id == uuid.UUID(bala["id"])
+    )
+    assert db.scalar(mine) is None  # the admins' again
+    changed = db.scalars(
+        select(AuditLog.after_summary)
+        .where(AuditLog.action == "user.roles_changed", AuditLog.entity_id == ravi)
+        .order_by(AuditLog.created_at.desc())
+    ).first()
+    assert '"participants_returned": 1' in (changed or "")
+    # A link that still names them gives them nothing while they are not a moderator.
+    db.execute(
+        update(ParticipantProjectLink)
+        .where(ParticipantProjectLink.participant_id == uuid.UUID(bala["id"]))
+        .values(added_by_moderator_id=uuid.UUID(ravi))
+    )
+    db.commit()
+    nothing_seen()
+
+
+def test_a_upi_id_holding_a_phone_number_is_kept_where_the_phone_is(
+    world: dict[str, Any],
+) -> None:
+    """D-187 (security audit 2026-12-08): a UPI ID is often the phone number (9876543210@ybl).
+    Where the project shows phone numbers to its admins only, the moderator a person was given to
+    saw the bank details whole (D-184), the number the phone rule hides with them. Now that UPI
+    ID shows its bank only; the bank account stays whole, as the owner decided. Masked views no
+    longer show two digits of it either."""
+    project, base, db = world["project"], _base(world["project"]), world["db"]
+    numbered = {**BANK, "upi_id": "9876543210@ybl"}
+    chitra = make_participant(world["pa"], project.id, "Chitra", payment=numbered)
+    given = world["pa"].put(
+        f"{base}/{chitra['id']}/moderator", json={"moderator_id": world["ids"]["ravi"]}
+    )
+    assert given.status_code == 200, given.text
+    expected = {**WHOLE, "upi_id": "••••@ybl", "upi_masked": True}
+    assert world["ravi"].get(f"{base}/{chitra['id']}").json()["payment"] == expected
+    listed = world["ravi"].get(base)
+    assert "9876543210" not in listed.text
+    assert world["pa"].get(f"{base}/{chitra['id']}").json()["payment"]["upi_id"] == (
+        "9876543210@ybl"
+    )
+    # Where the project shows the phone to the person's moderator, the UPI ID is whole too.
+    db.execute(
+        update(Project)
+        .where(Project.id == project.id)
+        .values(phone_visibility_policy="ASSIGNED_MODERATOR")
+    )
+    db.commit()
+    shown = world["ravi"].get(f"{base}/{chitra['id']}").json()["payment"]
+    assert (shown["upi_id"], shown["upi_masked"]) == ("9876543210@ybl", False)
+    # Someone who sees the details in part sees the bank only, never digits of the number.
+    part = payment.masked(PaymentDetails(account_number="123456789012", upi_id="9876543210@ybl"))
+    assert part == PaymentDetails(account_number="••••9012", upi_id="••••@ybl")
+    assert payment.masked(PaymentDetails(upi_id="bala.d@okaxis")).upi_id == "ba••••@okaxis"
 
 
 def test_a_correction_keeps_or_replaces_them_and_asks_for_them_when_missing(

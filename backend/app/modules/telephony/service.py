@@ -203,6 +203,10 @@ def start_call(
     task = tasks.get_task(db, principal, task_id)
     if not principal.can_in_project(Perm.CALLS_START, task.project_id):
         raise forbidden()
+    # The checks below and the new call happen under the task's lock, as a take-back's do
+    # (D-168): one sent at the same moment waits, then finds the call, or this one finds the task
+    # gone back (security audit 2026-12-08, D-187). The commit before dialling releases it.
+    tasks.lock_task(db, task)
     tasks.require_moderator(db, principal, task, "Only the assigned moderator calls for this task")
     if task.recording_mode != "TELEPHONY":
         raise AppError("This is not a telephony task", code="MODE_NOT_ALLOWED", status_code=422)

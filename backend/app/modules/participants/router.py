@@ -88,13 +88,16 @@ class PairingOut(BaseModel):
 class PaymentOut(BaseModel):
     """Bank details and UPI ID (D-176). Whole for people who manage participants and the
     moderator who added the person; `masked` (the account's last four digits, the UPI ID's bank)
-    for others who see the person's name. Empty strings: not given."""
+    for others who see the person's name. Empty strings: not given. `upi_masked`: shown whole but
+    the UPI ID, which holds a number and the project keeps the phone from this caller (D-187); a
+    form does not send the details back, so the stored ones are kept."""
 
     account_holder: str
     account_number: str
     ifsc: str
     upi_id: str
     masked: bool
+    upi_masked: bool = False
 
 
 class ParticipantOut(BaseModel):
@@ -238,11 +241,16 @@ def _payment(
     elif owned is not None:
         whole = p.id in owned
     else:
-        whole = service.owns(db, principal.user_id, p.id, project.id)
+        whole = service.is_their_moderator(db, principal, p.id, project.id)
     shown = payment.read(cipher, p.payment_enc)
     if not whole:
         shown = payment.masked(shown)
-    return PaymentOut(**asdict(shown), masked=not whole)
+    # A UPI ID is often the phone number (9876543210@ybl): where the project keeps the person's
+    # phone from this caller, a number in it is kept too (D-187).
+    upi_masked = whole and not manager and not v.contact and payment.holds_number(shown)
+    if upi_masked:
+        shown = payment.without_number(shown)
+    return PaymentOut(**asdict(shown), masked=not whole, upi_masked=upi_masked)
 
 
 class ParticipantPage(Page[ParticipantOut]):

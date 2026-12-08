@@ -85,10 +85,10 @@ export const fieldsOf = (p: work.Participant): work.ParticipantFields => ({
 });
 
 /** The bank details and UPI ID to start from (D-176): the saved ones when this user sees them
- * whole; none sent (kept) when they are saved and not shown whole. */
+ * whole; none sent (kept) when they are saved and not shown whole, the UPI ID included (D-187). */
 const paymentFieldsOf = (p: work.Participant): Partial<work.ParticipantFields> => {
   const pay = p.payment;
-  if (pay && !pay.masked) {
+  if (pay && !pay.masked && !pay.upi_masked) {
     const { account_holder, account_number, ifsc, upi_id } = pay;
     return { account_holder, account_number, ifsc, upi_id };
   }

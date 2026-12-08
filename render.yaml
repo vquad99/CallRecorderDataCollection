@@ -10,6 +10,9 @@
 # Value (Redis) instance the API hands work to and keeps sign-in limits in; a private PostgreSQL
 # database. The application refuses to start in production without real email (SMTP), Redis, HTTPS
 # and storage keys (app/core/config.py).
+#
+# Deploys: Render deploys a push to main only after every GitHub check on that commit passes
+# (autoDeployTrigger: checksPass, D-187); a failed CI run deploys nothing here.
 
 services:
   - type: web
@@ -20,7 +23,7 @@ services:
     dockerfilePath: ./frontend/Dockerfile
     dockerContext: ./frontend
     healthCheckPath: /
-    autoDeployTrigger: commit
+    autoDeployTrigger: checksPass
     buildFilter:
       paths:
         - frontend/**
@@ -50,7 +53,7 @@ services:
     plan: starter
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
-    autoDeployTrigger: commit
+    autoDeployTrigger: checksPass
     buildFilter:
       paths:
         - backend/**
@@ -172,7 +175,7 @@ services:
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     dockerCommand: celery -A app.worker worker -Q celery,exports --loglevel=INFO --concurrency=2
-    autoDeployTrigger: commit
+    autoDeployTrigger: checksPass
     buildFilter:
       paths:
         - backend/**

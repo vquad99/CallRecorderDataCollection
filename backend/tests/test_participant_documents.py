@@ -812,6 +812,57 @@ def test_the_address_proof_is_the_persons_in_every_project(world: dict[str, Any]
     assert there["consent_form"] is None
 
 
+def test_an_address_proof_on_file_is_replaced_only_by_who_manages_all_its_projects(
+    world: dict[str, Any],
+) -> None:
+    """D-187 (security audit 2026-12-08): the address proof counts in every project the person is
+    in. A moderator's photo at the session's start replaced one even when one was on file: the
+    proof an admin had checked, in projects the moderator is not part of, without seeing it. Now a
+    moderator adds one only where none is on file, and replacing one is for someone who manages
+    every project the person is in, as an edit of the person is (D-088)."""
+    pa, db, kok, onl = world["pa"], world["db"], world["kok"], world["onl"]
+    a = make_participant(pa, kok.id, "Asha", agreed=False)
+    b = make_participant(pa, kok.id, "Bina", agreed=False)
+    checked = put(pa, kok.id, a["id"], "address-proof", PDF)
+    assert checked.status_code == 201, checked.text
+    tid = new_task(world, a, b).json()["id"]
+    mod_id = str(world["users"]["mod"].id)
+    assert pa.post(f"/api/v1/tasks/{tid}/assign", json={"user_id": mod_id}).status_code == 200
+    mod = world["api"]("mod@example.org")
+    assert (
+        mod.post(f"/api/v1/tasks/{tid}/transition", json={"to": "IN_PROGRESS"}).status_code == 200
+    )
+    # The moderator photographs the one that is missing ...
+    photo = put(mod, kok.id, b["id"], "address-proof", JPEG, "address-proof.jpg", "image/jpeg")
+    assert photo.status_code == 201, photo.text
+    # ... never over one on file: the admin's, or their own once saved.
+    for p in (a, b):
+        again = put(mod, kok.id, p["id"], "address-proof", JPEG, "proof.jpg", "image/jpeg")
+        assert (again.status_code, again.json()["error"]["code"]) == (409, "ADDRESS_PROOF_ON_FILE")
+    db.expire_all()
+    current = db.scalars(
+        select(ParticipantDocument.id).where(
+            ParticipantDocument.participant_id == uuid.UUID(a["id"]),
+            ParticipantDocument.kind == "ADDRESS_PROOF",
+            ParticipantDocument.is_current,
+        )
+    ).all()
+    assert [str(i) for i in current] == [checked.json()["id"]]
+    # The project's admin replaces it while the person is in their project only ...
+    assert put(pa, kok.id, a["id"], "address-proof", PDF).status_code == 201
+    # ... and no longer once the person is in a project they do not manage too.
+    make_user(db, "both@example.org", ["PROJECT_ADMIN"], projects=[kok, onl])
+    both = world["api"]("both@example.org")
+    linked = both.post(
+        f"/api/v1/projects/{onl.id}/participants/link",
+        json={"participant_code": a["participant_code"]},
+    )
+    assert linked.status_code == 201, linked.text
+    shared = put(pa, kok.id, a["id"], "address-proof", PDF)
+    assert (shared.status_code, shared.json()["error"]["code"]) == (403, "SHARED_PARTICIPANT")
+    assert put(both, kok.id, a["id"], "address-proof", PDF).status_code == 201
+
+
 # ---------------------------------------------------------------- removal and storage upkeep
 
 

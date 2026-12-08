@@ -372,6 +372,27 @@ fixed:
 
 Still for the owner (as in 9i): switching on the app role and ClamAV.
 
+## 9k. Security audit, 2026-12-08 (D-187)
+
+The whole code base read across the OWASP areas; no live scan (owner's choice). No Critical or
+High finding. Fixed: five Low ones in the code, and on Render one Medium (deploys did not wait for
+CI):
+
+| Rule | Where it is kept | Test |
+|---|---|---|
+| A Render deploy waits until every CI check on the commit passes | `render.yaml` `autoDeployTrigger: checksPass` | tests/test_render_blueprint.py |
+| A moderator moved to another role no longer keeps their participants or sees their bank details whole | `users/service.py` `set_roles`, `participants/service.py` `is_their_moderator` | tests/test_participant_payment.py |
+| A PDF is read as a reader reads it: object streams opened (one Flate coding), no object hidden in another stream's data, no opening other files or media | `core/filecheck.py` | tests/test_security_review_6.py |
+| A JPEG ends where its segments end: nothing after it but padding or another whole picture | `core/filecheck.py` `_check_jpeg` | same |
+| An address proof on file is replaced only by someone who manages participants in all the person's projects | `participants/documents.py` | tests/test_participant_documents.py |
+| A UPI ID holding a number is shown by its bank only where the phone is kept from the moderator; the form does not send it back | `participants/router.py` `_payment`, `participants/payment.py` | tests/test_participant_payment.py, src/features/participants/payment.test.tsx |
+| A task taken back while a call or recording starts is refused, not started | `telephony/service.py` `start_call`, `recordings/service.py` `start` | tests/test_telephony.py, tests/test_recordings.py |
+
+The Render rule takes effect after the Blueprint's Manual sync (docs/DEPLOYMENT.md). Still open:
+the AWS server's deploy timer (`deploy/aws/deploy.sh --if-changed`) deploys every push without
+waiting for CI; the app role, ClamAV and data retention on the live copy; the AWS findings (checks
+of the client's bucket, the server's role).
+
 ## 10. Open security questions
 
 - Call-recording consent law and provider terms in India: NOT VERIFIED (DECISIONS.md B-10).

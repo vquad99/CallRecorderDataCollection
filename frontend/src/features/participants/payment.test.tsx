@@ -191,6 +191,40 @@ describe("bank details and UPI ID (D-176)", () => {
     expect(block.queryByText("Account holder")).toBeNull();
     expect(block.getByText(/Shown in part/)).toBeInTheDocument();
   });
+
+  it("keeps a UPI ID holding the phone number where the phone is kept (D-187)", async () => {
+    const block = await paymentBlock({ ...WHOLE, upi_id: "••••@ybl", upi_masked: true });
+    expect(block.getByText("123456789012")).toBeInTheDocument();
+    expect(block.getByText("••••@ybl")).toBeInTheDocument();
+    expect(block.getByText(/only its bank is shown/)).toBeInTheDocument();
+    expect(block.queryByText(/Shown in part/)).toBeNull();
+  });
+
+  it("does not send back a UPI ID it was not shown whole", async () => {
+    const saved = {
+      ...PARTICIPANT,
+      has_payment_details: true,
+      payment: { ...WHOLE, upi_id: "••••@ybl", upi_masked: true },
+    };
+    const { calls } = serve(PAID_PROJECT, {
+      "GET /api/v1/projects/p1/participants": () => [
+        200,
+        { items: [saved], total: 1, page: 1, page_size: 25 },
+      ],
+      "PATCH /api/v1/projects/p1/participants/a1": () => [200, saved],
+    });
+    const user = userEvent.setup({ delay: null });
+    renderAt("/projects/p1/participants");
+    const row = (await screen.findByText("P000001")).closest("tr") as HTMLElement;
+    await user.click(within(row).getByRole("button", { name: "Edit" }));
+    const form = within(screen.getByRole("dialog", { name: "Edit P000001" }));
+    expect(form.queryByLabelText("UPI ID")).toBeNull();
+    await user.click(form.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("P000001 saved.")).toBeInTheDocument();
+    const body = calls.find((c) => c.method === "PATCH")?.body as Record<string, unknown>;
+    for (const key of ["account_holder", "account_number", "ifsc", "upi_id"])
+      expect(body).not.toHaveProperty(key);
+  }, 20000);
 });
 
 /** The Payment details block of the details window, with these details. */

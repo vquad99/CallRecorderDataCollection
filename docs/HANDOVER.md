@@ -34,8 +34,10 @@ Moving to AWS (D-132): one server in the client's account in Mumbai, procedure i
 The same Render account also holds `dubdesk`, `dubdesk-transcriber` and a `dubdesk` database
 (Oregon). They are **not** part of this system.
 
-**How code goes live.** Push to `main` → GitHub Actions CI runs every check → Render deploys by
-itself (`ccp-web` when `frontend/**` changed, `ccp-api` and `ccp-worker` when `backend/**` changed).
+**How code goes live.** Push to `main` → GitHub Actions CI runs every check → only when all of them
+pass, Render deploys by itself (`autoDeployTrigger: checksPass`, D-187; about 25 minutes after the
+push) (`ccp-web` when `frontend/**` changed, `ccp-api` and `ccp-worker` when `backend/**` changed).
+A commit whose CI fails is never deployed.
 Database migrations run in the pre-deploy step. A change to `render.yaml` itself needs
 **Render → Blueprints → ccp-staging → Manual sync**.
 

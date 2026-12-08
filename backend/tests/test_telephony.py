@@ -5,7 +5,7 @@ failure is visible, recoverable and cancellable; figures, the list and the CSV c
 The real TxContact adapter runs against tests/fake_txcontact.py where its clock matters (D-131); a
 seat's password is kept encrypted and shown only to whom it belongs (D-130).
 
-Requirements: TEL-002, TEL-010, TEL-011, TEL-015, TEL-018, TEL-027, TEL-036, TEL-037, TEL-038, GEN-004, PART-008, PART-016
+Requirements: TASK-005, TEL-002, TEL-010, TEL-011, TEL-015, TEL-018, TEL-027, TEL-036, TEL-037, TEL-038, GEN-004, PART-008, PART-016
 """
 
 from __future__ import annotations
@@ -44,6 +44,8 @@ from app.modules.projects.models import Project, ProjectAudioRule
 from app.modules.projects.service import DEFAULT_AUDIO, DEFAULT_MAX_SILENCE_PCT
 from app.modules.recordings.models import AssetProcessingStep, AudioAsset, Recording
 from app.modules.recordings.worker_dispatch import fetch_call_recordings
+from app.modules.tasks import service as tasks
+from app.modules.tasks.models import Task
 from app.modules.telephony import analytics, fetch
 from app.modules.telephony.models import Call, CallEvent
 from app.modules.telephony.service import candidate_key
@@ -1722,3 +1724,37 @@ def test_the_dates_searched_are_the_dates_txcontact_files_calls_under() -> None:
     # As before at 0: a call just after midnight is looked for under the day before as well.
     after_midnight = datetime(2026, 11, 18, 0, 1, tzinfo=ist)
     assert days(0, after_midnight, 5) == [date(2026, 11, 17), date(2026, 11, 18)]
+
+
+def test_a_call_started_while_its_task_is_taken_back_waits_and_rings_nobody(
+    world: dict[str, Any],
+) -> None:
+    """D-187 (security audit 2026-12-08): Start call took no lock on the task, so a take-back at
+    the same moment (D-168) could pass its "no call under way" check while the call was being
+    started: the participant was rung for a task its moderator no longer held. Start call now
+    waits for the take-back's lock on the task, then finds the task gone back."""
+    w = world
+    give_seat(w)
+    tid = uuid.UUID(w["new_task"]())
+    answers: list[Any] = []
+
+    def call() -> None:
+        answers.append(w["mod"].post(f"/api/v1/tasks/{tid}/calls"))
+
+    with w["app"].state.session_factory() as admin:
+        task = admin.get_one(Task, tid)
+        tasks.lock_task(admin, task)  # a take-back under way holds this lock
+        calling = threading.Thread(target=call)
+        calling.start()
+        calling.join(2)
+        assert calling.is_alive(), "Start call did not wait for the task's lock"
+        held = tasks.active_assignee(admin, tid, "MODERATOR")
+        assert held is not None
+        tasks._take_back(admin, task, held, actor_id=None, comment="Taken back", ip=None)
+        admin.commit()
+    calling.join(30)
+    assert answers[0].status_code == 403, answers[0].text
+    assert w["provider"].dials == []
+    db = w["db"]
+    db.expire_all()
+    assert db.scalars(select(Call).where(Call.task_id == tid)).all() == []

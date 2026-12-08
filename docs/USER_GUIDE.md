@@ -202,8 +202,9 @@ problems column, then click **Import N valid rows**. Up to 1000 rows.
 Click a name to open the user. There you can change the name, email or roles (**Save changes**),
 **Disable account** / **Enable account**, **Send password link** (a new invitation, or a reset link
 if the password is already set), and **Sign out everywhere** (it says how many sessions it signed
-out). Users are never deleted, only disabled. The **Users** list keeps its search, filters and
-page when you open a person and go back.
+out). Users are never deleted, only disabled. Taking the **Moderator** role away gives the
+participants they added or were given back to the project's admins. The **Users** list keeps its
+search, filters and page when you open a person and go back.
 
 **Phone calls → Phone seat** (moderators only): on the moderator's user page, under **Phone
 calls**, type the seat number TxContact gave for them (for example `80003`) in **Seat number**,
@@ -944,7 +945,7 @@ approval**).
    **Start call**) stays grey until all four are saved. A form or address proof already on file
    shows **Saved**. The **Consent form** row of the **Participants** table (right of the page)
    has both forms: click a file's name to open it; its camera icon takes a new photo of a form.
-   You cannot see their address proof once it is saved.
+   You cannot see their address proof once it is saved, or replace it: ask a project admin.
 4. Click **Open the recorder** (in the same highlighted box). The recorder shows the steps
    **Microphone**, **Sound check**, **Record**, **Save**, **Done**; **Back to the task** is above
    them. It records at 16000 Hz (the project's rate).

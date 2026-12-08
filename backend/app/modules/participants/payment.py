@@ -9,9 +9,11 @@ A project with `payment_details_required` (on unless its admins turn it off) nee
 details or a UPI ID for every person added to it, by the form or a file, and on every correction
 there, as the email (D-128): someone added before gets them with their next correction.
 
-Who sees them: people who manage participants in the project, and the moderator who added the
-person (D-174), see them whole; anyone else who sees the person's profile (the moderator of a task
-with them) sees the account's last four digits and the UPI ID masked; nobody else sees anything.
+Who sees them: people who manage participants in the project, and the person's moderator (who
+added them, D-174, or was given them, D-184, while still a moderator) see them whole; anyone else
+who sees the person's profile (the moderator of a task with them) sees the account's last four
+digits and the UPI ID masked; nobody else sees anything. Where the project keeps the person's
+phone number from a moderator, a UPI ID holding a number is shown by its bank only (D-187).
 The Payments download (payments.manage) has them whole, to pay from. Removing a participant
 removes them.
 """
@@ -20,7 +22,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
 from app.core.errors import AppError
 from app.modules.auth.security import FieldCipher
@@ -34,6 +36,8 @@ _ACCOUNT = re.compile(r"^[0-9]{9,18}$")
 _IFSC = re.compile(r"^[A-Z]{4}0[A-Z0-9]{6}$")
 # The handle, an @ and the bank's name: asha.k@okaxis, 9876543210@ybl.
 _UPI = re.compile(r"^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9.-]{1,63}$")
+# A phone-like number in a UPI handle: a mobile number is the most common handle (D-187).
+_NUMBER = re.compile(r"[0-9]{8,}")
 
 REQUIRED = "Add the bank details or a UPI ID: this project needs one to pay the participant."
 
@@ -107,14 +111,29 @@ def read(cipher: FieldCipher, stored: str | None) -> PaymentDetails:
     return PaymentDetails(**{k: str(values.get(k) or "") for k in PaymentDetails.__annotations__})
 
 
+def holds_number(details: PaymentDetails) -> bool:
+    """The UPI ID's handle holds a phone-like number (8 digits or more, as 9876543210@ybl)."""
+    return bool(_NUMBER.search(details.upi_id.partition("@")[0]))
+
+
+def _masked_upi(upi_id: str) -> str:
+    """The UPI ID's first two characters and its bank; only the bank when the handle holds a
+    number (two digits of a phone number are not shown, D-187)."""
+    if not upi_id:
+        return ""
+    handle, _, bank = upi_id.partition("@")
+    return f"{'' if _NUMBER.search(handle) else handle[:2]}{MASK}@{bank}"
+
+
+def without_number(details: PaymentDetails) -> PaymentDetails:
+    """The details whole but a UPI ID that holds a number, shown as its bank only (D-187)."""
+    return replace(details, upi_id=_masked_upi(details.upi_id))
+
+
 def masked(details: PaymentDetails) -> PaymentDetails:
     """What someone who sees the person but not their details is shown: the account's last four
     digits, the UPI ID's first two characters and its bank."""
-    upi = ""
-    if details.upi_id:
-        handle, _, bank = details.upi_id.partition("@")
-        upi = f"{handle[:2]}{MASK}@{bank}"
     return PaymentDetails(
         account_number=f"{MASK}{details.account_number[-4:]}" if details.account_number else "",
-        upi_id=upi,
+        upi_id=_masked_upi(details.upi_id),
     )

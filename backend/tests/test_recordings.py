@@ -1,11 +1,12 @@
 """Face-to-face recording end to end against a fake S3 (test-only): start, chunk upload with retry
 and checksums, completion, processing into original + derived files, links, retention, usage.
 
-Requirements: FTF-005, FTF-007, FTF-009, FTF-010, FTF-011, FTF-012, FTF-013, FTF-014, STOR-002, STOR-003, STOR-004, STOR-005, STOR-006, STOR-007, STOR-008, STOR-009, STOR-010, STOR-011, STOR-012, AUDIO-015, AUDIO-017, AUDIO-019, GEN-004
+Requirements: TASK-005, FTF-005, FTF-007, FTF-009, FTF-010, FTF-011, FTF-012, FTF-013, FTF-014, STOR-002, STOR-003, STOR-004, STOR-005, STOR-006, STOR-007, STOR-008, STOR-009, STOR-010, STOR-011, STOR-012, AUDIO-015, AUDIO-017, AUDIO-019, GEN-004
 """
 
 import hashlib
 import io
+import threading
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -23,6 +24,8 @@ from sqlalchemy import select, update
 from app.main import create_app
 from app.modules.recordings import service
 from app.modules.recordings.models import AssetProcessingStep, AudioAsset, Recording
+from app.modules.tasks import service as tasks
+from app.modules.tasks.models import Task
 from tests.conftest import (
     Api,
     build_settings,
@@ -699,3 +702,34 @@ def test_a_double_start_is_told_the_recording_is_open_not_a_server_error(
     db = world["db"]
     db.expire_all()
     assert len(db.scalars(select(Recording).where(Recording.state == "RECORDING")).all()) == 1
+
+
+def test_a_recording_started_while_its_task_is_taken_back_waits_and_is_refused(
+    world: dict[str, Any],
+) -> None:
+    """D-187 (security audit 2026-12-08): Start took no lock on the task, so a take-back at the
+    same moment (D-168) could pass its "nothing under way" check while the recording was being
+    started, leaving it open on a task with no moderator. Start now waits for the take-back's
+    lock on the task, then finds the task gone back."""
+    tid = uuid.UUID(world["task"]["id"])
+    answers: list[Any] = []
+
+    def start() -> None:
+        answers.append(world["mod"].post(f"/api/v1/tasks/{tid}/recordings", json=START))
+
+    with world["app"].state.session_factory() as admin:
+        task = admin.get_one(Task, tid)
+        tasks.lock_task(admin, task)  # a take-back under way holds this lock
+        starting = threading.Thread(target=start)
+        starting.start()
+        starting.join(2)
+        assert starting.is_alive(), "Start did not wait for the task's lock"
+        held = tasks.active_assignee(admin, tid, "MODERATOR")
+        assert held is not None
+        tasks._take_back(admin, task, held, actor_id=None, comment="Taken back", ip=None)
+        admin.commit()
+    starting.join(30)
+    assert answers[0].status_code == 403, answers[0].text
+    db = world["db"]
+    db.expire_all()
+    assert db.scalars(select(Recording).where(Recording.task_id == tid)).all() == []

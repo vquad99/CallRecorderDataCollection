@@ -87,6 +87,13 @@ def test_each_deploy_migrates_and_bootstraps_before_going_live() -> None:
     assert _service("ccp-api")["preDeployCommand"] == "python -m app.cli prepare-deploy"
 
 
+def test_a_push_goes_live_only_after_every_ci_check_passes() -> None:
+    # D-187: a commit whose CI failed had still deployed (trigger "commit").
+    for service in BLUEPRINT["services"]:
+        if "autoDeployTrigger" in service or service["type"] in {"web", "pserv", "worker"}:
+            assert service["autoDeployTrigger"] == "checksPass", service["name"]
+
+
 def test_a_database_password_with_encoded_characters_still_migrates(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

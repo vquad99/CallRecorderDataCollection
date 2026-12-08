@@ -79,6 +79,9 @@ def start(
     task = tasks.get_task(db, principal, task_id)
     if not principal.can_in_project(Perm.RECORDINGS_CREATE, task.project_id):
         raise forbidden()
+    # Checked and started under the task's lock, as a take-back is (D-168): never both at once
+    # (security audit 2026-12-08, D-187).
+    tasks.lock_task(db, task)
     tasks.require_moderator(db, principal, task, "Only the assigned moderator records this task")
     if task.recording_mode != "FACE_TO_FACE":
         raise AppError("This is not a face-to-face task", code="MODE_NOT_ALLOWED", status_code=422)

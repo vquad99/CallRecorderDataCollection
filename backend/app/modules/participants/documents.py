@@ -17,7 +17,8 @@ Who may do what - one rule, `Access`:
   hold, Recorded) while no task with the person has passed QC (Admin review, Approved). A form QC
   passed is then replaced only by an admin or through QC's send-back (SECB-01). Where the project
   takes signed forms they also photograph the person's address proof then, at the session's start
-  (D-175); they do not see it;
+  (D-175), where none is on file; they do not see it. An address proof on file is replaced only
+  by someone who manages every project the person is in (D-187);
 - a QC Executive who decides the QC of a task with the participant (audio_qc.may_decide): view
   that consent form.
 While a task with the person is at Audio QC, nobody replaces their signed form (409
@@ -84,6 +85,9 @@ IN_QC = "AUDIO_QC"
 FORM_IN_QC = (
     "A task with this person is being checked by QC: the signed consent form stays as it is "
     "until QC decides."
+)
+PROOF_ON_FILE = (
+    "This person's address proof is already on file. Ask a project admin if it needs replacing."
 )
 # A file's first bytes, its type and the extension it is stored with.
 _SIGNATURES = (
@@ -240,6 +244,19 @@ def _store(storage: ObjectStorage, key: str, data: bytes, content_type: str, sha
         )
 
 
+def _require_may_replace_proof(
+    db: Session, principal: Principal, rights: Access, participant: Participant
+) -> None:
+    """An address proof is the person's, in every project they are in (D-175). A moderator
+    photographs one only where none is on file (409 ADDRESS_PROOF_ON_FILE); replacing one is for
+    someone who manages every project the person is in, as an edit of the person is (D-088).
+    Before, a moderator's photo replaced a proof an admin had checked, in projects they are not
+    part of and without seeing it (security audit 2026-12-08, D-187)."""
+    if not rights.manager:
+        raise AppError(PROOF_ON_FILE, code="ADDRESS_PROOF_ON_FILE", status_code=409)
+    participants.require_every_project(db, principal, participant)
+
+
 def upload(
     db: Session,
     storage: ObjectStorage | None,
@@ -269,6 +286,9 @@ def upload(
         )
     if frozen:
         raise AppError(FORM_IN_QC, code="CONSENT_FORM_IN_QC", status_code=409)
+    on_file = current_documents(project.id, [participant.id], (kind,))
+    if kind == ADDRESS_PROOF and db.scalar(on_file):
+        _require_may_replace_proof(db, principal, rights, participant)
     content_type, extension = file_type(data)
     # Beyond the first bytes: no script, other file or appended content inside (D-160), then the
     # virus check when a scanner is set up.
@@ -286,6 +306,8 @@ def upload(
     db.execute(select(Participant.id).where(Participant.id == participant.id).with_for_update())
     previous = db.scalar(current_documents(project.id, [participant.id], (kind,)))
     now = datetime.now(UTC)
+    if previous is not None and kind == ADDRESS_PROOF:
+        _require_may_replace_proof(db, principal, rights, participant)  # one saved meanwhile
     if previous is not None:
         previous.replaced_at = now
         previous.replaced_by = principal.user_id

@@ -213,6 +213,17 @@ def owns(db: Session, user_id: uuid.UUID, participant_id: uuid.UUID, project_id:
     )
 
 
+def is_their_moderator(
+    db: Session, principal: Principal, participant_id: uuid.UUID, project_id: uuid.UUID
+) -> bool:
+    """The caller is this person's moderator in the project now: the person is theirs (`owns`)
+    and they are still a moderator there. Someone moved to another role keeps no claim on the
+    people they had, their bank details included (security audit 2026-12-08, D-187)."""
+    return principal.can_in_project(Perm.PARTICIPANTS_ADD_OWN, project_id) and owns(
+        db, principal.user_id, participant_id, project_id
+    )
+
+
 @dataclass(frozen=True)
 class Visibility:
     profile: bool
@@ -236,9 +247,9 @@ def visibility(
     elif assigned_ids is not None:
         assigned = participant_id in assigned_ids
     else:
-        assigned = moderator_assigned(db, principal.user_id, participant_id, project.id) or owns(
+        assigned = moderator_assigned(
             db, principal.user_id, participant_id, project.id
-        )
+        ) or is_their_moderator(db, principal, participant_id, project.id)
     profile = manager or assigned
     contact = principal.can_in_project(Perm.PARTICIPANTS_CONTACT, project.id) and (
         manager or (assigned and project.phone_visibility_policy == "ASSIGNED_MODERATOR")
@@ -248,7 +259,7 @@ def visibility(
     )
 
 
-def _require_every_project(db: Session, principal: Principal, participant: Participant) -> None:
+def require_every_project(db: Session, principal: Principal, participant: Participant) -> None:
     """A participant can belong to several projects, and an edit or a removal changes them in all
     of them: allowed only to someone who manages every one (D-088). Before, an admin of one
     project could change the email the other project's consent links go to."""
@@ -834,7 +845,7 @@ def correct_participant(
     )
     if participant.deleted_at is not None:
         raise AppError("This participant was deleted", code="PARTICIPANT_DELETED", status_code=409)
-    _require_every_project(db, principal, participant)
+    require_every_project(db, principal, participant)
     check_language(project, data.language_code, data.dialect)
     phone = normalize_phone(data.phone) if data.phone else None
     new_hash = phone_hash(settings, phone) if phone else None
@@ -947,7 +958,7 @@ def delete_participant(
         raise AppError(
             "This participant was already deleted", code="PARTICIPANT_DELETED", status_code=409
         )
-    _require_every_project(db, principal, participant)
+    require_every_project(db, principal, participant)
     busy = db.execute(
         select(Task.task_code, Task.project_id).where(
             Task.status.not_in(TERMINAL),
