@@ -417,6 +417,15 @@ keep these addresses in step with deploy/aws/docker-compose.yml. Check with `sud
 DOCKER-USER`: it shows two DROP rules. On a server set up before this change, run `sudo
 ccp-bootstrap` again.
 
+What the role may do (D-190, `infra/aws/main.tf` and `storage.tf`), and no more: the recordings
+bucket; Session Manager (no Run Command, no Parameter Store); figures only under the namespace
+`CCP`; log lines only in `/ccp/app` and `/ccp/operations`. No AWS managed policy: never attach
+`AmazonSSMManagedInstanceCore` or `CloudWatchAgentServerPolicy`, because api and the workers reach
+the role too. A server built by hand gets the same: copy the `session_manager` and
+`logs_and_figures` statements into its role, with the account number and region in the log group
+ARNs. An `AccessDenied` in `/opt/aws/amazon-cloudwatch-agent/logs/amazon-cloudwatch-agent.log`
+names a right the agent lacks.
+
 The app reaches S3 with the server's own IAM role when `STORAGE_ACCESS_KEY_ID` and
 `STORAGE_SECRET_ACCESS_KEY` are both empty (`Settings.storage_keys`, test
 `test_storage_keys_are_both_or_neither`). Leave them empty on AWS. `storage_user_fallback` stays

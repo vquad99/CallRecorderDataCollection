@@ -13,7 +13,7 @@ Status: `terraform fmt -check` and `terraform validate` pass (Terraform 1.17.2, 
 |---|---|
 | Network | The account's **default VPC** (no NAT gateway or VPC of our own to pay for or look after). Security group `ccp-server`: ports 80 and 443 from Cloudflare's ranges only, no SSH. `ccp-db`: PostgreSQL from `ccp-server` only |
 | Server | EC2 `ccp-server`: t3.medium, Ubuntu 24.04 LTS, 40 GB gp3 encrypted, IMDSv2 only, termination protection; an Elastic IP. First boot runs `deploy/aws/bootstrap.sh` |
-| Server role | Session Manager (`AmazonSSMManagedInstanceCore`), CloudWatch agent and container logs (`CloudWatchAgentServerPolicy`), the recordings bucket (read, write, delete; not "delete a kept version") |
+| Server role | Only what the server uses, no AWS managed policy (D-190): Session Manager (no Run Command, no Parameter Store); figures under the namespace `CCP` and log lines in `/ccp/app` and `/ccp/operations` (CloudWatch agent, container logs); the recordings bucket (read, write, delete; not "delete a kept version"; read its settings, D-189) |
 | Admin access | Group `ccp-admins` with policy `ccp-admin-session`: a shell on this server through Session Manager, nothing else. Users from `admin_iam_users` join it |
 | Database | RDS PostgreSQL 16 `ccp-db`: db.t4g.small, 20 GB gp3 encrypted (grows to 100 GB), automated backups 7 days, not public, deletion protection, final snapshot on delete |
 | Files | S3 bucket `ccp-recordings-<account id>`: private (Block Public Access, ACLs off), SSE-S3, HTTPS only, versioning with deleted versions gone after 30 days, unfinished uploads removed after 7 days |

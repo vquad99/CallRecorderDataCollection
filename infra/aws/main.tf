@@ -65,6 +65,12 @@ resource "aws_vpc_security_group_egress_rule" "server_all" {
 }
 
 # --- the server's role: Session Manager, CloudWatch agent and container logs, the recordings bucket
+#
+# Only what each of these uses (D-190), no AWS managed policy: AmazonSSMManagedInstanceCore can read
+# every Parameter Store value in the account (ssm:GetParameter on *), CloudWatchAgentServerPolicy
+# can write any metric namespace and any log group. api and the workers reach this role too (hop
+# limit 2 below), so these rights are theirs as well: still the server's own figures and logs, never
+# the rest of the client's account.
 
 data "aws_iam_policy_document" "ec2_assume" {
   statement {
@@ -81,14 +87,59 @@ resource "aws_iam_role" "server" {
   assume_role_policy = data.aws_iam_policy_document.ec2_assume.json
 }
 
-resource "aws_iam_role_policy_attachment" "ssm" {
-  role       = aws_iam_role.server.name
-  policy_arn = "${local.arn_prefix}:iam::aws:policy/AmazonSSMManagedInstanceCore"
+# A shell through Session Manager, nothing else of Systems Manager (no Run Command, no parameters):
+# AWS's own Session-Manager-only instance policy.
+data "aws_iam_policy_document" "session_manager" {
+  statement {
+    sid = "SessionManagerOnly"
+    actions = [
+      "ssm:UpdateInstanceInformation",
+      "ssmmessages:CreateControlChannel",
+      "ssmmessages:CreateDataChannel",
+      "ssmmessages:OpenControlChannel",
+      "ssmmessages:OpenDataChannel",
+    ]
+    resources = ["*"]
+  }
 }
 
-resource "aws_iam_role_policy_attachment" "cloudwatch_agent" {
-  role       = aws_iam_role.server.name
-  policy_arn = "${local.arn_prefix}:iam::aws:policy/CloudWatchAgentServerPolicy"
+resource "aws_iam_role_policy" "session_manager" {
+  name   = "session-manager"
+  role   = aws_iam_role.server.id
+  policy = data.aws_iam_policy_document.session_manager.json
+}
+
+# The CloudWatch agent (disk and memory figures, the operations log; deploy/aws/cloudwatch-agent.json)
+# and Docker's log driver (deploy/aws/docker-compose.awslogs.yml): figures only under the agent's
+# namespace, log lines only into this set-up's two log groups (made in monitoring.tf, so no
+# CreateLogGroup). The two EC2 reads are the managed policy's; they change nothing.
+data "aws_iam_policy_document" "logs_and_figures" {
+  statement {
+    sid       = "FiguresUnderCCPOnly"
+    actions   = ["cloudwatch:PutMetricData"]
+    resources = ["*"]
+    condition {
+      test     = "StringEquals"
+      variable = "cloudwatch:namespace"
+      values   = ["CCP"]
+    }
+  }
+  statement {
+    sid       = "TheServersOwnLogGroups"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents", "logs:DescribeLogStreams"]
+    resources = flatten([for group in [aws_cloudwatch_log_group.app, aws_cloudwatch_log_group.operations] : [group.arn, "${group.arn}:*"]])
+  }
+  statement {
+    sid       = "AgentLooksUpItsServer"
+    actions   = ["ec2:DescribeTags", "ec2:DescribeVolumes"]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role_policy" "logs_and_figures" {
+  name   = "logs-and-figures"
+  role   = aws_iam_role.server.id
+  policy = data.aws_iam_policy_document.logs_and_figures.json
 }
 
 resource "aws_iam_role_policy" "recordings" {

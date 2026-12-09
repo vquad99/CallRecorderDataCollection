@@ -4,7 +4,7 @@
 #
 # The log group names are fixed: the server's files use them (deploy/aws/env.example
 # AWS_LOG_GROUP, deploy/aws/cloudwatch-agent.json). The CloudWatch agent publishes the disk and
-# memory figures under the namespace "CCP".
+# memory figures under the namespace "CCP", the only one the server's role may write (main.tf, D-190).
 
 resource "aws_cloudwatch_log_group" "app" {
   name              = "/ccp/app"
