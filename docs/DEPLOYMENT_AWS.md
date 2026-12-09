@@ -70,10 +70,15 @@ afterwards. Narrower, and enough for this set-up and later changes, these AWS ma
 - `CloudWatchFullAccessV2` (log groups, alarms, the log filters)
 - `AmazonSNSFullAccess` (alarm emails)
 - `IAMFullAccess` (the server's role, the admin group; also the RDS service role on first use)
-- `AmazonSSMReadOnlyAccess` (the Ubuntu image number Terraform looks up)
+- `AmazonSSMFullAccess` (Session Manager's settings document; the Ubuntu image number)
+- `AWSCloudTrail_FullAccess` (the trail, D-194)
 
 For a shell on the server, put your IAM user name in `admin_iam_users` (Terraform adds you to the
-group `ccp-admins`). For roles or IAM Identity Center, attach the output `admin_session_policy_arn`.
+group `ccp-admins`). That group opens a shell only after an MFA sign-in (D-194); with the AWS CLI
+and an access key, first `aws sts get-session-token --serial-number <MFA device ARN> --token-code
+<code>`. For roles or IAM Identity Center, attach the output `admin_session_policy_arn`. Every
+shell is recorded in the log group `/ccp/sessions` when it ends; CloudTrail keeps the account's
+API calls (infra/aws/README.md, "Who did what").
 
 ### 3.3 Cloudflare in front (two days before the move)
 
@@ -548,7 +553,11 @@ the client's named people: `ALERT_EMAIL` in `.env` (then `deploy/aws/deploy.sh`)
 Ubuntu installs security updates by itself but does not reboot. Once a month, in a quiet hour,
 if `/var/run/reboot-required` exists: `sudo reboot`. Everything starts again by itself (a minute
 or two). RDS takes its minor updates in the Sunday window (02:30 India time). The app's images
-are rebuilt with every deploy.
+are rebuilt with every deploy, from base images pinned by digest: Dependabot's weekly pull
+requests move them (D-194). The CloudWatch agent is pinned in `deploy/aws/bootstrap.sh`
+(`CWAGENT_VERSION`, `CWAGENT_SHA256`): to move it, download the new version and its `.sig`, check
+the signature with AWS's key (fingerprint `CWAGENT_KEY`), put the version and the file's SHA-256
+there, then on the server `sudo apt-get remove -y amazon-cloudwatch-agent && sudo ccp-bootstrap`.
 
 ### 10.7 Secrets
 

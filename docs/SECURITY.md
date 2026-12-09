@@ -61,8 +61,14 @@ SEC-*, AUTH-*, ROLE-*, STOR-*, TEL-012..013, TEL-035, PWA-004, PWA-007, OPS-003.
 - Consent records separate from profiles, readable only by permitted roles (PART-006, SEC-010).
 - Exports exclude phone numbers by default; including personal data needs an explicit grant and is
   audited (EXP-004).
-- Retention rules per project and asset kind, applied by the platform once an hour to files of
-  closed tasks only (PROJ-01, D-155); deletion jobs and requests audited (STOR-009, PART-009).
+- Retention rules per project and asset kind, applied to files of closed tasks only (PROJ-01,
+  D-155), once an hour when `RETENTION_SWEEP_ENABLED=true`; it is off by default and off on the
+  live site until each project's Retention tab is checked (`python -m app.cli retention` runs it
+  once by hand). Deletion jobs and requests audited (STOR-009, PART-009).
+- What is deleted in the app stays in the database backups until they age out: the daily dumps
+  are kept 30 days (`KEEP_DAYS`, `deploy/aws/backup.sh`), and a pruned dump stays another 30 days
+  as a deleted version in the bucket (its versioning rule). So up to about 60 days: the privacy
+  notice the client gives participants should say so (D-194).
 - `participant.corrected` entries hold no participant names and no native districts. They say
   which fields changed (`name_changed`, `phone_changed`, `email_changed`, `speaker_details_changed`)
   and keep only the language and dialect. Email addresses appear only as keyed fingerprints
@@ -377,7 +383,8 @@ Still for the owner (as in 9i): switching on the app role and ClamAV.
 The whole code base read across the OWASP areas; no live scan (owner's choice). No Critical or
 High finding. Fixed: seven Low ones (the sixth: whose address a visitor is counted under, and who
 may reach the server behind Cloudflare, D-191; the seventh: Redis's password and network, D-192),
-the small items (the database's certificate checked, and six more, D-193), and three Medium:
+the small items (the database's certificate checked, and six more, D-193), the build inputs,
+the AWS audit trail, MFA and egress (L8, L9, D-194), and three Medium:
 deploys did not wait for CI (on Render, D-187, and on the live AWS server, D-188); nothing checked
 the client's bucket (D-189); the server role in `infra/aws` was wider than the server needs (D-190):
 
@@ -391,6 +398,8 @@ the client's bucket (D-189); the server role in `infra/aws` was wider than the s
 | Redis on the AWS server asks for a password and is on its own internal network with api and the workers only; web and Caddy cannot reach it (D-192) | `deploy/aws/docker-compose.yml` (`queue`, `requirepass`), `deploy.sh` `redis_password` | tests/test_aws_redis.py; CI aws-stack |
 | The API, the workers, migrations and pgtools take only a database certificate from Amazon RDS's own roots that names `DB_HOST` (`verify-full`); the Render copy only requires TLS (D-193) | `deploy/aws/docker-compose.yml` (`x-rds-ca`), `deploy/aws/rds-global-bundle.pem`, `copy_database.sh` | tests/test_aws_rds_tls.py, tests/test_aws_copy_database.py |
 | In production, an empty `ALERT_EMAIL` is reported (`ALERT_EMAIL_UNSET`); `ADMIN_PASSWORD` is hidden in logs; web and Caddy keep only the Linux powers they use, Caddy's files read-only; every deploy makes `.env` mode 600; `npm audit` fails on moderate findings; Render's password stays off command lines in the copy (D-193) | `operations/service.py`, `core/config.py` `secret_values`, `deploy/aws/docker-compose.yml`, `deploy.sh` `env_private`, `ci.yml`, `copy_database.sh` | tests/test_security_review_7.py, tests/test_aws_copy_database.py |
+| GitHub Actions by commit, outside images by digest, uv by PyPI's hashes, the CloudWatch agent by version, hash and AWS's signature; no CI checkout keeps GitHub's token (D-194) | `ci.yml`, both Dockerfiles, `backend/uv-requirements.txt`, the compose files, `deploy/aws/bootstrap.sh` | tests/test_pinned_build_inputs.py |
+| `infra/aws`: no Session Manager shell for an IAM admin without MFA; every shell recorded in `/ccp/sessions`; a CloudTrail trail with file checks; the server lets out only the ports it uses (D-194) | `infra/aws/main.tf` (`admin_mfa`, egress rules), `infra/aws/audit.tf` | tests/test_aws_audit_trail.py; `terraform validate` |
 | A moderator moved to another role no longer keeps their participants or sees their bank details whole | `users/service.py` `set_roles`, `participants/service.py` `is_their_moderator` | tests/test_participant_payment.py |
 | A PDF is read as a reader reads it: object streams opened (one Flate coding), no object hidden in another stream's data, no opening other files or media | `core/filecheck.py` | tests/test_security_review_6.py |
 | A JPEG ends where its segments end: nothing after it but padding or another whole picture | `core/filecheck.py` `_check_jpeg` | same |

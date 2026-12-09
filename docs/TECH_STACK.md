@@ -58,9 +58,11 @@ filelock 4.3.3, used only by the `pip-audit` step).
 | Frontend build image | node | 22.23.4-alpine | frontend/Dockerfile |
 | Web server image | nginx | 1.28.3-alpine | frontend/Dockerfile |
 
-Tooling outside the lockfiles: uv 0.13.9 (backend/Dockerfile, CI), Node.js 22.23.x (CI 22.23.4),
-Python 3.12. GitHub Actions: actions/checkout@v7, actions/setup-node@v7, astral-sh/setup-uv@v10.3.3,
-gitleaks/gitleaks-action@v3.
+Tooling outside the lockfiles: uv 0.13.9 (backend/uv-requirements.txt with PyPI's hashes, CI),
+Node.js 22.23.x (CI 22.23.4), Python 3.12. GitHub Actions, pinned by commit (D-194):
+actions/checkout v7.0.1, actions/setup-node v7.2.0, astral-sh/setup-uv v10.3.3,
+gitleaks/gitleaks-action v3.0.0. Images are pinned by digest as well as tag. CloudWatch agent
+1.300075.0b2061 (deploy/aws/bootstrap.sh, with its SHA-256 and AWS's signature).
 
 Dependabot (`.github/dependabot.yml`, D-155) opens weekly update pull requests. A pull request that
 bumps a package or image listed in the table above must change that row too, or TA-ARCH-01 fails.

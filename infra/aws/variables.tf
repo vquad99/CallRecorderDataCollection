@@ -133,6 +133,36 @@ variable "log_retention_days" {
   default     = 30
 }
 
+variable "egress_tcp_ports" {
+  description = "TCP ports the server may reach on the internet (D-194): git over SSH, package mirrors, HTTPS, SMTP. Add one if TXCONTACT_AGENT_URL or SMTP_PORT uses another."
+  type        = list(number)
+  default     = [22, 80, 443, 587]
+}
+
+variable "session_manager_preferences" {
+  description = "Set the account's Session Manager settings in this Region (one document, SSM-SessionManagerRunShell): every shell recorded in /ccp/sessions. false if they are managed elsewhere (audit.tf)."
+  type        = bool
+  default     = true
+}
+
+variable "session_log_retention_days" {
+  description = "Days CloudWatch keeps the record of each shell opened on the server."
+  type        = number
+  default     = 365
+}
+
+variable "cloudtrail" {
+  description = "Make a CloudTrail trail (every Region, management events) with its own bucket. false if the account already has one."
+  type        = bool
+  default     = true
+}
+
+variable "trail_retention_days" {
+  description = "Days the trail's bucket keeps CloudTrail's files."
+  type        = number
+  default     = 365
+}
+
 variable "repo_url" {
   description = "Git address the server clones with its read-only deploy key."
   type        = string

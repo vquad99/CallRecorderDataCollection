@@ -56,12 +56,37 @@ resource "aws_vpc_security_group_ingress_rule" "web" {
   ip_protocol       = "tcp"
 }
 
-# Out: GitHub, Docker Hub, Ubuntu updates, Resend (SMTP 587), TxContact, S3, CloudWatch, SSM, RDS.
-resource "aws_vpc_security_group_egress_rule" "server_all" {
+# Out: only the ports the server uses (D-194; it was every port): egress_tcp_ports (22 git over SSH
+# to GitHub, 80 Ubuntu's package mirrors, 443 HTTPS: GitHub, Docker Hub, S3, CloudWatch, Systems
+# Manager, TxContact, Let's Encrypt; 587 SMTP), NTP, and RDS. Security groups never filter
+# Amazon's DNS, the instance metadata or the Amazon Time Sync Service.
+resource "aws_vpc_security_group_egress_rule" "server" {
+  for_each = toset([for port in var.egress_tcp_ports : tostring(port)])
+
   security_group_id = aws_security_group.server.id
-  description       = "all outbound"
+  description       = "out tcp ${each.value}"
   cidr_ipv4         = "0.0.0.0/0"
-  ip_protocol       = "-1"
+  from_port         = tonumber(each.value)
+  to_port           = tonumber(each.value)
+  ip_protocol       = "tcp"
+}
+
+resource "aws_vpc_security_group_egress_rule" "server_ntp" {
+  security_group_id = aws_security_group.server.id
+  description       = "out ntp"
+  cidr_ipv4         = "0.0.0.0/0"
+  from_port         = 123
+  to_port           = 123
+  ip_protocol       = "udp"
+}
+
+resource "aws_vpc_security_group_egress_rule" "server_to_db" {
+  security_group_id            = aws_security_group.server.id
+  description                  = "RDS"
+  referenced_security_group_id = aws_security_group.db.id
+  from_port                    = 5432
+  to_port                      = 5432
+  ip_protocol                  = "tcp"
 }
 
 # --- the server's role: Session Manager, CloudWatch agent and container logs, the recordings bucket
@@ -128,6 +153,18 @@ data "aws_iam_policy_document" "logs_and_figures" {
     sid       = "TheServersOwnLogGroups"
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents", "logs:DescribeLogStreams"]
     resources = flatten([for group in [aws_cloudwatch_log_group.app, aws_cloudwatch_log_group.operations] : [group.arn, "${group.arn}:*"]])
+  }
+  # Session Manager's records of each shell (audit.tf, D-194): the SSM Agent adds them to their
+  # own log group, and looks the group up first.
+  statement {
+    sid       = "SessionRecords"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents", "logs:DescribeLogStreams"]
+    resources = [aws_cloudwatch_log_group.sessions.arn, "${aws_cloudwatch_log_group.sessions.arn}:*"]
+  }
+  statement {
+    sid       = "SessionManagerFindsItsLogGroup"
+    actions   = ["logs:DescribeLogGroups"]
+    resources = ["*"]
   }
   statement {
     sid       = "AgentLooksUpItsServer"
@@ -260,6 +297,36 @@ resource "aws_iam_group" "admins" {
 resource "aws_iam_group_policy_attachment" "admins" {
   group      = aws_iam_group.admins.name
   policy_arn = aws_iam_policy.admin_session.arn
+}
+
+# The IAM users in the admins group open a shell only after signing in with MFA (D-194). A policy
+# of its own, on that group only: roles and IAM Identity Center sessions (given
+# admin_session_policy_arn) carry no MFA flag and would be shut out. AWS recommends BoolIfExists
+# here; with an access key, first get an MFA session:
+#   aws sts get-session-token --serial-number <the user's MFA device ARN> --token-code <code>
+data "aws_iam_policy_document" "admin_mfa" {
+  statement {
+    sid       = "NoShellWithoutMFA"
+    effect    = "Deny"
+    actions   = ["ssm:StartSession", "ssm:ResumeSession"]
+    resources = ["*"]
+    condition {
+      test     = "BoolIfExists"
+      variable = "aws:MultiFactorAuthPresent"
+      values   = ["false"]
+    }
+  }
+}
+
+resource "aws_iam_policy" "admin_mfa" {
+  name        = "${var.name}-admin-mfa"
+  description = "No Session Manager shell on the Conversation Collection server without MFA"
+  policy      = data.aws_iam_policy_document.admin_mfa.json
+}
+
+resource "aws_iam_group_policy_attachment" "admins_mfa" {
+  group      = aws_iam_group.admins.name
+  policy_arn = aws_iam_policy.admin_mfa.arn
 }
 
 resource "aws_iam_user_group_membership" "admins" {

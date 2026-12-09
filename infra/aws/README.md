@@ -11,10 +11,11 @@ Status: `terraform fmt -check` and `terraform validate` pass (Terraform 1.17.2, 
 
 | Resource | Details |
 |---|---|
-| Network | The account's **default VPC** (no NAT gateway or VPC of our own to pay for or look after). Security group `ccp-server`: ports 80 and 443 from Cloudflare's ranges only, no SSH. `ccp-db`: PostgreSQL from `ccp-server` only |
+| Network | The account's **default VPC** (no NAT gateway or VPC of our own to pay for or look after). Security group `ccp-server`: ports 80 and 443 from Cloudflare's ranges only, no SSH; out only on TCP 22, 80, 443, 587 (`egress_tcp_ports`), NTP and PostgreSQL to `ccp-db` (D-194). `ccp-db`: PostgreSQL from `ccp-server` only |
 | Server | EC2 `ccp-server`: t3.medium, Ubuntu 24.04 LTS, 40 GB gp3 encrypted, IMDSv2 only, termination protection; an Elastic IP. First boot runs `deploy/aws/bootstrap.sh` |
 | Server role | Only what the server uses, no AWS managed policy (D-190): Session Manager (no Run Command, no Parameter Store); figures under the namespace `CCP` and log lines in `/ccp/app` and `/ccp/operations` (CloudWatch agent, container logs); the recordings bucket (read, write, delete; not "delete a kept version"; read its settings, D-189) |
-| Admin access | Group `ccp-admins` with policy `ccp-admin-session`: a shell on this server through Session Manager, nothing else. Users from `admin_iam_users` join it |
+| Admin access | Group `ccp-admins` with policy `ccp-admin-session`: a shell on this server through Session Manager, nothing else; and `ccp-admin-mfa`: only after signing in with MFA (D-194). Users from `admin_iam_users` join it |
+| Who did what | Session Manager's settings (`SSM-SessionManagerRunShell`, the account's in this Region): every shell recorded in `/ccp/sessions`, 365 days. A CloudTrail trail `ccp-trail` (every Region) into bucket `ccp-trail-<account id>`, 365 days, with file checks. Leave either to the account with `session_manager_preferences = false` or `cloudtrail = false` (audit.tf, D-194) |
 | Database | RDS PostgreSQL 16 `ccp-db`: db.t4g.small, 20 GB gp3 encrypted (grows to 100 GB), automated backups 7 days, not public, deletion protection, final snapshot on delete |
 | Files | S3 bucket `ccp-recordings-<account id>`: private (Block Public Access, ACLs off), SSE-S3, HTTPS only, versioning with deleted versions gone after 30 days, unfinished uploads removed after 7 days |
 | Files, the client's own bucket | With `existing_bucket` set, no bucket is made and nothing in that bucket is changed: only the server's role gets its rights in it. Its settings are the client's (docs/DEPLOYMENT_AWS.md 4.1, D-171) |

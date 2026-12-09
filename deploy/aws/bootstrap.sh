@@ -16,7 +16,34 @@ REPO_URL="${CCP_REPO_URL:-$(cat /etc/ccp/repo_url 2>/dev/null || true)}"
 BRANCH="${CCP_BRANCH:-$(cat /etc/ccp/repo_branch 2>/dev/null || echo main)}"
 CWAGENT=/opt/aws/amazon-cloudwatch-agent
 say() { echo "bootstrap: $*"; }
+fail() { say "FAILED: $*"; exit 1; }
 as_app() { runuser -u "$APP_USER" -- env HOME="$APP_HOME" "$@"; }
+
+# The CloudWatch agent: one version, installed only when the file is the one checked here and
+# AWS's signature on it is good, made with AWS's agent key (its fingerprint as AWS's page prints
+# it). Security audit 2026-12-08 (D-194); it was "latest", unchecked. To move it: the version,
+# then the SHA-256 of a download whose signature you checked (docs/DEPLOYMENT_AWS.md 10.6).
+CWAGENT_VERSION=1.300075.0b2061
+CWAGENT_SHA256=7b22430a255ebdeae68398f83b1e36d10194c5dc8824526c0d4f26ce3b6ea696
+CWAGENT_KEY=937616F3450B7D806CBD9725D58167303B789C72
+install_cloudwatch_agent() {
+  local dir base="https://amazoncloudwatch-agent.s3.amazonaws.com"
+  dir="$(mktemp -d)"
+  local deb="$base/ubuntu/amd64/$CWAGENT_VERSION/amazon-cloudwatch-agent.deb"
+  curl -fsSL -o "$dir/agent.deb" "$deb"
+  curl -fsSL -o "$dir/agent.deb.sig" "$deb.sig"
+  curl -fsSL -o "$dir/agent.gpg" "$base/assets/amazon-cloudwatch-agent.gpg"
+  echo "$CWAGENT_SHA256  $dir/agent.deb" | sha256sum -c --quiet \
+    || fail "the CloudWatch agent's file is not the one expected ($CWAGENT_VERSION)"
+  install -d -m 700 "$dir/gnupg"
+  gpg --batch --quiet --homedir "$dir/gnupg" --import "$dir/agent.gpg"
+  gpg --batch --homedir "$dir/gnupg" --with-colons --fingerprint | grep -qx "fpr:::::::::$CWAGENT_KEY:" \
+    || fail "the CloudWatch agent's key is not AWS's ($CWAGENT_KEY)"
+  gpg --batch --quiet --homedir "$dir/gnupg" --verify "$dir/agent.deb.sig" "$dir/agent.deb" \
+    || fail "AWS's signature on the CloudWatch agent does not check out"
+  dpkg -i "$dir/agent.deb"
+  rm -rf "$dir"
+}
 
 [ "$(id -u)" = 0 ] || { say "run as root (sudo ccp-bootstrap)"; exit 1; }
 [ -n "$REPO_URL" ] || { say "set CCP_REPO_URL=git@github.com:<owner>/<repo>.git"; exit 1; }
@@ -30,7 +57,7 @@ say "installing packages"
 export DEBIAN_FRONTEND=noninteractive
 APT=(apt-get -o DPkg::Lock::Timeout=600)  # at first boot Ubuntu's own updates may hold the lock
 "${APT[@]}" update -q
-"${APT[@]}" install -yq docker.io docker-compose-v2 docker-buildx git curl openssl python3 unattended-upgrades
+"${APT[@]}" install -yq docker.io docker-compose-v2 docker-buildx git curl gpg openssl python3 unattended-upgrades
 if [ ! -f /etc/docker/daemon.json ]; then
   # live-restore: containers keep running while Docker itself is updated.
   echo '{"live-restore": true, "log-driver": "json-file", "log-opts": {"max-size": "10m", "max-file": "3"}}' \
@@ -39,10 +66,7 @@ if [ ! -f /etc/docker/daemon.json ]; then
 fi
 systemctl enable --now docker
 if ! dpkg -s amazon-cloudwatch-agent >/dev/null 2>&1; then
-  curl -fsSL -o /tmp/cwagent.deb \
-    https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/amd64/latest/amazon-cloudwatch-agent.deb
-  dpkg -i /tmp/cwagent.deb
-  rm -f /tmp/cwagent.deb
+  install_cloudwatch_agent
 fi
 
 # 2. 2 GB swap (the web build needs memory while the site keeps running); Redis's advice.

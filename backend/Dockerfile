@@ -1,4 +1,4 @@
-FROM python:3.12.16-slim-bookworm
+FROM python:3.12.16-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -6,7 +6,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_COMPILE_BYTECODE=1 \
     PATH=/opt/venv/bin:$PATH
 
-RUN pip install --no-cache-dir uv==0.13.9
+# uv itself, only as the files PyPI lists for 0.13.9 (x86-64 and ARM; never built from source).
+COPY uv-requirements.txt /tmp/
+RUN pip install --no-cache-dir --only-binary=:all: --require-hashes -r /tmp/uv-requirements.txt \
+    && rm /tmp/uv-requirements.txt
 
 WORKDIR /srv
 COPY pyproject.toml uv.lock ./

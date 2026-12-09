@@ -1,8 +1,10 @@
 # Weekly pull requests that move pinned versions forward (SECF-06), so a published advisory in an
 # image, an action or a package arrives as a change to review instead of going unnoticed. Minor
 # and patch updates of npm and Python packages come together in one pull request each.
-# Dependabot does not see the uv tool pins (backend/Dockerfile, the setup-uv steps in
-# .github/workflows/ci.yml): move those by hand, together with docs/TECH_STACK.md.
+# Dependabot does not see the uv tool pins (backend/uv-requirements.txt with its hashes, the
+# setup-uv steps in .github/workflows/ci.yml) or the CloudWatch agent's (deploy/aws/bootstrap.sh):
+# move those by hand, together with docs/TECH_STACK.md. It moves actions pinned by commit and
+# images pinned by digest, comment and tag included (D-194).
 version: 2
 updates:
   - package-ecosystem: docker-compose
