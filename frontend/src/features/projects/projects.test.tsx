@@ -73,6 +73,7 @@ const project = {
   max_conversations_per_speaker: 3,
   unique_pairs: true,
   consent_mode: "ONLINE",
+  consent_form_pages: 2,
   payment_details_required: true,
   moderator_participants_need_approval: false,
   speaker_min_age: 20,
@@ -166,6 +167,7 @@ describe("project detail", () => {
         unique_pairs: true,
         task_hold_hours: 0, // D-168: never (empty) goes as 0; the server keeps a rule left out
         consent_mode: "ONLINE",
+        consent_form_pages: 2, // D-196
         payment_details_required: true, // D-176
         moderator_participants_need_approval: false, // D-177
         speaker_min_age: 20,
@@ -497,8 +499,12 @@ describe("project detail", () => {
       const avoid = within(card).getByLabelText("Avoid");
       const phone = within(card).getByLabelText("Phone call tips");
       const speakerId = within(card).getByRole("checkbox", {
-        name: "Ask each speaker to start with their first name and speaker ID",
+        name: "Ask each speaker to start with their speaker ID",
       });
+      // D-195: the client's rule, only the speaker ID, digit by digit.
+      const says = within(card).getByLabelText("What each speaker says");
+      expect(says).toHaveValue("DIGITS");
+      await userEvent.selectOptions(says, "NAME_AND_ID");
       // One line per entry, as the project has them.
       expect(topics).toHaveValue(CLIENT_REMINDERS.topics.join("\n"));
       expect(within(card).getByLabelText("Face-to-face tips")).toHaveValue(
@@ -528,6 +534,7 @@ describe("project detail", () => {
         device_fields: project.device_fields,
         recording_reminders: {
           speaker_id: false,
+          speaker_id_words: "NAME_AND_ID",
           // Spaces tidied, empty lines dropped.
           topics: ["cricket", "monsoon farming"],
           avoid: [...CLIENT_REMINDERS.avoid, "x".repeat(200)],
@@ -1296,7 +1303,7 @@ describe("an archived project (PROJ-05)", () => {
 });
 
 describe("rules and settings in words", () => {
-  it("says how an upload project takes consent, fixed since it was made (D-173)", async () => {
+  it("says how an upload project takes consent, fixed since it was made, and sets the form's pages (D-173, D-196)", async () => {
     const { calls } = fakeApi(
       signedInAs(MANAGER, projectApi({ ...project, consent_mode: "UPLOAD" })),
     );
@@ -1308,8 +1315,22 @@ describe("rules and settings in words", () => {
       ),
     ).toBeInTheDocument();
     expect(within(consent).queryByRole("radio")).toBeNull();
+    const pages = within(consent).getByLabelText("Pages in the signed consent form");
+    expect(pages).toHaveValue("2");
+    await userEvent.selectOptions(pages, "3 pages");
+    await userEvent.click(within(consent).getByRole("button", { name: "Save rules" }));
+    expect(await screen.findByText("Rules saved.")).toBeInTheDocument();
+    const [patch] = calls.filter((c) => c.method !== "GET");
+    // The way of consent goes back as it is (D-173); only the pages changed.
+    expect(patch?.body).toMatchObject({ consent_form_pages: 3, consent_mode: "UPLOAD" });
+  });
+
+  it("has nothing to save for an online project's consent (D-173, D-196)", async () => {
+    fakeApi(signedInAs(MANAGER, projectApi(project)));
+    renderAt("/projects/p1/rules/consent");
+    const consent = await screen.findByRole("region", { name: "Consent" });
+    expect(within(consent).queryByLabelText("Pages in the signed consent form")).toBeNull();
     expect(within(consent).queryByRole("button", { name: "Save rules" })).toBeNull();
-    expect(calls.filter((c) => c.method !== "GET")).toHaveLength(0);
   });
 
   it("adds a language that is not in the list by its code (POL-02)", async () => {

@@ -25,6 +25,7 @@ const task = {
   participant_a: {
     id: "a",
     participant_code: "P1",
+    speaker_id: "001",
     display_label: "Asha Naik",
     consent_status: "GIVEN",
     consent_at: null,
@@ -33,6 +34,7 @@ const task = {
   participant_b: {
     id: "b",
     participant_code: "P2",
+    speaker_id: "012",
     display_label: null,
     consent_status: "GIVEN",
     consent_at: null,
@@ -159,7 +161,7 @@ describe("RecorderPage", () => {
     expect(await screen.findByText(/Microphone permission was refused/)).toBeInTheDocument();
   });
 
-  it("reminds the moderator before recording, with each speaker's code (D-147)", async () => {
+  it("reminds the moderator before recording, with each speaker's ID digit by digit (D-147, D-195)", async () => {
     vi.stubGlobal("navigator", { ...navigator, mediaDevices: { getUserMedia: vi.fn() } });
     api([]);
     renderAt("/tasks/t1/record");
@@ -167,9 +169,12 @@ describe("RecorderPage", () => {
     const lines = within(note)
       .getAllByRole("listitem")
       .map((li) => li.textContent);
-    // The first name only, where the moderator may see it; the code always.
-    expect(lines).toContain("“I am Asha and speaker ID P1”");
-    expect(lines).toContain("“I am <their name> and speaker ID P2”");
+    // D-195: only the speaker ID, digit by digit, as the client's files name it; the name only
+    // where the moderator may see it, to tell who is who.
+    expect(lines).toContain("Asha Naik, speaker ID 001: “zero zero one”");
+    expect(lines).toContain("P2, speaker ID 012: “zero one two”");
+    expect(lines.join(" ")).toMatch(/No name or other personal details\./);
+    expect(lines.join(" ")).not.toMatch(/I am/);
     expect(lines).toContain("Talk about: weather, food and cooking");
     expect(lines).toContain("Avoid: politics, personal information");
     expect(lines.at(-1)).toBe("At most 25% of the recording may be silence.");

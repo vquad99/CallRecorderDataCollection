@@ -371,6 +371,9 @@ browser tab asks too.
   - **Signed paper form (photographed at the session)**: nothing is emailed. The person signs a
     paper consent form; when the session starts, the moderator takes a photo of it and of their
     address proof on the task page (section 7, step 3). The photographed form is their consent.
+    **Pages in the signed consent form** (2 at the start, the client's form; 1 to 10): the camera
+    asks for a photo of each page, and the pages are saved as one PDF. Forms already saved stay
+    as they are. Click **Save rules** after a change.
   A project made before this was fixed may have been switched from Upload to Online: its uploaded
   forms stay on file but no longer count, and those people agree online.
 - **Approval**: **Recordings checked by SQC (%)**, 0 to 100 (10 for every project at first).
@@ -402,8 +405,14 @@ browser tab asks too.
   (Telephonic or Face-to-face) comes from the task.
 - **Reminders for moderators**: the short note the moderator reads on the recorder before
   **Start recording** and on the call card before **Start call**.
-  - **Ask each speaker to start with their first name and speaker ID** (ticked at the start):
-    the note shows "I am <first name> and speaker ID P000123" for each of the task's two people.
+  - **Ask each speaker to start with their speaker ID** (ticked at the start), and **What each
+    speaker says**:
+    - **Only the speaker ID, digit by digit** (at the start, the client's rule): no name or other
+      personal details; the ID is said digit by digit in English, as the client's files name it
+      (**Speaker IDs** under Export): speaker 102 says "one zero two", speaker 12 (ID 012) says
+      "zero one two". The note shows, for each of the two, "Asha Naik, speaker ID 012: “zero one
+      two”" (the name only for people who may see it, to tell who is who).
+    - **First name and speaker ID**: the note shows "I am <first name> and speaker ID P000123".
   - **Talk about**, **Avoid**, **Face-to-face tips**, **Phone call tips**: one entry per line (at
     most 20 lines, 200 characters each). They start with the default text: talk about daily
     activities, education, agriculture, food and cooking, travel, shopping, health and fitness in
@@ -612,7 +621,8 @@ keep their moderators.
   sees only the account's last 4 digits and the UPI ID's bank.
 - **Documents** (PDF, JPEG or PNG, at most 10 MB each):
   - **Signed consent form (scan, optional)**: only in a project whose **Consent** is a signed
-    paper form. Without it, the moderator photographs the form when the session starts.
+    paper form: one PDF with every page, or a photo of each page (choose them together; they are
+    joined into one PDF). Without it, the moderator photographs the form when the session starts.
   - **Address proof (optional now, needed before delivery)**: in every project. It belongs to the
     person, so it is the same in all their projects.
 
@@ -702,6 +712,10 @@ rows.
    moderator uploads it on their task before the recording goes to QC, or when QC sends the task
    back for its consent form. Once QC has passed a task with the person, only a project admin
    replaces it.
+6. A form of several pages (the project's **Pages in the signed consent form**, Rules → Consent)
+   is saved as one PDF: one PDF with every page, or a photo of each page, which the page joins
+   into one PDF. A single photo of a two-page form is refused: **The signed consent form has 2
+   pages. Photograph each page, or upload one PDF with every page.**
 
 ### Documents
 
@@ -715,7 +729,10 @@ Every row has **Documents** (the page icon). The window shows one table (**Docum
   only; click it again later.
 - The upload icon: **Upload signed consent form** / **Replace signed consent form** and **Upload
   address proof** / **Replace address proof** (the words show when you point at it). A new file
-  takes the place of the current one; the old one is kept.
+  takes the place of the current one; the old one is kept. You may choose several photos at once
+  (for example each page of the consent form, or the front and back of an address proof): they
+  are joined into one PDF, a page each, in the order chosen. For a consent form of 2 pages,
+  choose 2 photos, or one PDF.
 - **Earlier versions**: a second table of the files that were replaced, with who uploaded and
   who replaced them, and when; each has the eye icon.
 
@@ -941,7 +958,10 @@ approval**).
    **Address proof**, each **Saved** or **Photo needed**. Click the camera button (for example
    **Photograph signed consent form of P000123**), allow the camera, hold the whole page flat
    and in the light, click **Take photo**, then **Use photo** (or **Take again**). The photo goes
-   straight to the server: nothing is saved on your phone or computer. **Open the recorder** (and
+   straight to the server: nothing is saved on your phone or computer. A consent form of several
+   pages is taken page by page: the window shows **Page 1 of 2**; click **Take photo**, then
+   **Use photo, next page**, turn the page, **Take photo** again, then **Use photo**. Both pages
+   go to the server as one PDF. **Open the recorder** (and
    **Start call**) stays grey until all four are saved. A form or address proof already on file
    shows **Saved**. The **Consent form** row of the **Participants** table (right of the page)
    has both forms: click a file's name to open it; its camera icon takes a new photo of a form.
@@ -952,8 +972,9 @@ approval**).
 5. Click **Allow microphone** and allow it in the browser. Choose the **Microphone** if you have
    more than one, and watch the **Input level**.
 6. Optional: **Test (5 s, then play back)** to hear yourself.
-7. Read the **Reminders** note near the top to the speakers: each starts with "I am <first name>
-   and speaker ID P000123" (their own code is in the note), what to talk about and avoid, and the
+7. Read the **Reminders** note near the top to the speakers: each starts with only their speaker
+   ID, digit by digit in English, and no name (the note shows each one's words, for example
+   speaker ID 012: "zero one two"), what to talk about and avoid, and the
    tips (for example: place the recording device between the two speakers, no more than 2.5 feet
    from each mouth, and do not move it). The project sets these under its **Rules**.
 8. Click **Start recording**. Talk. Keep the tab open and the computer awake. The audio uploads in
@@ -1052,8 +1073,9 @@ yet? The call card says **Ask your admin to save your phone seat password.**
    both participants have agreed on their consent form (in a signed-paper-form project: until the
    photos of both forms and address proofs are saved, section 7, step 3) and the top of
    the page says **Phone line: Ready**. The card's **Reminders** note (also shown during the
-   call) has what to tell the speakers: each starts with "I am <first name> and speaker ID
-   P000123", what to talk about and avoid, and the phone tips (handset near the mouth,
+   call) has what to tell the speakers: each starts with only their speaker ID, digit by digit
+   in English, and no name (for example "zero one two"), what to talk about and avoid, and the
+   phone tips (handset near the mouth,
    loudspeaker off, no ringtones or notifications).
 3. Click **Start call**. The phone system rings participant A. The card shows **On the call**,
    with one button at a time; if the call could not be placed, the card says why.

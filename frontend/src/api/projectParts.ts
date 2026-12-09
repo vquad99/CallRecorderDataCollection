@@ -47,6 +47,7 @@ export const projectRules = (p: Project): ProjectRules => ({
   moderator_participants_need_approval: p.moderator_participants_need_approval,
   task_hold_hours: p.task_hold_hours,
   consent_mode: p.consent_mode,
+  consent_form_pages: p.consent_form_pages,
   sqc_percent: p.sqc_percent,
   qc_checklist: p.qc_checklist,
   device_fields: p.device_fields,

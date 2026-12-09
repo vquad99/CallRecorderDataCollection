@@ -289,12 +289,15 @@ function FormCell({
   party,
   busy,
   fault,
+  pages,
   onView,
   onFile,
 }: {
   party: work.Party;
   busy: string | null;
   fault: string | null;
+  /** The form's pages (D-196): a photo of each, sent as one PDF. */
+  pages: number;
   onView: (doc: work.ParticipantDocument) => void;
   onFile: (file: File) => void;
 }) {
@@ -331,6 +334,7 @@ function FormCell({
           label={`Photograph ${doc ? "a new" : "the"} consent form of ${party.participant_code}`}
           title={`Signed consent form of ${party.participant_code}`}
           fileName="consent-form.jpg"
+          pages={pages}
           busy={busy === `upload-${party.id}`}
           disabled={busy !== null}
           onPhoto={onFile}
@@ -453,6 +457,7 @@ export function ParticipantsMatrix({
                     party={p}
                     busy={busy}
                     fault={fix && toFix(side) ? fix.comment : null}
+                    pages={task.consent_form_pages ?? 1}
                     onView={(doc) => view(p, doc)}
                     onFile={upload(p)}
                   />

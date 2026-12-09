@@ -411,6 +411,8 @@ describe("phone calls in plain words (UI review 2026-11-17)", () => {
   it("reminds the moderator before Start call, with each speaker's code (D-147)", async () => {
     const reminders = {
       speaker_id: true,
+      // The project chose the first name and the code (D-147), not the digits (D-195).
+      speaker_id_words: "NAME_AND_ID",
       topics: ["weather", "travel"],
       avoid: ["politics"],
       tips: ["Hold the handset near the mouth and keep the loudspeaker off."],

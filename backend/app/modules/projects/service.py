@@ -23,6 +23,7 @@ from app.modules.participants import speakers
 from app.modules.projects import delivery, moderation, targets
 from app.modules.projects.models import (
     CONSENT_MODES,
+    DEFAULT_CONSENT_FORM_PAGES,
     DEFAULT_REQUIRED_SPEAKER_DETAILS,
     DEFAULT_SPEAKER_MAX_AGE,
     DEFAULT_SPEAKER_MIN_AGE,
@@ -185,6 +186,9 @@ class ProjectInput:
     # Each person added needs bank details or a UPI ID (D-176). None makes a new project need them
     # and keeps a project's own.
     payment_details_required: bool | None = None
+    # The pages of a signed consent form (D-196). None makes a new project
+    # DEFAULT_CONSENT_FORM_PAGES and keeps a project's own; forms on file stay as they are.
+    consent_form_pages: int | None = None
     # A person a moderator adds waits for an admin's approval (D-177). None makes a new project
     # not ask it and keeps a project's own.
     moderator_participants_need_approval: bool | None = None
@@ -257,6 +261,7 @@ _KEPT_WHEN_LEFT_OUT: dict[str, Callable[[Any], object]] = {
     "payment_details_required": bool,
     "moderator_participants_need_approval": bool,
     "sqc_percent": int,
+    "consent_form_pages": int,
 }
 # Long settings an audit entry carries only when they changed.
 _AUDITED_WHEN_CHANGED = (
@@ -368,6 +373,7 @@ def _snapshot(p: Project) -> dict[str, object]:
         "task_hold_hours": p.task_hold_hours,
         "consent_mode": p.consent_mode,
         "payment_details_required": p.payment_details_required,
+        "consent_form_pages": p.consent_form_pages,
         "moderator_participants_need_approval": p.moderator_participants_need_approval,
         "speaker_min_age": p.speaker_min_age,
         "speaker_max_age": p.speaker_max_age,
@@ -449,6 +455,7 @@ def create_project(
         # admins untick it on the Rules tab.
         "moderator_participants_need_approval": True,
         "sqc_percent": DEFAULT_SQC_PERCENT,
+        "consent_form_pages": DEFAULT_CONSENT_FORM_PAGES,
         **_values(data),
     }
     for name in _NULLABLE_WITH_DEFAULT:

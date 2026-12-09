@@ -909,3 +909,22 @@ def test_storage_upkeep_keeps_documents_and_replaced_versions(world: dict[str, A
     storage.put_bytes("documents/stray", PDF, content_type="application/pdf", sha256="x")
     orphans = recordings.storage_orphans(db, storage, timedelta(0))
     assert [o.key for o in orphans] == ["documents/stray"]
+
+
+def test_a_form_of_several_pages_is_taken_as_one_pdf_only(world: dict[str, Any]) -> None:
+    """D-196: the page joins the photos of each page into one PDF; a single photo is refused."""
+    kok, pa = world["kok"].id, world["pa"]
+    p = make_participant(pa, kok, "Asha", agreed=False)["id"]
+    assert pa.get(docs_url(kok, p)).json()["consent_form_pages"] == 1
+    world["kok"].consent_form_pages = 2
+    world["db"].commit()
+    assert pa.get(docs_url(kok, p)).json()["consent_form_pages"] == 2
+
+    photo = put(pa, kok, p, "consent-form", JPEG, "form.jpg", "image/jpeg")
+    assert photo.status_code == 422, photo.text
+    assert photo.json()["error"]["code"] == "CONSENT_FORM_PAGES"
+    assert "2 pages" in photo.json()["error"]["message"]
+    assert put(pa, kok, p, "consent-form", PDF).status_code == 201
+    # The address proof is one paper, whatever the form's pages.
+    proof = put(pa, kok, p, "address-proof", JPEG, "proof.jpg", "image/jpeg")
+    assert proof.status_code == 201, proof.text

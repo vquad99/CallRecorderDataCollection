@@ -2,11 +2,14 @@
 // inside the page (D-175). The picture goes straight to the server: no file is chosen and nothing
 // is saved on the device. The camera opens in a window; Take photo shows the picture, Use photo
 // sends it, Take again goes back to the camera. The camera is switched off once the photo is taken
-// or the window closes.
+// or the window closes. A paper of several pages (a signed consent form, D-196) is photographed
+// page by page in the same window ("Page 1 of 2"); the photos then go as one PDF, a page each.
 import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { Button, IconButton } from "../../components/form/Button";
 import { Modal } from "../../components/Modal";
+
+import { joinPages } from "./pages";
 
 import "./participants.css";
 
@@ -39,6 +42,7 @@ export function CameraButton({
   busy,
   disabled = false,
   compact = false,
+  pages = 1,
   onPhoto,
 }: {
   /** The button's words, e.g. "Photograph consent form of P000001". */
@@ -51,6 +55,8 @@ export function CameraButton({
   disabled?: boolean;
   /** The icon only (a table cell, D-141): the words shown on hover and read by screen readers. */
   compact?: boolean;
+  /** The paper's pages (D-196): more than one, a photo of each, sent as one PDF. */
+  pages?: number;
   onPhoto: (photo: File) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -79,6 +85,7 @@ export function CameraButton({
         <CameraWindow
           title={title}
           fileName={fileName}
+          pages={Math.max(1, pages)}
           onClose={() => setOpen(false)}
           onPhoto={(photo) => {
             setOpen(false);
@@ -95,14 +102,19 @@ type Stage = "starting" | "live" | "taken" | "failed";
 function CameraWindow({
   title,
   fileName,
+  pages,
   onClose,
   onPhoto,
 }: {
   title: string;
   fileName: string;
+  pages: number;
   onClose: () => void;
   onPhoto: (photo: File) => void;
 }) {
+  // The pages photographed so far (D-196), kept here only until the last one is taken.
+  const [shots, setShots] = useState<File[]>([]);
+  const [joining, setJoining] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -169,6 +181,18 @@ function CameraWindow({
     setStage("starting");
   };
 
+  // The last page joins the photos into one PDF (D-196); before it, the camera opens again for
+  // the next page.
+  const finish = (photos: File[]) => {
+    setJoining(true);
+    joinPages(photos, fileName.replace(/\.[a-z]+$/i, "") + ".pdf").then(onPhoto, () => {
+      setJoining(false);
+      setShots([]);
+      setProblem("The pages could not be joined into one PDF. Take them again.");
+      setStage("failed");
+    });
+  };
+
   const use = () =>
     canvas.current?.toBlob(
       (blob) => {
@@ -177,18 +201,40 @@ function CameraWindow({
           setStage("failed");
           return;
         }
-        onPhoto(new File([blob], fileName, { type: "image/jpeg" }));
+        const photo = new File([blob], fileName, { type: "image/jpeg" });
+        if (pages === 1) {
+          onPhoto(photo);
+          return;
+        }
+        const taken = [...shots, photo];
+        if (taken.length < pages) {
+          setShots(taken);
+          again();
+        } else {
+          finish(taken);
+        }
       },
       "image/jpeg",
       QUALITY,
     );
+  // The page being photographed now, counted from 1.
+  const page = Math.min(shots.length + 1, pages);
 
   return (
     <Modal title={title} onClose={onClose} size="medium">
       <div className="camera stack">
+        {pages > 1 ? (
+          <p aria-live="polite">
+            <strong>
+              Page {page} of {pages}
+            </strong>
+            {shots.length > 0 ? ` (${shots.length} taken)` : ""}
+          </p>
+        ) : null}
         <p className="muted">
-          Hold the whole page flat and in the light. The photo goes straight to the server; nothing
-          is saved on this device.
+          {pages > 1
+            ? "Photograph each page in turn: hold it flat and in the light. The pages go to the server as one PDF once the last one is taken; nothing is saved on this device."
+            : "Hold the whole page flat and in the light. The photo goes straight to the server; nothing is saved on this device."}
         </p>
         <video
           ref={video}
@@ -220,10 +266,10 @@ function CameraWindow({
           ) : null}
           {stage === "taken" ? (
             <>
-              <Button icon="upload" onClick={use}>
-                Use photo
+              <Button icon="upload" busy={joining} onClick={use}>
+                {pages > 1 && page < pages ? `Use photo, next page` : "Use photo"}
               </Button>
-              <Button variant="secondary" icon="refresh" onClick={again}>
+              <Button variant="secondary" icon="refresh" disabled={joining} onClick={again}>
                 Take again
               </Button>
             </>

@@ -26,6 +26,7 @@ from app.modules.projects.models import (
     DEFAULT_REQUIRED_SPEAKER_DETAILS,
     DEFAULT_SPEAKER_MAX_AGE,
     DEFAULT_SPEAKER_MIN_AGE,
+    MAX_CONSENT_FORM_PAGES,
     MAX_TASK_HOLD_HOURS,
     Project,
 )
@@ -122,10 +123,12 @@ ReminderLines = Annotated[list[ReminderLine], Field(max_length=100)]
 
 class RemindersIO(BaseModel):
     """What the moderator reads before recording and calling (D-147, projects/moderation.py):
-    whether to ask each speaker to say their first name and speaker ID, what to talk about, what
-    to avoid, and the tips for face-to-face and for phone calls; one line per entry."""
+    whether to ask each speaker to say their speaker ID and how (D-195: DIGITS, the speaker ID
+    only, digit by digit in English; NAME_AND_ID, their first name and speaker ID), what to talk
+    about, what to avoid, and the tips for face-to-face and for phone calls; one line per entry."""
 
     speaker_id: bool = True
+    speaker_id_words: Literal["DIGITS", "NAME_AND_ID"] = "DIGITS"
     topics: ReminderLines = []
     avoid: ReminderLines = []
     face_to_face: ReminderLines = []
@@ -182,6 +185,7 @@ class ProjectDetail(ProjectSummary):
     unique_pairs: bool
     task_hold_hours: int | None
     consent_mode: ConsentMode
+    consent_form_pages: int
     payment_details_required: bool
     moderator_participants_need_approval: bool
     speaker_min_age: int
@@ -231,6 +235,7 @@ def detail(p: Project) -> ProjectDetail:
         unique_pairs=p.unique_pairs,
         task_hold_hours=p.task_hold_hours,
         consent_mode=p.consent_mode,
+        consent_form_pages=p.consent_form_pages,
         payment_details_required=p.payment_details_required,
         moderator_participants_need_approval=p.moderator_participants_need_approval,
         speaker_min_age=p.speaker_min_age,
@@ -318,6 +323,9 @@ class ProjectBody(BaseModel):
     # signed form uploaded by staff. Chosen when the project is made and fixed after (D-173): left
     # out, a new project is ONLINE and a change keeps the project's own; a different one is 409.
     consent_mode: ConsentMode | None = None
+    # The pages of a signed consent form (D-196): a photo of each, joined into one PDF. Left out:
+    # a new project gets 2 (the client's form), and a change keeps the project's own.
+    consent_form_pages: int | None = Field(default=None, ge=1, le=MAX_CONSENT_FORM_PAGES)
     # Each person added needs bank details or a UPI ID, to be paid (D-176). Left out: a new
     # project needs them, and a change keeps the project's own.
     payment_details_required: bool | None = None

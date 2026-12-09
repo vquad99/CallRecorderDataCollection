@@ -456,8 +456,9 @@ export function ParticipantForm({
             {needsForm ? (
               <FileField
                 label="Signed consent form (scan, optional)"
-                hint="Their consent in this project: no consent form is emailed. Without it, the moderator photographs it when the session starts."
+                hint="Their consent in this project: no consent form is emailed. One PDF with every page, or a photo of each page (choose them together). Without it, the moderator photographs it when the session starts."
                 file={files.consentForm}
+                kind="CONSENT_FORM"
                 onChange={(file) => setFiles({ ...files, consentForm: file })}
               />
             ) : null}

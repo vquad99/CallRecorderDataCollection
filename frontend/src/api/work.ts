@@ -1,7 +1,7 @@
 // Participants, tasks and audit-log API calls (Phase 3).
 import type { TaskStatus } from "../lib/labels";
 import { ApiError, apiRequest, query, seg, type Page } from "./client";
-import type { ConsentMode, DeviceField } from "./projects";
+import type { ConsentMode, DeviceField, SpeakerIdWords } from "./projects";
 
 export type { TaskStatus };
 
@@ -152,6 +152,9 @@ export interface TaskListItem extends TaskSummary {
 export interface Party {
   id: string;
   participant_code: string;
+  /** The speaker's ID as the client's files name it ("012", or the code itself): what they say
+   * at the start (D-195). */
+  speaker_id?: string;
   /** The name, for people who may see the participant's profile (null otherwise). */
   display_label: string | null;
   has_email: boolean;
@@ -233,6 +236,8 @@ export interface TaskDetail extends TaskSummary {
   address_proof_missing?: string[];
   /** How participants give consent in the project (D-144). */
   consent_mode?: ConsentMode;
+  /** The pages of a signed consent form (D-196): the camera asks for a photo of each. */
+  consent_form_pages?: number;
   /** At CONSENT_FIX only (D-146). */
   consent_fix?: ConsentFix | null;
   /** D-147: the device details the project asks for each speaker (empty: none), and while the
@@ -248,8 +253,10 @@ export interface TaskDetail extends TaskSummary {
 
 /** The project's reminders for one task's mode (D-147). */
 export interface TaskReminders {
-  /** Ask each speaker to start with "I am <first name> and speaker ID <code>". */
+  /** Ask each speaker to start with their speaker ID; how (D-195): DIGITS, the ID only, digit by
+   * digit; NAME_AND_ID, "I am <first name> and speaker ID <code>". */
   speaker_id: boolean;
+  speaker_id_words?: SpeakerIdWords;
   topics: string[];
   avoid: string[];
   tips: string[];
@@ -542,6 +549,8 @@ export interface ParticipantDocument {
 /** One participant's documents in a project, as far as this user may see them. */
 export interface ParticipantDocuments {
   consent_mode: ConsentMode;
+  /** The pages of a signed consent form (D-196). */
+  consent_form_pages: number;
   consent_form: ParticipantDocument | null;
   address_proof: ParticipantDocument | null;
   earlier: ParticipantDocument[];

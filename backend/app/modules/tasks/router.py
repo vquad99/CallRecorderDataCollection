@@ -21,7 +21,7 @@ from app.modules.participants import documents
 from app.modules.participants import service as participants
 from app.modules.participants.models import ADDRESS_PROOF, CONSENT_FORM, Participant
 from app.modules.participants.router import DocumentOut, document_out
-from app.modules.projects import moderation
+from app.modules.projects import delivery, moderation
 from app.modules.projects.models import Project
 from app.modules.projects.service import get_manageable
 from app.modules.tasks import bulk, devices, service, workflow
@@ -63,6 +63,9 @@ class TaskSummary(BaseModel):
 class PartyOut(BaseModel):
     id: uuid.UUID
     participant_code: str
+    # The speaker's ID as the client's files name them ("012" for P000012, or the code itself,
+    # the project's speaker_id_style, D-149): what the speaker says at the start (D-195).
+    speaker_id: str = ""
     # The name, for people who may see the participant's profile (null otherwise, D-128).
     display_label: str | None = None
     has_email: bool = False
@@ -112,10 +115,12 @@ class ConsentFixOut(BaseModel):
 
 class RemindersOut(BaseModel):
     """What the moderator reads before recording or calling (D-147), for the task's mode: whether
-    to ask each speaker to start with their first name and speaker ID, what to talk about, what to
-    avoid, and the tips for this mode."""
+    to ask each speaker to start with their speaker ID, and how (D-195: DIGITS, the speaker ID
+    only, digit by digit in English; NAME_AND_ID, their first name and speaker ID), what to talk
+    about, what to avoid, and the tips for this mode."""
 
     speaker_id: bool
+    speaker_id_words: str = "DIGITS"
     topics: list[str]
     avoid: list[str]
     tips: list[str]
@@ -163,6 +168,8 @@ class TaskDetail(TaskSummary):
     address_proof_missing: list[str] = []
     # How participants give consent in the project: ONLINE or UPLOAD (D-144).
     consent_mode: Literal["ONLINE", "UPLOAD"] = "ONLINE"
+    # The pages of a signed consent form (D-196): the camera asks for a photo of each in turn.
+    consent_form_pages: int = 1
     # At CONSENT_FIX only (D-146): QC's comment, whose form, and who may send it back to QC.
     consent_fix: ConsentFixOut | None = None
     # D-147: the device details the project asks for each speaker (empty: none), and while the
@@ -199,6 +206,7 @@ def detail(db: DbSession, principal: Principal, t: Task) -> TaskDetail:
         out = PartyOut(
             id=p.id,
             participant_code=p.participant_code,
+            speaker_id=delivery.speaker_id(p.participant_code, project.speaker_id_style),
             display_label=p.display_label if seen.profile else None,
             has_email=p.email_enc is not None,
             consent_status=side.status,
@@ -244,6 +252,7 @@ def detail(db: DbSession, principal: Principal, t: Task) -> TaskDetail:
             [s.side for s in sides if s.participant_id not in proofs] if uploads else []
         ),
         consent_mode=project.consent_mode,
+        consent_form_pages=project.consent_form_pages,
         consent_fix=audio_qc.consent_fix_view(db, principal, t),
         device_fields=list(project.device_fields),
         device_details_missing=devices.missing_codes(db, project, t),

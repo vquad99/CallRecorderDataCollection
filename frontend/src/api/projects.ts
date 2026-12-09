@@ -66,10 +66,16 @@ export interface ChecklistItem {
 export type DeviceField =
   "device_make" | "device_model" | "bluetooth_earphones" | "wired_earphones" | "loudspeaker_on";
 
+/** How each speaker starts (D-195): only their speaker ID, digit by digit in English ("012" is
+ * "zero one two"), or "I am <first name> and speaker ID <code>". */
+export type SpeakerIdWords = "DIGITS" | "NAME_AND_ID";
+
 /** What the moderator reads before recording and calling (D-147): whether each speaker starts
- * with their first name and speaker ID, what to talk about and avoid, and tips per mode. */
+ * with their speaker ID and how (D-195), what to talk about and avoid, and tips per mode. */
 export interface Reminders {
   speaker_id: boolean;
+  /** Left out by reminders saved before D-195: DIGITS. */
+  speaker_id_words?: SpeakerIdWords;
   topics: string[];
   avoid: string[];
   face_to_face: string[];
@@ -124,6 +130,9 @@ export interface ProjectRules {
   task_hold_hours: number | null;
   /** Consent online, or a scanned signed form uploaded by staff (D-144). */
   consent_mode: ConsentMode;
+  /** The pages of a signed consent form (D-196): a photo of each, joined into one PDF; 2 at the
+   * start (the client's form). */
+  consent_form_pages: number;
   /** The share of QC passes (0 to 100) picked at random for the SQC check; the others are
    * approved at the pass (D-178). */
   sqc_percent: number;

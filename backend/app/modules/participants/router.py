@@ -939,6 +939,8 @@ def document_out(d: ParticipantDocument, names: dict[uuid.UUID, str]) -> Documen
 
 class DocumentsOut(BaseModel):
     consent_mode: Literal["ONLINE", "UPLOAD"]
+    # The pages of a signed consent form (D-196): photos are taken one per page.
+    consent_form_pages: int
     # The current ones; null when there is none or the caller may not see that kind.
     consent_form: DocumentOut | None
     address_proof: DocumentOut | None
@@ -959,6 +961,7 @@ def list_documents(
     return DocumentsOut.model_validate(
         {
             "consent_mode": found.project.consent_mode,
+            "consent_form_pages": found.project.consent_form_pages,
             "consent_form": current.get(CONSENT_FORM),
             "address_proof": current.get(ADDRESS_PROOF),
             "earlier": [document_out(d, found.names) for d in found.earlier],

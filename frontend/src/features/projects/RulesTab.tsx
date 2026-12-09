@@ -66,7 +66,10 @@ import {
 import "./rules.css";
 
 /** The reminders as the form holds them: each list as the text of its box, one line per entry. */
-type ReminderTexts = { speaker_id: boolean } & Record<ReminderList, string>;
+type ReminderTexts = { speaker_id: boolean; speaker_id_words: api.SpeakerIdWords } & Record<
+  ReminderList,
+  string
+>;
 type ReminderList = (typeof REMINDER_LISTS)[number]["key"];
 
 /** An age band as typed (D-148). */
@@ -113,6 +116,7 @@ interface RulesDraft extends Omit<
 
 const textsOf = (r: api.Reminders): ReminderTexts => ({
   speaker_id: r.speaker_id,
+  speaker_id_words: r.speaker_id_words ?? "DIGITS",
   topics: r.topics.join("\n"),
   avoid: r.avoid.join("\n"),
   face_to_face: r.face_to_face.join("\n"),
@@ -162,6 +166,7 @@ const rulesOf = (draft: RulesDraft): api.ProjectRules => {
     speaker_max_age: Number(draft.speaker_max_age),
     recording_reminders: {
       speaker_id: texts.speaker_id,
+      speaker_id_words: texts.speaker_id_words,
       topics: linesOf(texts.topics),
       avoid: linesOf(texts.avoid),
       face_to_face: linesOf(texts.face_to_face),
@@ -449,20 +454,46 @@ function SpeakerRules({ draft, change }: SectionProps) {
   );
 }
 
+const PAGE_COUNTS = Array.from({ length: 10 }, (_, i) => ({
+  value: String(i + 1),
+  label: i === 0 ? "1 page" : `${i + 1} pages`,
+}));
+
 /** How participants give consent (D-144): chosen when the project was made, shown here, never
- * changed (D-173), so this page has nothing to save. */
-function ConsentRules({ draft }: SectionProps) {
+ * changed (D-173). Where they sign a paper form, its pages (D-196): the camera asks for a photo of
+ * each page, joined into one PDF. */
+function ConsentRules({ draft, change }: SectionProps) {
   const mode = draft.consent_mode;
   return (
-    <div className="field">
-      <span className="field__label">How participants give consent</span>
-      <p className="field__hint">
-        {CONSENT_MODES.find((m) => m.value === mode)?.label}. {CONSENT_HINTS[mode]}
-      </p>
-      <p className="field__hint">
-        Chosen when the project was made. It cannot change: for the other way, make another project.
-      </p>
-    </div>
+    <>
+      <div className="field">
+        <span className="field__label">How participants give consent</span>
+        <p className="field__hint">
+          {CONSENT_MODES.find((m) => m.value === mode)?.label}. {CONSENT_HINTS[mode]}
+        </p>
+        <p className="field__hint">
+          Chosen when the project was made. It cannot change: for the other way, make another
+          project.
+        </p>
+      </div>
+      {mode === "UPLOAD" ? (
+        <div className="form-grid">
+          <div>
+            <Select
+              label="Pages in the signed consent form"
+              value={String(draft.consent_form_pages)}
+              options={PAGE_COUNTS}
+              onChange={(e) => change({ consent_form_pages: Number(e.target.value) })}
+            />
+            <p className="field__hint">
+              The camera asks for a photo of each page and joins them into one PDF; a chosen file is
+              one PDF with every page, or a photo of each page. Forms already saved stay as they
+              are.
+            </p>
+          </div>
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -861,11 +892,21 @@ function ReminderRules({ draft, change }: SectionProps) {
         line.
       </p>
       <Tick
-        label="Ask each speaker to start with their first name and speaker ID"
-        hint="“I am <first name> and speaker ID <code>”, with each speaker's code (their name only for people who may see it)."
+        label="Ask each speaker to start with their speaker ID"
+        hint="With each speaker's own ID, as the Export rules name it (012, or P000012)."
         checked={texts.speaker_id}
         onChange={(on) => set({ speaker_id: on })}
       />
+      {texts.speaker_id ? (
+        <div className="form-grid">
+          <Select
+            label="What each speaker says"
+            value={texts.speaker_id_words}
+            options={SPEAKER_ID_WORDS}
+            onChange={(e) => set({ speaker_id_words: e.target.value as api.SpeakerIdWords })}
+          />
+        </div>
+      ) : null}
       <div className="rules-reminders">
         {REMINDER_LISTS.map(({ key, label, hint }) => (
           <LinesBox
@@ -1206,6 +1247,10 @@ const LAYOUTS: readonly { value: api.ExportLayout; label: string }[] = [
   { value: "CLIENT", label: "Speaker-pair format" },
   { value: "PLATFORM", label: "The platform's own layout" },
 ];
+const SPEAKER_ID_WORDS: readonly { value: api.SpeakerIdWords; label: string }[] = [
+  { value: "DIGITS", label: "Only the speaker ID, digit by digit (012: “zero one two”)" },
+  { value: "NAME_AND_ID", label: "First name and speaker ID (“I am Asha and speaker ID P000012”)" },
+];
 const SPEAKER_ID_STYLES: readonly { value: api.SpeakerIdStyle; label: string }[] = [
   { value: "NUMBER", label: "Number (P000123 is 123)" },
   { value: "CODE", label: "Participant code (P000123)" },
@@ -1302,9 +1347,12 @@ interface SectionEntry {
   Section: (props: SectionProps) => ReactNode;
   fields: readonly (keyof api.ProjectRules)[];
   wrong: (draft: RulesDraft) => boolean;
+  /** Shown only for this project: nothing on it can change (no Save button). */
+  shownOnly?: (draft: RulesDraft) => boolean;
 }
 
-const nothingToSave = (entry: SectionEntry) => entry.fields.length === 0;
+const nothingToSave = (entry: SectionEntry, draft: RulesDraft) =>
+  entry.fields.length === 0 || (entry.shownOnly?.(draft) ?? false);
 
 /** Each section by RULE_SECTIONS key: a later kind of rule is one more entry. */
 const SECTIONS: Record<string, SectionEntry> = {
@@ -1322,8 +1370,14 @@ const SECTIONS: Record<string, SectionEntry> = {
     ],
     wrong: (d) => has(ageErrors(d)),
   },
-  // Shown only: chosen when the project was made (D-173).
-  consent: { Section: ConsentRules, fields: [], wrong: () => false },
+  // The way is chosen when the project was made (D-173); the pages of a signed form change
+  // (D-196), so an Online project has nothing to save here.
+  consent: {
+    Section: ConsentRules,
+    fields: ["consent_form_pages"],
+    wrong: () => false,
+    shownOnly: (d) => d.consent_mode !== "UPLOAD",
+  },
   approval: { Section: ApprovalRules, fields: ["sqc_percent"], wrong: () => false },
   "qc-checklist": {
     Section: QcChecklistRules,
@@ -1402,7 +1456,7 @@ function RulesSection({ sectionKey }: { sectionKey: string }) {
       <section className="card rules-card" aria-labelledby={titleId}>
         <div className="rules-card__head">
           <h2 id={titleId}>{meta.title}</h2>
-          {canEdit && !nothingToSave(entry) ? (
+          {canEdit && !nothingToSave(entry, draft) ? (
             <Button type="submit" icon="check" busy={busy !== null} disabled={wrong}>
               Save rules
             </Button>

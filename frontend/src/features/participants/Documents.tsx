@@ -17,6 +17,7 @@ import { StatusBadge } from "../../components/StatusBadge";
 import { useAction } from "../../hooks/useAction";
 import { useResource } from "../../hooks/useResource";
 import { when } from "../../lib/format";
+import { joinPages, MAX_PAGES } from "./pages";
 
 export const DOCUMENT_WORDS: Record<work.DocumentKind, string> = {
   CONSENT_FORM: "Signed consent form",
@@ -50,33 +51,70 @@ export async function openDocument(
   return `${doc.file_name} opened in a new tab. The link works for ${minutes} minutes.`;
 }
 
-/** Checks a file here first (type, size), then uploads it; a problem becomes the error shown. */
+const isPdf = (f: File) => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+const isPhoto = (f: File) => /^image\/(jpeg|png)$/.test(f.type) || /\.(jpe?g|png)$/i.test(f.name);
+const invalid = (message: string) => new ApiError({ status: 422, code: "INVALID_FILE", message });
+
+/** The one file sent for a document (D-196): a chosen PDF or photo as it is, several photos
+ * joined into one PDF, a page each. A consent form of `pages` pages (more than one) is a PDF:
+ * one PDF with every page, or a photo of each page (the server refuses a single photo too). */
+export async function documentFile(
+  kind: work.DocumentKind,
+  files: readonly File[],
+  pages = 1,
+): Promise<File> {
+  const [first] = files;
+  if (!first) throw invalid("Choose a file.");
+  const several = kind === "CONSENT_FORM" && pages > 1;
+  if (files.length === 1 && (isPdf(first) || !several)) return first;
+  if (files.some(isPdf)) throw invalid("Choose one PDF, or photos only.");
+  if (several && files.length !== pages)
+    throw invalid(
+      `The signed consent form has ${pages} pages: choose a photo of each page (${pages} photos), or one PDF with every page.`,
+    );
+  if (files.length > MAX_PAGES) throw invalid(`At most ${MAX_PAGES} photos at once.`);
+  if (!files.every(isPhoto)) throw invalid("Choose PDF, JPEG or PNG files.");
+  try {
+    return await joinPages(
+      files,
+      kind === "CONSENT_FORM" ? "consent-form.pdf" : "address-proof.pdf",
+    );
+  } catch {
+    throw invalid("The photos could not be joined into one PDF. Choose them again.");
+  }
+}
+
+/** Checks the chosen file or photos here first (type, size; photos of several pages are joined
+ * into one PDF, D-196), then uploads it; a problem becomes the error shown. */
 export async function sendDocument(
   projectId: string,
   participantId: string,
   kind: work.DocumentKind,
-  file: File,
+  chosen: File | readonly File[],
+  pages = 1,
 ): Promise<work.ParticipantDocument> {
+  const file = await documentFile(kind, chosen instanceof File ? [chosen] : chosen, pages);
   const problem = work.documentProblem(file);
-  if (problem) throw new ApiError({ status: 422, code: "INVALID_FILE", message: problem });
+  if (problem) throw invalid(problem);
   return work.uploadDocument(projectId, participantId, kind, file);
 }
 
-/** A button that picks a file and uploads it at once. `compact`: the icon only (a table row's
- * action, D-141), the words shown on hover and read by screen readers. */
+/** A button that picks a file (or several photos, one per page, D-196) and uploads it at once.
+ * `compact`: the icon only (a table row's action, D-141), the words shown on hover and read by
+ * screen readers. */
 export function UploadButton({
   label,
   busy,
   disabled = false,
   compact = false,
-  onFile,
+  onFiles,
 }: {
   /** The words, e.g. "Upload signed consent form" or "Replace address proof". */
   label: string;
   busy: boolean;
   disabled?: boolean;
   compact?: boolean;
-  onFile: (file: File) => void;
+  onFiles: (files: File[]) => void;
 }) {
   const off = disabled || busy ? " is-disabled" : "";
   return (
@@ -94,33 +132,38 @@ export function UploadButton({
         type="file"
         accept={work.DOCUMENT_ACCEPT}
         className="sr-only"
+        multiple
         disabled={disabled || busy}
         onChange={(e) => {
-          const file = e.target.files?.[0];
+          const files = [...(e.target.files ?? [])];
           e.target.value = "";
-          if (file) onFile(file);
+          if (files.length) onFiles(files);
         }}
       />
     </label>
   );
 }
 
-/** A file box for a form (the scan goes up once the form is saved), with its own checks. */
+/** A file box for a form (the scan goes up once the form is saved), with its own checks. With
+ * `kind`, several photos may be chosen: they are joined into one PDF, a page each (D-196). */
 export function FileField({
   label,
   hint,
   required = false,
   file,
+  kind,
   onChange,
 }: {
   label: string;
   hint: string;
   required?: boolean;
   file: File | null;
+  kind?: work.DocumentKind;
   onChange: (file: File | null) => void;
 }) {
   const id = useId();
-  const problem = work.documentProblem(file);
+  const [joinProblem, setJoinProblem] = useState("");
+  const problem = joinProblem || work.documentProblem(file);
   return (
     <div className={`field${problem ? " field--invalid" : ""}`}>
       <label htmlFor={id} className="field__label">
@@ -139,7 +182,19 @@ export function FileField({
         aria-required={required || undefined}
         aria-invalid={problem ? true : undefined}
         aria-describedby={`${id}-hint${problem ? ` ${id}-error` : ""}`}
-        onChange={(e) => onChange(e.target.files?.[0] ?? null)}
+        multiple={kind !== undefined}
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])];
+          setJoinProblem("");
+          if (!kind || files.length <= 1) {
+            onChange(files[0] ?? null);
+            return;
+          }
+          void documentFile(kind, files).then(onChange, (err: unknown) => {
+            onChange(null);
+            setJoinProblem(err instanceof ApiError ? err.message : "Choose the photos again.");
+          });
+        }}
       />
       {problem ? (
         <p id={`${id}-error`} className="field__error">
@@ -205,7 +260,7 @@ function Slot({
   note,
   busy,
   onView,
-  onFile,
+  onFiles,
 }: {
   kind: work.DocumentKind;
   doc: work.ParticipantDocument | null;
@@ -215,7 +270,7 @@ function Slot({
   note: string;
   busy: string | null;
   onView: (doc: work.ParticipantDocument) => void;
-  onFile: (file: File) => void;
+  onFiles: (files: File[]) => void;
 }) {
   const words = DOCUMENT_WORDS[kind];
   return (
@@ -253,7 +308,7 @@ function Slot({
             label={`${doc ? "Replace" : "Upload"} ${words.toLowerCase()}`}
             busy={busy === `upload-${kind}`}
             disabled={busy !== null}
-            onFile={onFile}
+            onFiles={onFiles}
           />
         ) : null}
       </td>
@@ -286,9 +341,9 @@ export function DocumentsPanel({
   const d = state.data;
   const view = (doc: work.ParticipantDocument) =>
     void run(() => openDocument(projectId, participantId, doc), `view-${doc.id}`);
-  const upload = (kind: work.DocumentKind) => (file: File) =>
+  const upload = (kind: work.DocumentKind) => (files: File[]) =>
     void run(async () => {
-      await sendDocument(projectId, participantId, kind, file);
+      await sendDocument(projectId, participantId, kind, files, d.consent_form_pages);
       setShownProblem(null);
       // The table is read again in place, without a loading screen in between.
       void work.participantDocuments(projectId, participantId).then(replace, reload);
@@ -328,7 +383,7 @@ export function DocumentsPanel({
             }
             busy={busy}
             onView={view}
-            onFile={upload("CONSENT_FORM")}
+            onFiles={upload("CONSENT_FORM")}
           />
           {d.may_view_address_proof ? (
             <Slot
@@ -339,7 +394,7 @@ export function DocumentsPanel({
               note="Not uploaded yet: optional now, needed before delivery. One for the person, in every project."
               busy={busy}
               onView={view}
-              onFile={upload("ADDRESS_PROOF")}
+              onFiles={upload("ADDRESS_PROOF")}
             />
           ) : null}
         </tbody>

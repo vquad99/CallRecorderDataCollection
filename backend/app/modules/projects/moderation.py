@@ -71,12 +71,18 @@ REMINDER_LISTS: dict[str, str] = {
 MODE_TIPS = {"FACE_TO_FACE": "face_to_face", "TELEPHONY": "telephony"}
 MAX_REMINDER_LINES = 20
 MAX_REMINDER_LINE = 200
+# How each speaker starts (D-195): DIGITS, only their speaker ID, digit by digit in English ("012"
+# is "zero one two"; no name or other personal details), the client's rule since 2026-12-09;
+# NAME_AND_ID, "I am <first name> and speaker ID <code>" (D-147). Reminders saved before keep no
+# choice and read as DIGITS.
+SPEAKER_ID_WORDS = ("DIGITS", "NAME_AND_ID")
+DEFAULT_SPEAKER_ID_WORDS = "DIGITS"
 
 # The first client's guideline (Konkani, NLTM): what a new project starts with, and what every
 # project got when the reminders came (migration 0037). The face-to-face tips hold what the
 # recorder said on its own before ("Place the microphone between the two speakers ...").
 DEFAULT_RECORDING_REMINDERS: dict[str, Any] = {
-    # "Ask each speaker to start with: I am <first name> and speaker ID <code>".
+    # Ask each speaker to start with their speaker ID (how: SPEAKER_ID_WORDS).
     "speaker_id": True,
     "topics": [
         "daily activities",
@@ -113,9 +119,20 @@ DEFAULT_RECORDING_REMINDERS: dict[str, Any] = {
 def default_reminders() -> dict[str, Any]:
     """A fresh copy of the first client's reminders, for a new project."""
     return {
-        key: list(value) if isinstance(value, list) else value
-        for key, value in DEFAULT_RECORDING_REMINDERS.items()
+        **{
+            key: list(value) if isinstance(value, list) else value
+            for key, value in DEFAULT_RECORDING_REMINDERS.items()
+        },
+        "speaker_id_words": DEFAULT_SPEAKER_ID_WORDS,
     }
+
+
+def _speaker_id_words(raw: Mapping[str, Any]) -> str:
+    """How each speaker starts; left out (reminders saved before D-195) is DIGITS."""
+    words = raw.get("speaker_id_words") or DEFAULT_SPEAKER_ID_WORDS
+    if words not in SPEAKER_ID_WORDS:
+        raise _invalid(f"Speaker ID: choose one of {', '.join(SPEAKER_ID_WORDS)}", "speaker_id")
+    return str(words)
 
 
 def _invalid(message: str, name: str, line: int | None = None) -> AppError:
@@ -129,7 +146,10 @@ def clean_reminders(raw: Mapping[str, Any]) -> dict[str, Any]:
     """Reminders as a project saves them, checked (422 INVALID_REMINDERS naming the list and the
     line): each list at most 20 lines of at most 200 characters; spaces are tidied and empty lines
     dropped. A list left out is empty."""
-    out: dict[str, Any] = {"speaker_id": bool(raw.get("speaker_id", True))}
+    out: dict[str, Any] = {
+        "speaker_id": bool(raw.get("speaker_id", True)),
+        "speaker_id_words": _speaker_id_words(raw),
+    }
     for name, words in REMINDER_LISTS.items():
         lines = [" ".join(str(line).split()) for line in raw.get(name) or []]
         lines = [line for line in lines if line]
@@ -145,10 +165,12 @@ def clean_reminders(raw: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def reminders_for(stored: Mapping[str, Any], mode: str) -> dict[str, Any]:
-    """What the moderator of a task in this mode reads: the speaker-ID line or not, the topics,
-    what to avoid and the tips for the mode."""
+    """What the moderator of a task in this mode reads: the speaker-ID line or not and how it
+    is said, the topics, what to avoid and the tips for the mode."""
+    words = stored.get("speaker_id_words")
     return {
         "speaker_id": bool(stored.get("speaker_id", True)),
+        "speaker_id_words": words if words in SPEAKER_ID_WORDS else DEFAULT_SPEAKER_ID_WORDS,
         "topics": list(stored.get("topics") or []),
         "avoid": list(stored.get("avoid") or []),
         "tips": list(stored.get(MODE_TIPS.get(mode, "")) or []),

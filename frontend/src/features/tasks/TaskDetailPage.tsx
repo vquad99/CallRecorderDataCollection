@@ -385,6 +385,7 @@ function ConsentFixCard({ task, onChange }: { task: work.TaskDetail; onChange: O
                       label={`Photograph a new consent form of ${p.participant_code}`}
                       title={`Signed consent form of ${p.participant_code}`}
                       fileName="consent-form.jpg"
+                      pages={task.consent_form_pages ?? 1}
                       busy={busy === `upload-${who.id}`}
                       disabled={busy !== null}
                       onPhoto={upload(who)}
@@ -471,6 +472,7 @@ function PhotosCard({ task, onChange }: { task: work.TaskDetail; onChange: OnTas
                         label={`Photograph ${paper.label.toLowerCase()} of ${p.participant_code}`}
                         title={`${paper.label} of ${p.participant_code}`}
                         fileName={paper.file}
+                        pages={paper.key === "form" ? (task.consent_form_pages ?? 1) : 1}
                         busy={busy === id}
                         disabled={busy !== null}
                         onPhoto={action}

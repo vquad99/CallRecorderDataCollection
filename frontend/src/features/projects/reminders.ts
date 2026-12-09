@@ -6,6 +6,8 @@ import type { Reminders } from "../../api/projects";
 
 export const CLIENT_REMINDERS: Reminders = {
   speaker_id: true,
+  // D-195: only the speaker ID, digit by digit in English (the client's rule since 2026-12-09).
+  speaker_id_words: "DIGITS",
   topics: [
     "daily activities",
     "education",

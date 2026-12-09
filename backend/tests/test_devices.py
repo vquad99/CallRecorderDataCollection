@@ -120,7 +120,11 @@ def test_a_project_starts_with_the_clients_device_details_and_reminders(
     assert made.status_code == 201, made.text
     project = made.json()
     assert project["device_fields"] == ALL
-    assert project["recording_reminders"] == moderation.DEFAULT_RECORDING_REMINDERS
+    # D-195: each speaker says only their speaker ID, digit by digit.
+    assert project["recording_reminders"] == {
+        **moderation.DEFAULT_RECORDING_REMINDERS,
+        "speaker_id_words": "DIGITS",
+    }
     reminders = project["recording_reminders"]
     assert "agriculture" in reminders["topics"]
     assert "politics" in reminders["avoid"]
@@ -143,6 +147,7 @@ def test_a_project_starts_with_the_clients_device_details_and_reminders(
     assert saved.json()["device_fields"] == ["device_make", "loudspeaker_on"]
     assert saved.json()["recording_reminders"] == {
         "speaker_id": False,
+        "speaker_id_words": "DIGITS",
         "topics": ["cricket", "monsoon farming"],
         "avoid": ["politics"],
         "face_to_face": [],
@@ -388,6 +393,7 @@ def test_the_task_carries_the_reminders_for_its_mode(world: dict[str, Any]) -> N
     default = moderation.DEFAULT_RECORDING_REMINDERS
     assert task["reminders"] == {
         "speaker_id": True,
+        "speaker_id_words": "DIGITS",
         "topics": default["topics"],
         "avoid": default["avoid"],
         "tips": default["face_to_face"],
@@ -395,10 +401,55 @@ def test_the_task_carries_the_reminders_for_its_mode(world: dict[str, Any]) -> N
     mine = {"speaker_id": False, "topics": ["cricket"], "avoid": [], "telephony": ["Headset"]}
     assert _patch(pa, pid, recording_reminders=mine).status_code == 200
     again = mod.get(f"/api/v1/tasks/{tid}").json()["reminders"]
-    assert again == {"speaker_id": False, "topics": ["cricket"], "avoid": [], "tips": []}
+    assert again == {
+        "speaker_id": False,
+        "speaker_id_words": "DIGITS",
+        "topics": ["cricket"],
+        "avoid": [],
+        "tips": [],
+    }
     set_status(world["db"], tid, "IN_PROGRESS")
     world["db"].execute(
         text("UPDATE tasks SET recording_mode = 'TELEPHONY' WHERE id = :t"), {"t": tid}
     )
     world["db"].commit()
     assert mod.get(f"/api/v1/tasks/{tid}").json()["reminders"]["tips"] == ["Headset"]
+
+
+# ------------------------------------------------------- how each speaker starts (D-195)
+
+
+def test_each_speaker_says_their_speaker_id_digit_by_digit_or_as_chosen(
+    world: dict[str, Any],
+) -> None:
+    pa, mod, pid, tid = world["pa"], world["mod"], world["project"].id, world["task"]["id"]
+    task = mod.get(f"/api/v1/tasks/{tid}").json()
+    # The client's rule (2026-12-09): only the speaker ID, as the client's files name it.
+    assert task["reminders"]["speaker_id_words"] == "DIGITS"
+    for side in ("participant_a", "participant_b"):
+        code = task[side]["participant_code"]
+        assert task[side]["speaker_id"] == f"{int(code[1:]):03d}"
+
+    # Reminders saved before D-195 hold no choice: they read as DIGITS.
+    world["db"].execute(
+        text("UPDATE projects SET recording_reminders = recording_reminders - 'speaker_id_words'")
+    )
+    world["db"].commit()
+    assert mod.get(f"/api/v1/tasks/{tid}").json()["reminders"]["speaker_id_words"] == "DIGITS"
+
+    # An admin may go back to "I am <first name> and speaker ID <code>".
+    mine = {"speaker_id": True, "speaker_id_words": "NAME_AND_ID"}
+    saved = _patch(pa, pid, recording_reminders=mine)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["recording_reminders"]["speaker_id_words"] == "NAME_AND_ID"
+    task = mod.get(f"/api/v1/tasks/{tid}").json()
+    assert task["reminders"]["speaker_id_words"] == "NAME_AND_ID"
+
+    # The speaker ID follows the project's style: the participant code itself.
+    assert _patch(pa, pid, speaker_id_style="CODE").status_code == 200
+    task = mod.get(f"/api/v1/tasks/{tid}").json()
+    assert task["participant_a"]["speaker_id"] == task["participant_a"]["participant_code"]
+
+    # Anything else is refused.
+    wrong = _patch(pa, pid, recording_reminders={"speaker_id": True, "speaker_id_words": "NAME"})
+    assert wrong.status_code == 422

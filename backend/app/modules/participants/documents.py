@@ -25,7 +25,9 @@ While a task with the person is at Audio QC, nobody replaces their signed form (
 CONSENT_FORM_IN_QC): QC's decision records the form on file, which is then the one QC saw.
 Anyone else in the project gets 403, anyone outside it 404 (participants.get_in_project). A
 consent form is uploaded only while the project takes uploads (`consent_mode` UPLOAD), and only
-there does it count as consent (participants/consent.py).
+there does it count as consent (participants/consent.py). Where the project's form has more than
+one page (`consent_form_pages`, D-196) it is taken as a PDF only: the page joins the photos of
+its pages into one PDF, and a single photo is refused (422 CONSENT_FORM_PAGES).
 """
 
 from __future__ import annotations
@@ -290,6 +292,13 @@ def upload(
     if kind == ADDRESS_PROOF and db.scalar(on_file):
         _require_may_replace_proof(db, principal, rights, participant)
     content_type, extension = file_type(data)
+    if kind == CONSENT_FORM and project.consent_form_pages > 1 and extension != "pdf":
+        raise AppError(
+            f"The signed consent form has {project.consent_form_pages} pages. Photograph each "
+            "page, or upload one PDF with every page.",
+            code="CONSENT_FORM_PAGES",
+            status_code=422,
+        )
     # Beyond the first bytes: no script, other file or appended content inside (D-160), then the
     # virus check when a scanner is set up.
     filecheck.check_document(data, content_type)

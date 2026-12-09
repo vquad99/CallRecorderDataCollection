@@ -43,6 +43,10 @@ PHONE_POLICIES = ("ADMINS_ONLY", "ASSIGNED_MODERATOR")
 # How participants give consent (D-144): ONLINE, on their personal page (D-067, D-129), or
 # UPLOAD, a scanned signed consent form that staff upload.
 CONSENT_MODES = ("ONLINE", "UPLOAD")
+# How many pages a signed consent form has (D-196): each is photographed in turn, and photos are
+# joined into one PDF; the client's form has two.
+MAX_CONSENT_FORM_PAGES = 10
+DEFAULT_CONSENT_FORM_PAGES = 2
 # Speaker rules (D-145): the first client's numbers are only what a new project starts with;
 # each project sets its own on its Rules tab.
 DEFAULT_SPEAKER_MIN_AGE, DEFAULT_SPEAKER_MAX_AGE = 20, 60
@@ -89,6 +93,10 @@ class Project(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ),
         CheckConstraint("sqc_percent BETWEEN 0 AND 100", name="sqc_percent_range"),
         CheckConstraint(_in("consent_mode", CONSENT_MODES), name="consent_mode_allowed"),
+        CheckConstraint(
+            f"consent_form_pages BETWEEN 1 AND {MAX_CONSENT_FORM_PAGES}",
+            name="consent_form_pages_range",
+        ),
         CheckConstraint(
             f"speaker_min_age BETWEEN {MIN_AGE} AND {MAX_AGE}"
             f" AND speaker_max_age BETWEEN {MIN_AGE} AND {MAX_AGE}"
@@ -156,6 +164,10 @@ class Project(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # ONLINE: the form is emailed and answered on the personal page; UPLOAD: staff upload each
     # participant's scanned signed form, which counts as consent (D-144, participants/consent.py).
     consent_mode: Mapped[str] = mapped_column(String(10), nullable=False, server_default="ONLINE")
+    # The pages of the signed consent form (D-196): a photo of each, joined into one PDF.
+    consent_form_pages: Mapped[int] = mapped_column(
+        SmallInteger, nullable=False, server_default="2"
+    )
     # The share of QC passes (0 to 100 in 100) picked at random for the SQC check; the others
     # are approved at the pass (D-178, replacing D-138's "QC pass is the final approval").
     sqc_percent: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="10")

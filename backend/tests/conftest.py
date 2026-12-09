@@ -270,6 +270,7 @@ def make_project(
     device_fields: tuple[str, ...] = (),
     payment_details_required: bool = False,
     sqc_percent: int = 0,
+    consent_form_pages: int = 1,
 ) -> Any:
     """A project. Its pairing rules (D-143) are off unless asked for: many tests make several
     tasks with the same two people; tests/test_pairing_rules.py turns them on. It asks no device
@@ -278,7 +279,8 @@ def make_project(
     bank details or UPI ID (D-176) unless asked for; tests/test_participant_payment.py asks (a
     project made through the API needs them, as a real one does). A QC pass approves the task
     (sqc_percent 0) unless a share for the SQC check is given (D-178), so no test depends on
-    the random pick."""
+    the random pick. Its signed consent form has one page, so a single photo is the whole form,
+    unless more are given (D-196; a project made through the API has two, the client's)."""
     from app.modules.projects.models import Project
 
     project = Project(
@@ -292,6 +294,7 @@ def make_project(
         device_fields=list(device_fields),
         payment_details_required=payment_details_required,
         sqc_percent=sqc_percent,
+        consent_form_pages=consent_form_pages,
     )
     db.add(project)
     db.commit()
