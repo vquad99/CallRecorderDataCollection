@@ -200,9 +200,12 @@ test("set up a project, invite a moderator, and record a face-to-face conversati
 
   await test.step("the moderator records the conversation and plays it back", async () => {
     await moderator.getByRole("link", { name: "Open the recorder" }).click();
-    // Before Start recording: the project's reminders, with each speaker's own code (D-147).
+    // Before Start recording: the project's reminders, with each speaker's own ID said digit by
+    // digit (D-147, D-195).
     const reminders = moderator.getByRole("note", { name: "Reminders" });
-    await expect(reminders).toContainText(/and speaker ID P\d{6}/);
+    await expect(reminders).toContainText(
+      /speaker ID \d{3,}: “(zero|one|two|three|four|five|six|seven|eight|nine)( |”)/,
+    );
     await expect(reminders).toContainText("Talk about:");
     await expect(reminders).toContainText("2.5 feet");
     await moderator.getByRole("button", { name: "Allow microphone" }).click();

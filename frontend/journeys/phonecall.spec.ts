@@ -164,10 +164,17 @@ test("a moderator calls, confirms both people, closes the call and sends the rec
     await moderator.goto(`/tasks/${main.id}`);
     await expect(line("Phone line: Ready")).toBeVisible();
     await moderator.getByRole("button", { name: "Start session" }).click();
-    // Before Start call, the project's reminders with the task's own speakers (D-147).
+    // Before Start call, the project's reminders with the task's own speakers (D-147): only the
+    // speaker ID, digit by digit, as the client's files name it (D-195: P000010 is "010").
     const reminders = moderator.getByRole("note", { name: "Reminders" });
-    await expect(reminders).toContainText(`I am Asha and speaker ID ${asha.participant_code}`);
-    await expect(reminders).toContainText(`I am Bina and speaker ID ${bina.participant_code}`);
+    const spoken = (code: string) =>
+      [...String(Number(code.slice(1))).padStart(3, "0")]
+        .map((d) => "zero one two three four five six seven eight nine".split(" ")[Number(d)])
+        .join(" ");
+    await expect(reminders).toContainText("only their speaker ID, digit by digit");
+    await expect(reminders).toContainText(`“${spoken(asha.participant_code)}”`);
+    await expect(reminders).toContainText(`“${spoken(bina.participant_code)}”`);
+    await expect(reminders).not.toContainText("I am Asha");
     await expect(reminders).toContainText("keep the loudspeaker off");
     await moderator.getByRole("button", { name: "Start call" }).click();
     await expect(moderator.getByRole("heading", { name: "On the call" })).toBeVisible();
