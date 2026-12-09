@@ -18,6 +18,14 @@ x-logging: &logging
   driver: json-file
   options: { max-size: "10m", max-file: "5" }
 
+# Caddy and caddy-check run the same image with the same settings. CADDYFILE (deploy/aws/.env):
+# Caddyfile (visitors reach the server straight) or Caddyfile.cloudflare (D-191).
+x-caddy: &caddy
+  image: caddy:2.11.9-alpine
+  environment:
+    SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
+    TLS: ${TLS:-internal}
+
 x-app-env: &app-env
   APP_ENV: production
   # RDS; TLS required. The app turns postgresql:// into its own driver's scheme. The API and the
@@ -121,13 +129,14 @@ services:
 
   # HTTPS in front of the web container; the only service with public ports (see Caddyfile).
   caddy:
-    image: caddy:2.11.9-alpine
-    environment:
-      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
-      TLS: ${TLS:-internal}
+    <<: *caddy
+    # Caddy reads its file and certificates only when it starts. compose.sh puts their fingerprint
+    # here, so a deploy that changes them starts Caddy again (D-191); otherwise it keeps running.
+    labels:
+      ccp.caddy-files: ${CADDY_FILES_SHA:-}
     ports: ["80:80", "443:443"]
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./${CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro
       - ./certs:/certs:ro
       - caddy_data:/data
       - caddy_config:/config
@@ -137,6 +146,17 @@ services:
       web: { condition: service_healthy }
     restart: unless-stopped
     logging: *logging
+
+  # Loads Caddy's file and certificates without serving anything, off every network: deploy.sh runs
+  # it before it swaps containers, so a file Caddy cannot load never replaces one that works (D-191).
+  caddy-check:
+    <<: *caddy
+    profiles: [tools]
+    network_mode: none
+    volumes:
+      - ./${CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro
+      - ./certs:/certs:ro
+    command: caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
   # PostgreSQL client tools for the database copy, backups and restores (run by the scripts only).
   pgtools:

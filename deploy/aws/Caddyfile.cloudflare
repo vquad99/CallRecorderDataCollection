@@ -1,0 +1,50 @@
+# HTTPS front for the AWS server with Cloudflare in front (D-096, D-132, D-191): set
+# CADDYFILE=Caddyfile.cloudflare in deploy/aws/.env (docs/DEPLOYMENT_AWS.md 3.3). Without
+# Cloudflare: Caddyfile.
+#
+# Only Cloudflare sending this zone's own client certificate gets past the TLS handshake
+# (Authenticated Origin Pulls, zone level, with a certificate the client made). The security group
+# lets in Cloudflare's addresses only, but every Cloudflare account and every Cloudflare Worker sends
+# from those addresses, and Cloudflare's shared (global) origin-pull certificate is the same for all
+# of them. Without the certificate: no page at all. Caddy then also refuses a request whose Host is
+# not the name the connection was opened for.
+#
+# The visitor's address is taken from CF-Connecting-IP only when the request comes from Cloudflare
+# (ranges below, https://www.cloudflare.com/ips/, read 2026-11-18; the same list is in
+# infra/aws/variables.tf), then handed to nginx in X-Real-IP. frontend/nginx.conf is not changed.
+#
+# Files in deploy/aws/certs/:
+#   TLS=/certs/origin.pem /certs/origin.key   the Cloudflare Origin Certificate; Cloudflare SSL/TLS
+#                                             mode "Full (strict)"
+#   origin-pull-ca.pem                        the CA that signed the client certificate uploaded to
+#                                             Cloudflare (its key stays off the server)
+{
+	servers {
+		trusted_proxies static 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
+		client_ip_headers CF-Connecting-IP
+	}
+}
+
+(cloudflare_with_our_certificate_only) {
+	tls {$TLS} {
+		client_auth {
+			mode require_and_verify
+			trust_pool file /certs/origin-pull-ca.pem
+		}
+	}
+}
+
+{$SITE_ADDRESS} {
+	import cloudflare_with_our_certificate_only
+	reverse_proxy web:8080 {
+		header_up X-Real-IP {client_ip}
+		# Exports are sent while they are made; pass each part on at once.
+		flush_interval -1
+	}
+}
+
+# www goes to the bare address, as on Render.
+www.{$SITE_ADDRESS} {
+	import cloudflare_with_our_certificate_only
+	redir https://{$SITE_ADDRESS}{uri} permanent
+}

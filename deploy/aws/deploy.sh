@@ -11,7 +11,9 @@
 # if CI failed, the running version stays and the reason is logged once. A failed run that is
 # re-run and passes is deployed. By hand, deploy/aws/deploy.sh deploys origin/main at once.
 #
-# A deploy: build images tagged with the commit while the old containers keep serving; run the
+# A deploy: build images tagged with the commit while the old containers keep serving; check that
+# Caddy can load its file and certificates (caddy-check, D-191; Caddy is started again only when
+# they changed); run the
 # database migrations and the app role's grants as the master user (Render's pre-deploy step; the
 # first deploy also writes the app role's password into .env); swap the containers (the API is
 # away for a few seconds); if they do not become healthy, start the previous images again. The
@@ -148,6 +150,9 @@ deploy_here() {
 
   say "building $tag"
   IMAGE_TAG="$tag" compose build api web || fail "build of $tag (the running version is untouched)"
+  # Caddy's file and certificates must load before any container is swapped (D-191).
+  compose run --rm -T caddy-check \
+    || fail "Caddy cannot load deploy/aws/$(setting CADDYFILE | grep . || echo Caddyfile) with certs/ (the running version is untouched)"
 
   if [ -n "$live" ] && [ "$tag" != "$live" ] \
     && [ "$(image_id "ccp-backend:$tag")" = "$(image_id "ccp-backend:$live")" ] \

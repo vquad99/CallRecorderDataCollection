@@ -91,15 +91,32 @@ on AWS, the domain moves to a Cloudflare account of the client's first:
 4. Cloudflare > SSL/TLS > Origin Server > **Create Certificate**: hostnames `dubdesk.live` and
    `*.dubdesk.live`, 15 years. Keep the certificate and the private key (the key is shown only
    once) in the client's password manager. They go onto the server in step 6.
+5. Only this zone's Cloudflare may reach the server (Authenticated Origin Pulls, zone level,
+   D-191). On your own computer, not the server, make a CA and a client certificate it signs:
+   ```sh
+   openssl req -x509 -newkey rsa:4096 -nodes -days 3650 -subj /CN=dubdesk-origin-pull-ca \
+     -keyout origin-pull-ca.key -out origin-pull-ca.pem
+   openssl req -newkey rsa:4096 -nodes -subj /CN=dubdesk-cloudflare -keyout cloudflare.key -out cloudflare.csr
+   printf 'basicConstraints=CA:FALSE\n' > client.ext
+   openssl x509 -req -days 3650 -in cloudflare.csr -CA origin-pull-ca.pem -CAkey origin-pull-ca.key \
+     -CAcreateserial -extfile client.ext -out cloudflare.pem
+   ```
+   Cloudflare > SSL/TLS > Origin Server > **Authenticated Origin Pulls** > Zone-level > **Upload
+   certificate**: `cloudflare.pem` and `cloudflare.key`. Then switch **Zone-level** on. Not the
+   global setting: its certificate is the same for every Cloudflare account. Keep all the files in
+   the client's password manager; only `origin-pull-ca.pem` goes onto the server (step 6). Ten
+   years later, make and upload a new pair and replace `origin-pull-ca.pem`.
 
 Why Cloudflare: the server is reachable only from Cloudflare (the security group lets nothing else
-in), attacks are absorbed before they reach it, and the visitor's address comes from Cloudflare's
-own header, which a visitor cannot fake. The price: Cloudflare's list of addresses is copied into
-`infra/aws/variables.tf` and `deploy/aws/Caddyfile`; if Cloudflare adds ranges (rare), update both.
+in) and, through step 5, only from this zone's Cloudflare; attacks are absorbed before they reach
+it, and the visitor's address comes from Cloudflare's own header, which a visitor cannot fake. The
+price: Cloudflare's list of addresses is copied into `infra/aws/variables.tf` and
+`deploy/aws/Caddyfile.cloudflare`; if Cloudflare adds ranges (rare), update both.
 
 Without Cloudflare (simpler, no shield): leave the domain at GoDaddy; in `terraform.tfvars` set
 `web_ingress_cidrs = ["0.0.0.0/0"]`; in `.env` set `TLS=` an email address (Caddy then gets a
-Let's Encrypt certificate itself); at the move, point GoDaddy's `A @` at the Elastic IP (lower its
+Let's Encrypt certificate itself) and keep `CADDYFILE=Caddyfile` (the visitor's address is the
+connection's own; no proxy is trusted, D-191); at the move, point GoDaddy's `A @` at the Elastic IP (lower its
 TTL to 600 seconds a day before).
 
 ## 4. Create the AWS resources
@@ -227,9 +244,11 @@ Fill it in; every line says where its value comes from:
 - `ALERT_EMAIL`: who gets the app's own alerts (D-109). It must not stay empty, and Render's may be
   unset (it was on 2026-11-14): put the operator's address now, the client's named people at
   handover. Step 7 proves it.
-- `TLS=/certs/origin.pem /certs/origin.key`, then paste the Origin Certificate from 3.3:
-  `nano certs/origin.pem` (the certificate), `nano certs/origin.key` (the private key),
-  `chmod 600 certs/*`.
+- `TLS=/certs/origin.pem /certs/origin.key` and `CADDYFILE=Caddyfile.cloudflare`, then paste the
+  Origin Certificate from 3.3 step 4 and the CA from step 5: `nano certs/origin.pem` (the
+  certificate), `nano certs/origin.key` (the private key), `nano certs/origin-pull-ca.pem`,
+  `chmod 600 certs/*`. Caddy then answers only Cloudflare: checks on the server go to the web
+  container (section 7).
 - Leave `ADMIN_EMAIL` and `ADMIN_PASSWORD` empty: the copied database already has the Super Admin.
 - `STORAGE_ACCESS_KEY_ID` and `STORAGE_SECRET_ACCESS_KEY` stay empty (the server's role), unless
   you use the fallback in section 9.
@@ -251,7 +270,10 @@ curl -sk --resolve dubdesk.live:443:127.0.0.1 https://dubdesk.live/api/v1/versio
 curl -sk --resolve dubdesk.live:443:127.0.0.1 https://dubdesk.live/health/ready
 ```
 
-The second must say `"status":"ready"` (database, Redis and file storage all answer). Then check
+The second must say `"status":"ready"` (database, Redis and file storage all answer). With
+`CADDYFILE=Caddyfile.cloudflare` Caddy refuses these (no client certificate, D-191); ask the web
+container instead: `deploy/aws/compose.sh exec -T web wget -qO- http://127.0.0.1:8080/health/ready`
+(the same in 8.5). Then check
 who the app signs in to the database as:
 
 ```sh
@@ -443,8 +465,10 @@ every CI run of it has passed (`deploy/aws/ci_result.py` reads GitHub's public A
 3 minutes, so about 25 to 30 minutes after the push). Until then, or when CI failed, the running
 version stays and `deploy: <commit> not deployed: CI ...` is logged once; a failed run that is
 re-run and passes is deployed. Then `deploy/aws/deploy.sh` moves to exactly that commit, builds new images
-while the old containers keep serving (5 to 10 minutes), runs the migrations, then swaps the
-containers. The API is away for a few seconds during the swap (Cloudflare shows its error page;
+while the old containers keep serving (5 to 10 minutes), checks that Caddy can load its file and
+certificates (`caddy-check`, D-191; if not, `deploy: FAILED: Caddy cannot load ...` and nothing
+changes), runs the migrations, then swaps the containers. Caddy itself starts again only when
+its file (`CADDYFILE`) or `certs/` changed: a second or two without HTTPS. The API is away for a few seconds during the swap (Cloudflare shows its error page;
 the recorder keeps retrying each audio part until it is stored). A push that changes no image (documents only) restarts
 nothing. A failed deploy leaves (or puts back) the running version, writes `deploy: FAILED` and
 emails the alarm.

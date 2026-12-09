@@ -284,6 +284,28 @@ jobs:
           curl $H https://dubdesk.live/api/v1/version | grep -q '"version"'
           curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1/ -H 'Host: dubdesk.live' | grep -qx 308
           docker compose -f deploy/aws/docker-compose.yml ps worker --format '{{.State}}' | grep -qx running
+      - name: With Cloudflare in front, only the zone's own client certificate gets in (D-191)
+        run: |
+          A=deploy/aws; C=$A/certs; W=$(mktemp -d)
+          # Docker made certs/ (owned by root) when Caddy first started.
+          sudo mkdir -p $C && sudo chown "$(id -u):$(id -g)" $C
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=dubdesk.live \
+            -addext "subjectAltName=DNS:dubdesk.live,DNS:www.dubdesk.live" -keyout $C/origin.key -out $C/origin.pem
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=origin-pull-ca \
+            -keyout $W/ca.key -out $C/origin-pull-ca.pem
+          openssl req -newkey rsa:2048 -nodes -subj /CN=cloudflare -keyout $W/client.key -out $W/client.csr
+          printf 'basicConstraints=CA:FALSE\n' > $W/ext.cnf
+          openssl x509 -req -days 1 -in $W/client.csr -CA $C/origin-pull-ca.pem -CAkey $W/ca.key \
+            -CAcreateserial -extfile $W/ext.cnf -out $W/client.pem
+          sed -i "s|^CADDYFILE=.*|CADDYFILE=Caddyfile.cloudflare|; s|^TLS=.*|TLS=/certs/origin.pem /certs/origin.key|" $A/.env
+          $A/compose.sh run --rm -T caddy-check
+          before=$($A/compose.sh ps -q caddy)
+          $A/compose.sh up -d --wait --no-build caddy
+          [ "$($A/compose.sh ps -q caddy)" != "$before" ] || { echo "Caddy was not started again"; exit 1; }
+          H="--resolve dubdesk.live:443:127.0.0.1 -k -fsS"
+          curl $H --cert $W/client.pem --key $W/client.key https://dubdesk.live/health/live
+          curl $H --cert $W/client.pem --key $W/client.key https://dubdesk.live/ | grep -q '<div id="root">'
+          if curl $H https://dubdesk.live/health/live; then echo "answered without the client certificate"; exit 1; fi
       - name: Logs on failure
         if: failure()
         run: docker compose -f deploy/aws/docker-compose.yml logs --no-color --tail 200

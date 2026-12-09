@@ -75,8 +75,8 @@ variable "db_backup_days" {
 }
 
 # Cloudflare's IPv4 ranges (https://www.cloudflare.com/ips-v4, read 2026-11-18; the same list is in
-# deploy/aws/Caddyfile). Only Cloudflare can reach ports 80 and 443. Without Cloudflare in front,
-# set ["0.0.0.0/0"].
+# deploy/aws/Caddyfile.cloudflare). Only Cloudflare can reach ports 80 and 443. Without Cloudflare
+# in front, set ["0.0.0.0/0"].
 variable "web_ingress_cidrs" {
   description = "Addresses allowed to reach ports 80 and 443."
   type        = list(string)
