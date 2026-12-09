@@ -27,13 +27,17 @@ x-caddy: &caddy
     SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
     TLS: ${TLS:-internal}
 
+# RDS over TLS, and only to the real RDS (D-193): its certificate must come from one of Amazon RDS's
+# own root certificates (rds-global-bundle.pem, from AWS) and name DB_HOST, the RDS endpoint.
+x-rds-ca: &rds-ca ./rds-global-bundle.pem:/etc/ssl/rds/global-bundle.pem:ro
+
 x-app-env: &app-env
   APP_ENV: production
-  # RDS; TLS required. The app turns postgresql:// into its own driver's scheme. The API and the
-  # workers sign in as the app's own role, APP_DATABASE_ROLE (D-160): rows only, the audit log only
-  # added to. The RDS master user (DB_USER) is for migrations (the migrate service below), backups
+  # RDS; TLS with the certificate checked (above). The app turns postgresql:// into its own
+  # driver's scheme. The API and the workers sign in as the app's own role, APP_DATABASE_ROLE
+  # (D-160): rows only, the audit log only added to. The RDS master user (DB_USER) is for migrations (the migrate service below), backups
   # and the copy (pgtools) only. Empty APP_DATABASE_ROLE: the master user, as before.
-  DATABASE_URL: postgresql://${APP_DATABASE_ROLE:-${DB_USER:-ccp}}:${APP_ROLE_PASSWORD:-${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}}@${DB_HOST:-db}:${DB_PORT:-5432}/${DB_NAME:-ccp}?sslmode=require
+  DATABASE_URL: postgresql://${APP_DATABASE_ROLE:-${DB_USER:-ccp}}:${APP_ROLE_PASSWORD:-${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}}@${DB_HOST:-db}:${DB_PORT:-5432}/${DB_NAME:-ccp}?sslmode=verify-full&sslrootcert=/etc/ssl/rds/global-bundle.pem
   # The master password stays out of the running containers (env_file would pass it in).
   POSTGRES_PASSWORD: ""
   # Redis's password: deploy.sh makes it once and keeps it in .env (D-192).
@@ -46,6 +50,7 @@ x-app: &app
   image: ccp-backend:${IMAGE_TAG:-latest}
   env_file: .env
   environment: *app-env
+  volumes: [*rds-ca]
   restart: unless-stopped
   logging: *logging
 
@@ -78,7 +83,7 @@ services:
     profiles: [tools]
     environment:
       <<: *app-env
-      MIGRATION_DATABASE_URL: postgresql://${DB_USER:-ccp}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@${DB_HOST:-db}:${DB_PORT:-5432}/${DB_NAME:-ccp}?sslmode=require
+      MIGRATION_DATABASE_URL: postgresql://${DB_USER:-ccp}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@${DB_HOST:-db}:${DB_PORT:-5432}/${DB_NAME:-ccp}?sslmode=verify-full&sslrootcert=/etc/ssl/rds/global-bundle.pem
     command: ["python", "-m", "app.cli", "prepare-deploy"]
     restart: "no"
 
@@ -128,6 +133,11 @@ services:
       REAL_IP_HEADER: X-Real-IP
     networks:
       default: { ipv4_address: 172.30.58.10 }
+    # It faces the internet: only the powers nginx uses to hand its workers to the nginx user
+    # and give them their temp folders; nothing gained through a program it runs.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
     depends_on:
       api: { condition: service_healthy }
     healthcheck:
@@ -146,6 +156,13 @@ services:
     labels:
       ccp.caddy-files: ${CADDY_FILES_SHA:-}
     ports: ["80:80", "443:443"]
+    # It faces the internet: the ports below 1024 and reading certs/ (owned by ccp), nothing else;
+    # writes only to its two volumes and /tmp.
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE, DAC_READ_SEARCH]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: [/tmp]
     volumes:
       - ./${CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro
       - ./certs:/certs:ro
@@ -179,7 +196,9 @@ services:
       PGUSER: ${DB_USER:-ccp}
       PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       PGDATABASE: ${DB_NAME:-ccp}
-      PGSSLMODE: require
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: /etc/ssl/rds/global-bundle.pem
+    volumes: [*rds-ca]
     restart: "no"
     logging: *logging
 

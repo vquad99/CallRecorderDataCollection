@@ -11,6 +11,7 @@ for things that need a person:
 - EXPORTS_FAILED: exports that failed in the last day;
 - ENCRYPTION_KEY_WRONG, SECRET_KEY_CHANGED: this copy's keys do not fit the data it holds (after a
   move to another server or a restore, D-169).
+- ALERT_EMAIL_UNSET: in production, nobody is set to receive these emails;
 - BUCKET_SETTINGS_WRONG, BUCKET_SETTINGS_UNREADABLE: on AWS S3, the recordings bucket's public
   access, HTTPS, encryption, versioning, ACL or lifecycle settings are not as they must be, or the
   server's role may not read them (D-189; core/bucket_check.py).
@@ -161,6 +162,17 @@ def find_problems(db: Session, settings: Settings, checks: dict[str, Any]) -> li
                 1,
                 "Two-step sign-in for admins is switched off (REQUIRE_ADMIN_MFA=false). "
                 "Switch it back on as soon as the problem that needed it is fixed.",
+            )
+        )
+    # Without ALERT_EMAIL nobody is emailed about anything below; it stays optional so the site
+    # can start, but it is never silently missing (security audit 2026-12-08).
+    if settings.app_env == "production" and not (settings.alert_email or "").strip():
+        problems.append(
+            Problem(
+                "ALERT_EMAIL_UNSET",
+                1,
+                "Nobody is emailed when something here goes wrong: ALERT_EMAIL is not set. Set it "
+                "to the people who run the platform (comma-separated) and restart.",
             )
         )
     keys = _keys_problem(db, settings)

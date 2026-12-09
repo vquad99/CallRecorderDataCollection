@@ -90,7 +90,7 @@ jobs:
           npx playwright test
       - name: Dependency vulnerability scan (TA-SEC-09)
         if: ${{ !cancelled() }}
-        run: cd frontend && npm audit --audit-level=high
+        run: cd frontend && npm audit --audit-level=moderate
 
   journeys:
     name: User journeys in a real browser (Option D)

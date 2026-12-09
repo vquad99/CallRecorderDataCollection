@@ -4,6 +4,8 @@
 !.env.example
 *credentials*.csv
 *.pem
+# Amazon RDS's public root certificates (deploy/aws, D-193): no key in it.
+!/deploy/aws/rds-global-bundle.pem
 *.key
 
 # Python

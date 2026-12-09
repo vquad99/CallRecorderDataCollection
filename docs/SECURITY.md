@@ -377,9 +377,9 @@ Still for the owner (as in 9i): switching on the app role and ClamAV.
 The whole code base read across the OWASP areas; no live scan (owner's choice). No Critical or
 High finding. Fixed: seven Low ones (the sixth: whose address a visitor is counted under, and who
 may reach the server behind Cloudflare, D-191; the seventh: Redis's password and network, D-192),
-and three Medium: deploys did not wait for CI (on
-Render, D-187, and on the live AWS server, D-188); nothing checked the client's bucket (D-189);
-the server role in `infra/aws` was wider than the server needs (D-190):
+the small items (the database's certificate checked, and six more, D-193), and three Medium:
+deploys did not wait for CI (on Render, D-187, and on the live AWS server, D-188); nothing checked
+the client's bucket (D-189); the server role in `infra/aws` was wider than the server needs (D-190):
 
 | Rule | Where it is kept | Test |
 |---|---|---|
@@ -389,6 +389,8 @@ the server role in `infra/aws` was wider than the server needs (D-190):
 | The AWS server's role (`infra/aws`) holds Session Manager only, figures only under `CCP`, log lines only in its two log groups: no AWS managed policy, no Parameter Store (D-190) | `infra/aws/main.tf` `session_manager`, `logs_and_figures` | tests/test_aws_server_role.py |
 | The live site counts a visitor under the connection's own address (no proxy trusted); behind Cloudflare, only Cloudflare with the zone's own client certificate gets a page; Caddy's file is checked before a deploy and Caddy restarts when it changes (D-191) | `deploy/aws/Caddyfile`, `Caddyfile.cloudflare`, `compose.sh`, `deploy.sh` (`caddy-check`) | tests/test_caddy_front.py; CI aws-stack |
 | Redis on the AWS server asks for a password and is on its own internal network with api and the workers only; web and Caddy cannot reach it (D-192) | `deploy/aws/docker-compose.yml` (`queue`, `requirepass`), `deploy.sh` `redis_password` | tests/test_aws_redis.py; CI aws-stack |
+| The API, the workers, migrations and pgtools take only a database certificate from Amazon RDS's own roots that names `DB_HOST` (`verify-full`); the Render copy only requires TLS (D-193) | `deploy/aws/docker-compose.yml` (`x-rds-ca`), `deploy/aws/rds-global-bundle.pem`, `copy_database.sh` | tests/test_aws_rds_tls.py, tests/test_aws_copy_database.py |
+| In production, an empty `ALERT_EMAIL` is reported (`ALERT_EMAIL_UNSET`); `ADMIN_PASSWORD` is hidden in logs; web and Caddy keep only the Linux powers they use, Caddy's files read-only; every deploy makes `.env` mode 600; `npm audit` fails on moderate findings; Render's password stays off command lines in the copy (D-193) | `operations/service.py`, `core/config.py` `secret_values`, `deploy/aws/docker-compose.yml`, `deploy.sh` `env_private`, `ci.yml`, `copy_database.sh` | tests/test_security_review_7.py, tests/test_aws_copy_database.py |
 | A moderator moved to another role no longer keeps their participants or sees their bank details whole | `users/service.py` `set_roles`, `participants/service.py` `is_their_moderator` | tests/test_participant_payment.py |
 | A PDF is read as a reader reads it: object streams opened (one Flate coding), no object hidden in another stream's data, no opening other files or media | `core/filecheck.py` | tests/test_security_review_6.py |
 | A JPEG ends where its segments end: nothing after it but padding or another whole picture | `core/filecheck.py` `_check_jpeg` | same |

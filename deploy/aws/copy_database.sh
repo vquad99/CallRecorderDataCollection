@@ -31,11 +31,23 @@ FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename
 \gexec
 SQL
 
+# Render's password reaches libpq in PGPASSWORD, for the one command that talks to Render, and
+# never stands on a command line (anyone on the server sees those in `ps`; security audit
+# 2026-12-08). Inside the container the shell splits the URL; sed reads it from a pipe. Render's
+# passwords are letters and digits (no %-escapes to undo). pgtools checks RDS's certificate against
+# Amazon RDS's roots (D-193); Render's is not one of them, so the commands that talk to Render
+# drop that file and only require TLS, as before (libpq checks against any root file it is given).
+SPLIT_URL='RENDER_PASSWORD=$(printf %s "$RENDER_DB_URL" | sed -E "s|^[a-z]+://[^:@/]*:([^@/]*)@.*|\1|")
+RENDER_DB_URL=$(printf %s "$RENDER_DB_URL" | sed -E "s|^([a-z]+://[^:@/]*):[^@/]*@|\1@|")
+case "$RENDER_PASSWORD" in *://*|"") echo "copy: RENDER_DB_URL holds no password" >&2; exit 1 ;; esac
+'
+
 compare() {
   local dir
   dir="$(mktemp -d)"
-  compose run --rm -T -e RENDER_DB_URL -e PGOPTIONS pgtools \
-    sh -c 'exec psql -X -At -F" " -v ON_ERROR_STOP=1 --dbname="$RENDER_DB_URL"' <<<"$COMPARE_SQL" > "$dir/render"
+  compose run --rm -T -e RENDER_DB_URL -e PGOPTIONS pgtools sh -c "$SPLIT_URL"'
+    export PGPASSWORD="$RENDER_PASSWORD" PGSSLMODE=require; unset PGSSLROOTCERT
+    exec psql -X -At -F" " -v ON_ERROR_STOP=1 --dbname="$RENDER_DB_URL"' <<<"$COMPARE_SQL" > "$dir/render"
   compose run --rm -T -e PGOPTIONS pgtools \
     psql -X -At -F" " -v ON_ERROR_STOP=1 <<<"$COMPARE_SQL" > "$dir/rds"
   if [ -s "$dir/render" ] && cmp -s "$dir/render" "$dir/rds"; then
@@ -56,9 +68,9 @@ compose stop api worker exports-worker web 2>/dev/null || true
 echo "copy: clearing the RDS database"
 compose run --rm -T pgtools psql -X -q -v ON_ERROR_STOP=1 -c 'DROP OWNED BY CURRENT_USER'
 echo "copy: Render -> RDS (pg_dump | pg_restore, both over TLS)"
-compose run --rm -T -e RENDER_DB_URL pgtools sh -c 'set -eo pipefail
-  pg_dump --dbname="$RENDER_DB_URL" --format=custom --no-owner --no-privileges \
-    | pg_restore --dbname="$PGDATABASE" --no-owner --no-privileges --exit-on-error'
+compose run --rm -T -e RENDER_DB_URL pgtools sh -c "$SPLIT_URL"'set -eo pipefail
+  env -u PGSSLROOTCERT PGSSLMODE=require PGPASSWORD="$RENDER_PASSWORD" pg_dump --dbname="$RENDER_DB_URL" --format=custom --no-owner \
+    --no-privileges | pg_restore --dbname="$PGDATABASE" --no-owner --no-privileges --exit-on-error'
 compare
 # The copied tables are new: the app's database role gets its rights on them again (D-160).
 echo "copy: migrations and the app role's grants (prepare-deploy)"

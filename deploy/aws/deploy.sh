@@ -78,6 +78,17 @@ redis_password() {
   say "made a password for Redis (kept in deploy/aws/.env)"
 }
 
+# The secrets in .env: readable by ccp (and root) only (DEPLOYMENT_AWS.md 6). A file copied in
+# with other rights is put right at the next deploy (security audit 2026-12-08).
+env_private() {
+  [ "$(stat -c %a "$AWS_DIR/.env")" != 600 ] || return 0
+  if chmod 600 "$AWS_DIR/.env"; then
+    say "deploy/aws/.env could be read by others; it is mode 600 now"
+  else
+    say "WARNING: deploy/aws/.env can be read by others and is not ours to change: chmod 600 it"
+  fi
+}
+
 # One deploy (or database copy or restore) at a time. The timer gives up at once; by hand, wait.
 lock() {
   [ -z "${CCP_DEPLOY_LOCKED:-}" ] || return 0
@@ -92,6 +103,7 @@ lock() {
 
 checks() {
   test -f "$AWS_DIR/.env" || fail "deploy/aws/.env is missing (copy env.example)"
+  env_private
   if ! grep -q '^DB_HOST=.' "$AWS_DIR/.env" && [ "${CI:-}" != true ] && [ "${LOCAL_DB:-}" != 1 ]; then
     fail "DB_HOST is empty in deploy/aws/.env; the stand-in database is for CI and trials (LOCAL_DB=1)"
   fi

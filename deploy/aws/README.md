@@ -13,6 +13,7 @@ with Docker Compose. The database is RDS and the files are in S3. The AWS resour
 | `Caddyfile` | HTTPS when visitors reach the server straight (dubdesk.live): Let's Encrypt; the visitor's address is the connection's own, no proxy trusted (D-191) |
 | `Caddyfile.cloudflare` | HTTPS behind Cloudflare (`CADDYFILE` in `.env`): the Origin Certificate; only Cloudflare with this zone's client certificate gets in; the visitor's address from Cloudflare only |
 | `env.example` | every setting, with where its value comes from; copy to `.env` on the server |
+| `rds-global-bundle.pem` | Amazon RDS's root certificates (AWS's global bundle): the app, migrations and pgtools take only an RDS certificate from them that names `DB_HOST` (D-193) |
 | `bootstrap.sh` | one-time server set-up (Terraform's user data runs it; then `sudo ccp-bootstrap`) |
 | `deploy.sh` | build, migrate, start; `--if-changed` (timer: only once CI passed on the commit, D-188), `rollback [TAG]`, `status`; the first deploy makes the app role's password |
 | `ci_result.py` | whether GitHub's CI passed on a commit (the timer asks it; standard library only) |

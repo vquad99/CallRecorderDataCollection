@@ -240,6 +240,10 @@ Fill it in; every line says where its value comes from:
   is kept out of the running containers.
 - Leave `REDIS_PASSWORD` empty: the first deploy writes a random one into `.env` (D-192). Redis
   asks for it, and only api and the workers can reach Redis (its own internal network, `queue`).
+- `DB_HOST` must be the RDS endpoint's name exactly as Terraform gives it, never an IP address:
+  the app, migrations and backups check that RDS's certificate names it and comes from Amazon
+  RDS's own roots (`deploy/aws/rds-global-bundle.pem`, D-193). Every deploy keeps `.env` at mode
+  600.
 - From Render (`ccp-api` > Environment): `SECRET_KEY`, `DATA_ENCRYPTION_KEY` (both must be the
   same as on Render), `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `EMAIL_FROM`, the four
   `TXCONTACT_*` logins.

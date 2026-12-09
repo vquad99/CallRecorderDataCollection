@@ -7,6 +7,7 @@ values, so an invalid configuration stops startup with a readable message.
 
 from __future__ import annotations
 
+import os
 from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
@@ -379,6 +380,11 @@ class Settings(BaseSettings):
             redis_password = make_url(self.redis_url.get_secret_value()).password
             if redis_password:
                 values.append(str(redis_password))
+        # The first Super Admin's password: read by `app.cli create-admin` from the environment,
+        # not a setting, and on Render it stays set (security audit 2026-12-08).
+        admin_password = os.environ.get("ADMIN_PASSWORD", "")
+        if admin_password:
+            values.append(admin_password)
         return [v for v in values if len(v) >= 4]
 
 
