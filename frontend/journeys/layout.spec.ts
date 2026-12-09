@@ -19,6 +19,8 @@ const PAGES = [
   "/admin/users",
   "/admin/audit",
   "/admin/settings",
+  "/guide",
+  "/practice",
 ];
 const PROJECT_TABS = ["", "/progress", "/team", "/participants", "/tasks", "/audio", "/rules"];
 

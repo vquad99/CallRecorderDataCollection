@@ -107,6 +107,17 @@ export const routes: RouteObject[] = [
             ...titled("My account"),
             element: page(() => import("../features/account/AccountPage"), "AccountPage"),
           },
+          // Everyone reads the guide for their role and practises it on sample data (D-197, D-198).
+          {
+            path: "guide",
+            ...titled("Guide"),
+            element: page(() => import("../features/guide/GuidePage"), "GuidePage"),
+          },
+          {
+            path: "practice",
+            ...titled("Practice"),
+            element: page(() => import("../features/practice/PracticePage"), "PracticePage"),
+          },
           // Everyone who signs in may check their camera and microphone (D-180).
           {
             path: "device-check",

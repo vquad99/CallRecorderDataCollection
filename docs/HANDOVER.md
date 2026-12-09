@@ -186,6 +186,20 @@ invitation email.
 5. Disable the test accounts.
 6. The new team starts from `README.md` (local setup and checks) and this file.
 
+### Keeping the Guide and Practice current
+
+The in-app **Guide** (D-197) and **Practice** (D-198) show the platform as it is, so a change
+people see is not done until both follow it:
+
+1. Change `docs/USER_GUIDE.md`, then run `npm run guide:sync` in `frontend/` (a test fails
+   while the in-app copy differs). A new `##` heading also gets its roles in
+   `frontend/src/features/guide/sections.ts` (a test fails until it has them).
+2. A new or changed server rule, message or screen that Practice uses: change the practice
+   answers (`frontend/src/features/practice/backend.ts`) and sample data (`world.ts`) to match;
+   `backend.test.ts` and the `practice.spec.ts` journey show what still works.
+3. A screen shown in the guide's pictures changed: run `npm run guide:screenshots` (it needs no
+   backend), look at the pictures in `frontend/public/guide/`, and commit them.
+
 ## Other documents
 
 | File | What it holds |

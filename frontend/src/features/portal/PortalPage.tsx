@@ -19,6 +19,7 @@ import { useResource } from "../../hooks/useResource";
 import { day } from "../../lib/format";
 import { CONSENT_ANSWER, labelFor, MODE_LABELS } from "../../lib/labels";
 import { DeviceCheck } from "../devicecheck/DeviceCheck";
+import { PracticeBarSlot } from "../practice/PracticeBarSlot";
 import { languageLabel } from "../projects/choices";
 import "./portal.css";
 import { DataTable } from "../../components/DataTable";
@@ -256,6 +257,7 @@ export function PortalPage() {
   );
   return (
     <div className="portal">
+      <PracticeBarSlot />
       <header className="portal__bar">
         <span className="brand">
           <BrandMark />

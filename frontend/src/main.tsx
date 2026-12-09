@@ -6,6 +6,7 @@ import { routes } from "./app/routes";
 import { reloadOnce } from "./app/staleBuild";
 import { AuthProvider } from "./auth/AuthContext";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { endPractice, practiceRole } from "./features/practice/mode";
 import { watchInstallOffer } from "./pwa/install";
 import "@fontsource/roboto/latin-400.css";
 import "@fontsource/roboto/latin-500.css";
@@ -33,12 +34,27 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
 const root = document.getElementById("root");
 if (!root) throw new Error("Root element #root is missing from index.html");
 
-createRoot(root).render(
-  <StrictMode>
-    <ErrorBoundary>
-      <AuthProvider>
-        <RouterProvider router={createBrowserRouter(routes)} />
-      </AuthProvider>
-    </ErrorBoundary>
-  </StrictMode>,
-);
+const show = () =>
+  createRoot(root).render(
+    <StrictMode>
+      <ErrorBoundary>
+        <AuthProvider>
+          <RouterProvider router={createBrowserRouter(routes)} />
+        </AuthProvider>
+      </ErrorBoundary>
+    </StrictMode>,
+  );
+
+// Practice mode (D-198): its answers replace the server before the first request. If they cannot
+// load, practice ends and the real platform loads: a page is never half practice.
+const practising = practiceRole();
+if (practising) {
+  import("./features/practice/install")
+    .then((m) => {
+      m.installPractice(practising);
+      show();
+    })
+    .catch(() => endPractice());
+} else {
+  show();
+}

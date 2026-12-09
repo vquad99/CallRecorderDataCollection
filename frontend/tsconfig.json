@@ -22,8 +22,10 @@
     "src",
     "e2e",
     "journeys",
+    "guide-shots",
     "vite.config.ts",
     "playwright.config.ts",
-    "playwright.journeys.config.ts"
+    "playwright.journeys.config.ts",
+    "playwright.guide.config.ts"
   ]
 }

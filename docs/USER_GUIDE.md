@@ -17,12 +17,12 @@ Dates and times are in India time, written the Indian way, for example 17 Nov 20
 
 | Role | What they do | Menu they see |
 |---|---|---|
-| Super Admin | Everything: users, projects, settings | Dashboard, Projects, Tasks, Phone calls, Participants, Camera and mic, Users, Settings, Payments, Audit log, System status |
-| Project Admin | Runs projects they belong to: participants, tasks, who records, who checks, downloads, payments | Dashboard, Projects, Tasks, Phone calls, Participants, Camera and mic, Payments, Audit log |
-| Moderator | Adds their own participants, makes tasks from them, and records conversations on their tasks | Dashboard, Projects, Tasks, Phone calls, Participants, Camera and mic |
-| QC Executive | Listens to recordings and approves or rejects them | Dashboard, Projects, Tasks, Camera and mic |
-| SQC | Checks a random share of the recordings QC passed, and approves or rejects them | Dashboard, Projects, Tasks, Camera and mic |
-| Client Viewer | Sees the progress of their projects | Dashboard, Projects, Camera and mic |
+| Super Admin | Everything: users, projects, settings | Dashboard, Projects, Tasks, Phone calls, Participants, Camera and mic, Users, Settings, Payments, Audit log, System status, Guide, Practice |
+| Project Admin | Runs projects they belong to: participants, tasks, who records, who checks, downloads, payments | Dashboard, Projects, Tasks, Phone calls, Participants, Camera and mic, Payments, Audit log, Guide, Practice |
+| Moderator | Adds their own participants, makes tasks from them, and records conversations on their tasks | Dashboard, Projects, Tasks, Phone calls, Participants, Camera and mic, Guide, Practice |
+| QC Executive | Listens to recordings and approves or rejects them | Dashboard, Projects, Tasks, Camera and mic, Guide, Practice |
+| SQC | Checks a random share of the recordings QC passed, and approves or rejects them | Dashboard, Projects, Tasks, Camera and mic, Guide, Practice |
+| Client Viewer | Sees the progress of their projects | Dashboard, Projects, Camera and mic, Guide, Practice |
 | Participant | The person being recorded; has no login, uses a private link | (their own private page, with the camera and microphone check) |
 
 People only see projects they have been added to. The Super Admin sees every project.
@@ -150,9 +150,43 @@ its picture. **Stop test** turns it off. If access is taken away or the device i
 a test, the test stops and says so. When a test cannot start, the page says why: blocked, none
 found on this device, or in use by another app. Nothing is recorded or sent.
 
+### Guide and Practice
+
+**Help** in the side menu (every role) has two pages.
+
+**Guide** is this guide inside the platform, with only the parts for your role. If you may read
+more than one role's guide, click a role's name at the top: admins read every role's guide;
+moderators, QC Executives and SQCs also the participant's, to help participants. **Find in
+guide** keeps only the parts with every word you type. **Contents** lists the parts: click one to
+go to it. On the Moderator, QC Executive, SQC and Participant guides, **Try it in Practice** opens
+Practice for that role. The pictures in this guide were taken in Practice, with sample data.
+
+**Practice** lets you try a role's real screens on a sample project (**Practice project (sample
+data)**), and nothing is saved. Admins may practise as **Moderator**, **QC Executive**, **SQC** or
+**Participant**; everyone else as their own role and as **Participant**. Click **Practise as
+Moderator** (or another role).
+
+- A bar at the top says **Practice as Moderator: sample data, nothing is saved or sent.** The
+  buttons work as in real work, on sample people, tasks and recordings. No real data is read or
+  changed, no phone rings and no email goes out.
+- Phone calls are pretend: after **Start call**, click **A answered – call B** and **B answered –
+  start recording** yourself. **Listen** plays a sample recording, not your own voice.
+- A few actions, such as downloads and emailing a link, say **This is not available in practice.
+  Nothing was sent.**
+- Practice is on in that browser tab only. Reloading the page starts it again from the start.
+  **Exit practice** (in the bar, or at the top right where **Sign out** usually is) brings back
+  your real work.
+
 ---
 
 ## 3. How a recording moves through the platform
+
+```mermaid
+flowchart LR
+  A[Draft] -->|Moderator chosen| B[Assigned] -->|Start session| C[In progress]
+  C -->|Recording saved| D[Recorded] -->|Send to QC| E[Audio QC]
+  E -->|Pass| F["SQC check (only if picked)"] -->|Approve| G[Approved]
+```
 
 | Step | Task status | Who | What happens |
 |---|---|---|---|
@@ -945,6 +979,8 @@ participant** ends with **An admin approves them before a task.** and their row 
 for approval** until then; on **New task** they are greyed out (**waiting for an admin's
 approval**).
 
+![Your tasks: each task's code, project, recording type, status and priority.](../frontend/public/guide/moderator-tasks.png)
+
 1. Open **Tasks** and click your task.
 2. Click **Start session** (the highlighted box near the top).
 3. Consent is taken automatically from each participant's own consent form: you do not tick it.
@@ -966,6 +1002,11 @@ approval**).
    shows **Saved**. The **Consent form** row of the **Participants** table (right of the page)
    has both forms: click a file's name to open it; its camera icon takes a new photo of a form.
    You cannot see their address proof once it is saved, or replace it: ask a project admin.
+
+   ![The Photos before recording card: each person's signed consent form and address proof, Saved or Photo needed.](../frontend/public/guide/moderator-photos.png)
+
+   ![The camera window on page 1 of 2 of a consent form, after Take photo.](../frontend/public/guide/moderator-camera.png)
+
 4. Click **Open the recorder** (in the same highlighted box). The recorder shows the steps
    **Microphone**, **Sound check**, **Record**, **Save**, **Done**; **Back to the task** is above
    them. It records at 16000 Hz (the project's rate).
@@ -1081,6 +1122,9 @@ yet? The call card says **Ask your admin to save your phone seat password.**
    with one button at a time; if the call could not be placed, the card says why.
 4. When A answers, click **A answered – call B**: the phone system rings B into the same call. If
    B does not answer, click **Ring B again** (3 times at most in one call).
+
+   ![On the call: A has answered and B is ringing. The Reminders note is under the buttons.](../frontend/public/guide/moderator-call.png)
+
 5. When B answers, click **B answered – start recording**. The recording starts now.
 6. Stay on the call, **muted**, and listen. If the line is poor (noise, echo, breaking up), tell
    them, then click **Cancel this call** and choose the **Reason** **Poor line quality**.
@@ -1143,6 +1187,8 @@ in the project's metadata export) carries the same history in its **call** secti
 ---
 
 ## 8. QC Executive: checking a recording
+
+![A recording waiting for QC: the Audio quality card, then the QC checklist with Pass, Send back for consent and Reject.](../frontend/public/guide/qc-checklist.png)
 
 1. Open **Tasks** (set **Status: Audio QC** to see only waiting work), or your **Dashboard**.
 2. Open the task. The **Audio quality** card shows the automatic check: overall **Passed**,
@@ -1214,6 +1260,8 @@ it was picked at random for the SQC check. Listen, then approve or reject it.** 
 then **Approve**, or **Reject** (it asks for a **Reason** and a **Comment**). After **Approve** the
 task is **Approved** and ready to download; **Reject** makes it **Rejected** (final), as at QC.
 The QC Executive who passed the recording, and anyone who recorded it, cannot also check it.
+
+![The SQC check card: Listen, then Approve or Reject.](../frontend/public/guide/sqc-check.png)
 
 The SQC role is given on **Users** (code `SQC`), and the person is added to the project's
 **Team**. Admins are not SQC people: a Super Admin or Project Admin does not approve at this step.
@@ -1412,6 +1460,8 @@ The participant opens the link from the consent email. No login is needed. The p
   the staff page (section 2, **Check your camera and microphone**). Nothing is recorded or sent.
 
 The link works for 30 days. If it stops working, the project team sends a new one.
+
+![A participant's private page: their details, minutes, consent form and sessions.](../frontend/public/guide/participant-page.png)
 
 ---
 

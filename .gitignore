@@ -26,3 +26,5 @@ frontend/test-results/
 *.wav
 *.flac
 *.mp3
+# except Practice's sample (D-198): made-up synthetic speech, no real person's voice
+!frontend/public/practice/sample-conversation.wav

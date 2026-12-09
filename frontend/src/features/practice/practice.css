@@ -1,0 +1,46 @@
+/* The Practice page (D-198): how it works, then one card per role to practise. */
+.practice-how__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.practice-how__list li {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  line-height: 1.5;
+}
+.practice-how__list .icon {
+  flex: none;
+  margin-top: 3px;
+}
+.practice-roles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--space-4);
+}
+.practice-role {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.practice-role--asked {
+  border-color: var(--primary);
+  box-shadow: var(--focus-ring);
+}
+.practice-role__title {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.practice-role__tries {
+  flex: 1;
+  margin: 0;
+  padding-left: 1.2em;
+  line-height: 1.55;
+}
+.practice-role .actions {
+  margin-top: var(--space-2);
+}

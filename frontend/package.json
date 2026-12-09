@@ -16,7 +16,9 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "e2e": "playwright test",
-    "journeys": "playwright test --config playwright.journeys.config.ts"
+    "journeys": "playwright test --config playwright.journeys.config.ts",
+    "guide:sync": "node scripts/sync-guide.mjs",
+    "guide:screenshots": "playwright test --config playwright.guide.config.ts"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "5.3.0",

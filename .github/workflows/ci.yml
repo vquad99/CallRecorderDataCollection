@@ -227,6 +227,12 @@ jobs:
           grep -qi "media-src 'self' https://\*.wasabisys.com" /tmp/asset.txt
           curl -fsS -D /tmp/page.txt -o /dev/null http://127.0.0.1:8080/tasks
           grep -qi '^cache-control: no-cache' /tmp/page.txt
+          # The in-app guide's text (D-197): its type, compressed, always checked again.
+          curl -fsS -D /tmp/guide.txt -o /dev/null -H 'Accept-Encoding: gzip' http://127.0.0.1:8080/guide/user-guide.md
+          cat /tmp/guide.txt
+          grep -qi '^content-type: text/markdown; charset=utf-8' /tmp/guide.txt
+          grep -qi '^content-encoding: gzip' /tmp/guide.txt
+          grep -qi '^cache-control: no-cache' /tmp/guide.txt
       - name: Data survives a database restart
         run: |
           C="docker compose --env-file .env -f infra/docker-compose.yml"

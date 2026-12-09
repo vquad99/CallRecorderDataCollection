@@ -21,6 +21,55 @@ export function runCode(info: TestInfo): string {
   return `${browser}${(Date.now() % 1e9).toString(36).toUpperCase()}${info.workerIndex}`;
 }
 
+/** The camera shows a signed paper on a desk: a page drawn on a canvas, through the real camera
+ * window (photo, PDF, upload). The browsers' own pretend camera is not used for photos: Edge's
+ * sometimes stops opening after it was closed (seen 2026-12-09, D-198), and the guide's pictures
+ * show a paper rather than its moving test pattern. */
+export async function paperCamera(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const own = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (asked) => {
+      if (!asked?.video) return own(asked);
+      const canvas = document.createElement("canvas");
+      canvas.width = 1280;
+      canvas.height = 720;
+      const draw = () => {
+        const g = canvas.getContext("2d");
+        if (!g) return;
+        g.fillStyle = "#7a6a58";
+        g.fillRect(0, 0, 1280, 720);
+        g.fillStyle = "#fdfdfb";
+        g.fillRect(420, 30, 440, 660);
+        g.fillStyle = "#1f2937";
+        g.font = "bold 28px sans-serif";
+        g.fillText("CONSENT FORM", 460, 95);
+        g.font = "17px sans-serif";
+        g.fillText("Page 1 of 2", 460, 128);
+        g.fillStyle = "#a3a9b3";
+        for (let y = 170; y < 560; y += 30) g.fillRect(460, y, 360 - ((y / 30) % 3) * 45, 8);
+        g.strokeStyle = "#1e3a8a";
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(470, 630);
+        g.bezierCurveTo(510, 585, 550, 660, 590, 615);
+        g.bezierCurveTo(620, 590, 645, 650, 690, 610);
+        g.stroke();
+      };
+      draw();
+      const stream = canvas.captureStream(5);
+      const timer = window.setInterval(draw, 200);
+      for (const track of stream.getTracks()) {
+        const stop = track.stop.bind(track);
+        track.stop = () => {
+          window.clearInterval(timer);
+          stop();
+        };
+      }
+      return stream;
+    };
+  });
+}
+
 export function requireSetup(): void {
   expect(SEEDED_PASSWORD, "E2E_ADMIN_PASSWORD must be set").not.toBe("");
   expect(OUTBOX, "E2E_OUTBOX must be set").not.toBe("");

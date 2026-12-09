@@ -81,6 +81,8 @@ const MENU: Record<string, string[]> = {
     "Payments",
     "Audit log",
     "System status",
+    "Guide",
+    "Practice",
   ],
   "Project Admin": [
     "Dashboard",
@@ -91,11 +93,21 @@ const MENU: Record<string, string[]> = {
     "Camera and mic",
     "Payments",
     "Audit log",
+    "Guide",
+    "Practice",
   ],
-  // D-180: every role checks its camera and microphone.
-  Moderator: ["Dashboard", "Projects", "Tasks", "Phone calls", "Camera and mic"],
-  "QC Executive": ["Dashboard", "Projects", "Tasks", "Camera and mic"],
-  "Client Viewer": ["Dashboard", "Projects", "Camera and mic"],
+  // D-180: every role checks its camera and microphone; D-197, D-198: everyone has the Guide and Practice.
+  Moderator: [
+    "Dashboard",
+    "Projects",
+    "Tasks",
+    "Phone calls",
+    "Camera and mic",
+    "Guide",
+    "Practice",
+  ],
+  "QC Executive": ["Dashboard", "Projects", "Tasks", "Camera and mic", "Guide", "Practice"],
+  "Client Viewer": ["Dashboard", "Projects", "Camera and mic", "Guide", "Practice"],
 };
 
 const HEADING: Record<string, string> = {

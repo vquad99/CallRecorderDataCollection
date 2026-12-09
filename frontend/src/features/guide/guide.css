@@ -1,0 +1,330 @@
+/* The in-app guide (D-197): the contents beside the text on a wide screen, staying in view; folded
+   under "Contents" at the top on a phone. The text in a white panel of about 72 characters to the
+   line, headings in clear steps, tables in a box of their own that scrolls sideways when needed. */
+
+/* Bold in the guide is Roboto's own bold, under a name of its own: the application loads Roboto 400
+   and 500 only, and a 700 added to "Roboto" itself would change every title of weight 600. */
+@font-face {
+  font-family: "Guide Roboto";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../../../node_modules/@fontsource/roboto/files/roboto-latin-700-normal.woff2")
+    format("woff2");
+}
+
+/* The search and the Practice link on one row, under the role tabs; how many sections match under
+   it (nothing, and no room, without a search). */
+.guide__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+}
+.guide__find {
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+.guide__find .field {
+  margin-bottom: 0;
+}
+.guide__count {
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.guide__count:empty {
+  margin: 0;
+}
+
+/* ---------- Contents beside the text ---------- */
+.guide__layout {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-6);
+}
+.guide__toc,
+.guide__text {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(16 24 40 / 0.05);
+}
+.guide__toc {
+  position: sticky;
+  top: calc(var(--topbar-h) + var(--space-4));
+  max-height: calc(100vh - var(--topbar-h) - 2 * var(--space-4));
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-2);
+}
+.guide__toc > summary {
+  display: none;
+}
+.guide__toc ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.guide__toc ol ol {
+  margin: 2px 0 var(--space-2) var(--space-3);
+  padding-left: var(--space-2);
+  border-left: 1px solid var(--border);
+}
+.guide__toc a {
+  display: block;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.guide__toc ol ol a {
+  color: var(--text-2);
+  font-weight: 400;
+}
+.guide__toc a:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+  text-decoration: none;
+}
+
+/* ---------- The text ---------- */
+.guide__text {
+  max-width: calc(72ch + 2 * var(--space-6));
+  padding: var(--space-6);
+  color: var(--text);
+  font-size: 0.9375rem;
+  line-height: 1.65;
+}
+.guide__intro + .guide__section,
+.guide__section + .guide__section {
+  margin-top: var(--space-6);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--border);
+}
+.guide__sub {
+  margin-top: var(--space-6);
+}
+
+.guide-md :is(h2, h3, h4) {
+  color: var(--k-900);
+  font-weight: 500;
+  line-height: 1.3;
+  scroll-margin-top: calc(var(--topbar-h) + var(--space-4));
+}
+.guide-md h2 {
+  margin: 0 0 var(--space-4);
+  font-size: 1.25rem;
+}
+.guide-md h3 {
+  margin: 0 0 var(--space-3);
+  font-size: 1.0625rem;
+}
+.guide-md h4 {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: 0.9375rem;
+}
+.guide-md p {
+  margin: 0 0 var(--space-3);
+}
+.guide-md :is(ul, ol) {
+  margin: 0 0 var(--space-3);
+  padding-left: 1.5em;
+}
+.guide-md li {
+  margin-bottom: var(--space-1);
+}
+.guide-md li > :is(ul, ol) {
+  margin: var(--space-1) 0 0;
+}
+.guide-md li > p {
+  margin-bottom: var(--space-2);
+}
+.guide-md li::marker {
+  color: var(--text-2);
+}
+.guide-md strong {
+  color: var(--k-900);
+  font-family: "Guide Roboto", var(--font-sans);
+  font-weight: 700;
+}
+.guide-md a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.guide-md hr {
+  margin: var(--space-6) 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.guide-md blockquote {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-left: 3px solid var(--primary);
+  background: var(--primary-soft);
+}
+.guide-md pre {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3);
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.guide-md pre code {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: inherit;
+  white-space: pre;
+}
+
+/* A table in a box of its own (sections elsewhere run tables edge to edge), rows in bands. */
+.guide .guide-md .table-wrap {
+  margin: 0 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.guide-md .table {
+  line-height: 1.5;
+}
+.guide-md .table :is(th, td) {
+  vertical-align: top;
+}
+/* The guide's cells are sentences: they wrap, also on a phone (the app's data tables keep one line
+   there). A table of three columns or more keeps room for each and scrolls sideways instead. */
+.guide-md .table td {
+  white-space: normal;
+}
+.guide-md .table:has(thead th:nth-child(3)) {
+  min-width: 34rem;
+}
+.guide-md .table tbody tr:nth-child(even) {
+  background: var(--page-bg);
+}
+.guide-md .table tbody tr:hover {
+  background: var(--surface-hover);
+}
+.guide-md .md__center {
+  text-align: center;
+}
+.guide-md .md__right {
+  text-align: right;
+}
+
+/* Screenshots: as wide as the text at most, framed, the words under them. */
+.guide-md img {
+  max-width: 100%;
+  height: auto;
+}
+.guide-md figure {
+  margin: 0 0 var(--space-4);
+}
+.guide-md figure img {
+  display: block;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.guide-md figcaption {
+  margin-top: var(--space-2);
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+/* A flowchart: its boxes in order, an arrow before each with its words over it; the row wraps. */
+.guide-md .md__flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) 0;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+.guide-md .md__flow-step {
+  display: flex;
+  align-items: flex-end;
+  margin: 0;
+}
+.guide-md .md__flow-arrow {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 36px;
+  max-width: 9rem;
+  padding: 0 var(--space-1);
+  color: var(--muted);
+}
+.guide-md .md__flow-edge {
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  text-align: center;
+}
+.guide-md .md__flow-line {
+  font-size: 1.125rem;
+  line-height: 32px;
+}
+.guide-md .md__flow-box {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 4px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--primary-soft);
+  color: var(--k-900);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+/* ---------- A phone or a narrow window: the contents fold at the top ---------- */
+@media (max-width: 900px) {
+  .guide__layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+  .guide__toc {
+    position: static;
+    max-height: none;
+    padding: 0;
+  }
+  .guide__toc > summary {
+    display: list-item;
+    padding: 10px var(--space-4);
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .guide__toc[open] > summary {
+    border-bottom: 1px solid var(--border);
+  }
+  .guide__toc > nav {
+    padding: var(--space-2);
+  }
+  .guide__text {
+    max-width: none;
+    padding: var(--space-4);
+  }
+}
+
+@media print {
+  .guide__roles,
+  .guide__tools,
+  .guide__toc {
+    display: none;
+  }
+  .guide__layout {
+    display: block;
+  }
+  .guide__text {
+    max-width: none;
+    border: 0;
+    box-shadow: none;
+  }
+}

@@ -14,6 +14,8 @@ import { useAuth } from "../auth/AuthContext";
 import { IdleWarning } from "../auth/IdleWarning";
 import { BrandMark, Icon, type IconName } from "../components/Icon";
 import { PhoneLineProvider, PhoneLineStatus } from "../features/phoneline/PhoneLine";
+import { endPractice, practiceRole } from "../features/practice/mode";
+import { PracticeBarSlot } from "../features/practice/PracticeBarSlot";
 import { PRODUCT } from "../hooks/usePageTitle";
 
 import { LoginArt } from "../components/Art";
@@ -58,6 +60,14 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
     title: "System",
     items: [
       { to: "/status", label: "System status", permission: "settings.manage", icon: "status" },
+    ],
+  },
+  {
+    // How to use the platform in one's role, and trying it on sample data (D-197, D-198).
+    title: "Help",
+    items: [
+      { to: "/guide", label: "Guide", permission: null, icon: "fileText" },
+      { to: "/practice", label: "Practice", permission: null, icon: "play" },
     ],
   },
 ];
@@ -172,7 +182,14 @@ export function AppShell() {
     ),
   })).filter((g) => g.items.length > 0);
   const closeMenu = () => setMenuOpenOn(null);
+  // In practice there is no session to end: leaving is ending practice (D-198).
+  const practising = practiceRole() !== null;
+  const leave = practising ? "Exit practice" : "Sign out";
   const signOutNow = () => {
+    if (practising) {
+      endPractice();
+      return;
+    }
     setSignOutFailedFor(null);
     void signOut().then(
       () => navigate("/login"),
@@ -215,9 +232,9 @@ export function AppShell() {
                 </span>
               </span>
             </NavLink>
-            <button type="button" className="topbar__signout" title="Sign out" onClick={signOutNow}>
+            <button type="button" className="topbar__signout" title={leave} onClick={signOutNow}>
               <Icon name="logout" size={16} />
-              <span className="topbar__signout-words">Sign out</span>
+              <span className="topbar__signout-words">{leave}</span>
             </button>
           </div>
         </header>
@@ -263,6 +280,7 @@ export function AppShell() {
           />
         ) : null}
         <div className="shell__column">
+          <PracticeBarSlot />
           {signOutFailed ? (
             <p className="signout-failed" role="alert">
               <Icon name="warning" size={16} />

@@ -6,6 +6,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 import { useAuth } from "../../auth/AuthContext";
+import { practiceRole } from "../practice/mode";
 
 export interface PhoneLine {
   /** connecting: signing in, or connecting again; ready: Ready for a call; busy: signed in but
@@ -40,9 +41,13 @@ export function PhoneLineProvider({ children }: { children: ReactNode }) {
     if (!seat) return;
     let stop: (() => void) | undefined;
     let gone = false;
-    import("./line")
-      .then((m) => {
-        if (!gone) stop = m.startLine(setLine);
+    // Practice mode (D-198): a pretend line that connects to nothing.
+    const start = practiceRole()
+      ? import("../practice/install").then((m) => m.startPracticeLine)
+      : import("./line").then((m) => m.startLine);
+    start
+      .then((startLine) => {
+        if (!gone) stop = startLine(setLine);
       })
       .catch(() => undefined); // a stale build reloads itself (D-089)
     return () => {

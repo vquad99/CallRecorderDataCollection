@@ -27,7 +27,7 @@ test("each role reaches only its own pages and records", async ({ browser }, inf
     const page = await (await browser.newContext()).newPage();
     await signIn(page, SEEDED.moderator, SEEDED_PASSWORD);
     // D-174: a moderator adds their own participants and makes tasks from them. D-180: every
-    // role checks its camera and microphone.
+    // role checks its camera and microphone. D-197, D-198: every role has the Guide and Practice.
     expect(await menu(page)).toEqual([
       "Dashboard",
       "Projects",
@@ -35,6 +35,8 @@ test("each role reaches only its own pages and records", async ({ browser }, inf
       "Phone calls",
       "Participants",
       "Camera and mic",
+      "Guide",
+      "Practice",
     ]);
     for (const path of [
       "/admin/users",
@@ -84,7 +86,13 @@ test("each role reaches only its own pages and records", async ({ browser }, inf
   await test.step("a client viewer has no task pages at all", async () => {
     const page = await (await browser.newContext()).newPage();
     await signIn(page, SEEDED.clientViewer, SEEDED_PASSWORD);
-    expect(await menu(page)).toEqual(["Dashboard", "Projects", "Camera and mic"]);
+    expect(await menu(page)).toEqual([
+      "Dashboard",
+      "Projects",
+      "Camera and mic",
+      "Guide",
+      "Practice",
+    ]);
     await page.goto("/tasks");
     await expect(page.getByRole("heading", { name: "No access" })).toBeVisible();
     await page.goto(`/projects/${setup.projectId}`);

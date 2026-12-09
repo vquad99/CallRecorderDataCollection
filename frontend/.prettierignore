@@ -3,3 +3,5 @@ node_modules
 playwright-report
 test-results
 package-lock.json
+# A byte-for-byte copy of docs/USER_GUIDE.md (npm run guide:sync, D-197).
+public/guide/
