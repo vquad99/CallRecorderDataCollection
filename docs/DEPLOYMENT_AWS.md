@@ -19,7 +19,7 @@ VERIFIED. Correct this file when you walk through it.
 | Alarms | CloudWatch alarms and RDS's own events, emailed to one address (10.4) | AWS |
 | Shell on the server | Session Manager (browser or AWS CLI); no SSH port open | AWS |
 | In front of the site | Cloudflare (proxy, hides the server, Origin Certificate) | Cloudflare (free plan) |
-| Deploys | A timer on the server checks GitHub every minute and deploys new pushes to `main` | us: `deploy/aws/deploy.sh` |
+| Deploys | A timer on the server checks GitHub every minute and deploys new pushes to `main` once CI has passed on them (D-188) | us: `deploy/aws/deploy.sh` |
 
 Region ap-south-1 (Mumbai), the account's default VPC. The AWS resources are made by Terraform
 (`infra/aws/`). The app also emails its own alerts (`ALERT_EMAIL`, D-109); the AWS alarms watch
@@ -401,17 +401,21 @@ As `ccp` (`sudo -iu ccp`, then `cd /opt/ccp`) unless it says `sudo`.
 
 ### 10.1 Deploys
 
-Every push to `main` goes live by itself, as on Render: `ccp-deploy.timer` asks GitHub every
-minute (read-only deploy key); when `main` moved, `deploy/aws/deploy.sh` pulls, builds new images
+Every push to `main` goes live by itself once CI has passed on it (D-188): `ccp-deploy.timer`
+asks GitHub every minute (read-only deploy key) whether `main` moved; a new commit waits until
+every CI run of it has passed (`deploy/aws/ci_result.py` reads GitHub's public API, at most every
+3 minutes, so about 25 to 30 minutes after the push). Until then, or when CI failed, the running
+version stays and `deploy: <commit> not deployed: CI ...` is logged once; a failed run that is
+re-run and passes is deployed. Then `deploy/aws/deploy.sh` moves to exactly that commit, builds new images
 while the old containers keep serving (5 to 10 minutes), runs the migrations, then swaps the
 containers. The API is away for a few seconds during the swap (Cloudflare shows its error page;
 the recorder keeps retrying each audio part until it is stored). A push that changes no image (documents only) restarts
 nothing. A failed deploy leaves (or puts back) the running version, writes `deploy: FAILED` and
-emails the alarm. Like Render, it does not wait for CI.
+emails the alarm.
 
 - What happened: `journalctl -u ccp-deploy -n 100`; the short history: `/var/log/ccp/operations.log`.
-- Now, by hand: `deploy/aws/deploy.sh` (also after changing `.env`).
-- What runs: `deploy/aws/deploy.sh status`.
+- Now, by hand, without waiting for CI: `deploy/aws/deploy.sh` (also after changing `.env`).
+- What runs, and what waits for CI: `deploy/aws/deploy.sh status`.
 - Pause automatic deploys: `sudo systemctl stop ccp-deploy.timer` (`start` to resume).
 
 ### 10.2 Rollback

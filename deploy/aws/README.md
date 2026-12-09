@@ -13,7 +13,8 @@ with Docker Compose. The database is RDS and the files are in S3. The AWS resour
 | `Caddyfile` | HTTPS with the Cloudflare Origin Certificate; the visitor's address from Cloudflare only |
 | `env.example` | every setting, with where its value comes from; copy to `.env` on the server |
 | `bootstrap.sh` | one-time server set-up (Terraform's user data runs it; then `sudo ccp-bootstrap`) |
-| `deploy.sh` | build, migrate, start; `--if-changed` (timer), `rollback [TAG]`, `status`; the first deploy makes the app role's password |
+| `deploy.sh` | build, migrate, start; `--if-changed` (timer: only once CI passed on the commit, D-188), `rollback [TAG]`, `status`; the first deploy makes the app role's password |
+| `ci_result.py` | whether GitHub's CI passed on a commit (the timer asks it; standard library only) |
 | `systemd/` | `ccp-deploy.timer` (every minute), `ccp-backup.timer` (daily), `ccp-verify.timer` (weekly) |
 | `cloudwatch-agent.json` | disk and memory figures, and the deploy, backup and file-check log, to CloudWatch |
 | `backup.sh` | daily database dump into S3; `list`; `restore <key>` |

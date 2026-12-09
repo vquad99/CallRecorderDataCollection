@@ -1,6 +1,6 @@
-# Deploys origin/main when it has moved (D-132). Started every minute by ccp-deploy.timer; does
-# nothing until the first deploy by hand has worked. Output: journalctl -u ccp-deploy; summary
-# lines also in /var/log/ccp/operations.log (CloudWatch /ccp/operations).
+# Deploys origin/main when it has moved and CI has passed on it (D-132, D-188). Started every
+# minute by ccp-deploy.timer; does nothing until the first deploy by hand has worked. Output:
+# journalctl -u ccp-deploy; summary lines also in /var/log/ccp/operations.log (CloudWatch /ccp/operations).
 [Unit]
 Description=Conversation Collection: deploy when origin/main has moved
 Wants=network-online.target

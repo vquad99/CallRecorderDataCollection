@@ -3,8 +3,13 @@
 #   deploy/aws/deploy.sh                  deploy origin/main now (also: apply a changed .env)
 #   NO_PULL=1 deploy/aws/deploy.sh        deploy the code as it is on disk (CI's aws-stack job)
 #   deploy/aws/deploy.sh --if-changed     the timer, every minute: deploy only when origin/main moved
+#                                         and GitHub's CI passed on that commit (D-188)
 #   deploy/aws/deploy.sh rollback [TAG]   start an earlier deploy's images again (default: the previous)
 #   deploy/aws/deploy.sh status           what runs now, and which images are kept
+#
+# The timer deploys a push only once every CI run of it has passed (ci_result.py); until then, or
+# if CI failed, the running version stays and the reason is logged once. A failed run that is
+# re-run and passes is deployed. By hand, deploy/aws/deploy.sh deploys origin/main at once.
 #
 # A deploy: build images tagged with the commit while the old containers keep serving; run the
 # database migrations and the app role's grants as the master user (Render's pre-deploy step; the
@@ -76,10 +81,47 @@ checks() {
   fi
 }
 
+# Moves the checkout to origin/$BRANCH, or to the commit given (the timer: the one CI passed on,
+# even when a newer push arrived meanwhile).
 pull() {
   git -C "$REPO" fetch --quiet origin "$BRANCH" || fail "git fetch from origin"
-  git -C "$REPO" merge --ff-only --quiet "origin/$BRANCH" \
+  git -C "$REPO" merge --ff-only --quiet "${1:-origin/$BRANCH}" \
     || fail "the checkout cannot move to origin/$BRANCH (local changes or rewritten history)"
+}
+
+# The GitHub repository CI runs in: CI_REPO, else origin's address (https or ssh form).
+github_repo() {
+  if [ -n "${CI_REPO:-}" ]; then echo "$CI_REPO"; return 0; fi
+  git -C "$REPO" remote get-url origin 2>/dev/null \
+    | sed -nE 's#^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)([^/]+/[^/]+)$#\2#p' \
+    | sed 's#\.git$##; s#/$##'
+}
+
+# Whether GitHub's CI passed on commit $1 (D-188). Asks GitHub at most every CI_POLL_SECONDS for
+# the same commit; logs each new answer once (waiting, failed, GitHub not read), not every minute.
+ci_passed() {
+  local sha="$1" now seen last repo verdict
+  now="$(date +%s)"
+  read -r seen last <<< "$(state ci-checked)" || true
+  if [ "$seen" = "$sha" ] && [ -n "$last" ] && [ $((now - last)) -lt "${CI_POLL_SECONDS:-180}" ]; then
+    return 1
+  fi
+  echo "$sha $now" > "$STATE/ci-checked"
+  repo="$(github_repo)"
+  if [ -z "$repo" ]; then
+    verdict="unknown (origin is not a GitHub address; set CI_REPO=owner/name)"
+  else
+    verdict="$(python3 "$AWS_DIR/ci_result.py" "$repo" "$sha" | tail -n 1)" || true
+  fi
+  if [ "$verdict" = passed ]; then
+    rm -f "$STATE/ci-said"
+    return 0
+  fi
+  if [ "$sha ${verdict:-unknown}" != "$(state ci-said)" ]; then
+    echo "$sha ${verdict:-unknown}" > "$STATE/ci-said"
+    say "${sha:0:12} not deployed: CI ${verdict:-unknown (no answer)}"
+  fi
+  return 1
 }
 
 prune() {
@@ -101,6 +143,7 @@ deploy_here() {
   tag="${sha:0:12}"
   live="$(state live)"
   echo "$sha" > "$STATE/attempted"
+  rm -f "$STATE/ci-said"  # nothing is waiting once a deploy starts (by the timer or by hand)
   app_role
 
   say "building $tag"
@@ -151,6 +194,7 @@ status() {
   echo "live:      $(state live)"
   echo "previous:  $(state previous)"
   echo "attempted: $(state attempted | cut -c1-12)"
+  echo "waiting:   $(state ci-said | cut -c1-12,41-)"
   echo "kept images (newest first):"
   docker image ls ccp-backend --format '  {{.Tag}}  {{.CreatedSince}}'
   compose ps
@@ -171,10 +215,11 @@ main() {
       fi
       rm -f "$STATE/origin-unreachable"
       [ "$remote" != "$(state attempted)" ] || exit 0
-      say "origin/$BRANCH is now ${remote:0:12}"
+      ci_passed "$remote" || exit 0  # not yet, or CI failed: the running version stays (D-188)
+      say "origin/$BRANCH is now ${remote:0:12}; CI passed on it"
       echo "$remote" > "$STATE/attempted"  # tried once per push; a failure waits for the next push
       checks
-      pull
+      pull "$remote"  # exactly the commit CI passed on, even if a newer one arrived meanwhile
       exec bash "$AWS_DIR/deploy.sh" --here  # the script just pulled does the deploy
       ;;
     --here) lock wait; checks; deploy_here ;;

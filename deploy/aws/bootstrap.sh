@@ -30,7 +30,7 @@ say "installing packages"
 export DEBIAN_FRONTEND=noninteractive
 APT=(apt-get -o DPkg::Lock::Timeout=600)  # at first boot Ubuntu's own updates may hold the lock
 "${APT[@]}" update -q
-"${APT[@]}" install -yq docker.io docker-compose-v2 docker-buildx git curl openssl unattended-upgrades
+"${APT[@]}" install -yq docker.io docker-compose-v2 docker-buildx git curl openssl python3 unattended-upgrades
 if [ ! -f /etc/docker/daemon.json ]; then
   # live-restore: containers keep running while Docker itself is updated.
   echo '{"live-restore": true, "log-driver": "json-file", "log-opts": {"max-size": "10m", "max-file": "3"}}' \
