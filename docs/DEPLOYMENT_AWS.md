@@ -556,7 +556,7 @@ or two). RDS takes its minor updates in the Sunday window (02:30 India time). Th
 are rebuilt with every deploy, from base images pinned by digest: Dependabot's weekly pull
 requests move them (D-194). The CloudWatch agent is pinned in `deploy/aws/bootstrap.sh`
 (`CWAGENT_VERSION`, `CWAGENT_SHA256`): to move it, download the new version and its `.sig`, check
-the signature with AWS's key (fingerprint `CWAGENT_KEY`), put the version and the file's SHA-256
+the signature with AWS's key (fingerprint `CWAGENT_SIGNER`), put the version and the file's SHA-256
 there, then on the server `sudo apt-get remove -y amazon-cloudwatch-agent && sudo ccp-bootstrap`.
 
 ### 10.7 Secrets

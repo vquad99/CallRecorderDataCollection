@@ -25,7 +25,7 @@ as_app() { runuser -u "$APP_USER" -- env HOME="$APP_HOME" "$@"; }
 # then the SHA-256 of a download whose signature you checked (docs/DEPLOYMENT_AWS.md 10.6).
 CWAGENT_VERSION=1.300075.0b2061
 CWAGENT_SHA256=7b22430a255ebdeae68398f83b1e36d10194c5dc8824526c0d4f26ce3b6ea696
-CWAGENT_KEY=937616F3450B7D806CBD9725D58167303B789C72
+CWAGENT_SIGNER=937616F3450B7D806CBD9725D58167303B789C72
 install_cloudwatch_agent() {
   local dir base="https://amazoncloudwatch-agent.s3.amazonaws.com"
   dir="$(mktemp -d)"
@@ -37,8 +37,8 @@ install_cloudwatch_agent() {
     || fail "the CloudWatch agent's file is not the one expected ($CWAGENT_VERSION)"
   install -d -m 700 "$dir/gnupg"
   gpg --batch --quiet --homedir "$dir/gnupg" --import "$dir/agent.gpg"
-  gpg --batch --homedir "$dir/gnupg" --with-colons --fingerprint | grep -qx "fpr:::::::::$CWAGENT_KEY:" \
-    || fail "the CloudWatch agent's key is not AWS's ($CWAGENT_KEY)"
+  gpg --batch --homedir "$dir/gnupg" --with-colons --fingerprint | grep -qx "fpr:::::::::$CWAGENT_SIGNER:" \
+    || fail "the CloudWatch agent's key is not AWS's ($CWAGENT_SIGNER)"
   gpg --batch --quiet --homedir "$dir/gnupg" --verify "$dir/agent.deb.sig" "$dir/agent.deb" \
     || fail "AWS's signature on the CloudWatch agent does not check out"
   dpkg -i "$dir/agent.deb"

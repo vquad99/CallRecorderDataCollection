@@ -1,3 +1,7 @@
 # Test-only Fernet key that was hard-coded in backend/tests/conftest.py in commit 1a04643.
 # It encrypted nothing outside the test suite; tests now generate a fresh key per run.
 1a04643ceae24888fe1ca96cf5ebc284fab443ce:backend/tests/conftest.py:generic-api-key:30
+# Not secrets: the fingerprint of AWS's public key that signs the CloudWatch agent (as AWS's page
+# prints it), pinned in commit a58b0fe (D-194) under a name with "KEY" in it; renamed since.
+a58b0fe205317bbe07dcef1b8e7997bdda9f587e:deploy/aws/bootstrap.sh:generic-api-key:28
+a58b0fe205317bbe07dcef1b8e7997bdda9f587e:backend/tests/test_pinned_build_inputs.py:generic-api-key:44

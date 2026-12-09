@@ -41,7 +41,7 @@ IMAGE = re.compile(
 )
 # The fingerprint AWS's page prints for its CloudWatch agent key ("Verifying the signature of the
 # CloudWatch agent package"), without spaces.
-AWS_AGENT_KEY = "937616F3450B7D806CBD9725D58167303B789C72"
+AWS_AGENT_SIGNER = "937616F3450B7D806CBD9725D58167303B789C72"
 
 
 def _ci() -> dict[str, Any]:
@@ -108,7 +108,7 @@ def test_the_cloudwatch_agent_is_one_version_checked_three_ways() -> None:
     assert "/latest/" not in script
     assert re.search(r"^CWAGENT_VERSION=\d+\.\d+\.\w+$", script, re.M)
     assert re.search(r"^CWAGENT_SHA256=[0-9a-f]{64}$", script, re.M)
-    assert re.search(rf"^CWAGENT_KEY={AWS_AGENT_KEY}$", script, re.M)
+    assert re.search(rf"^CWAGENT_SIGNER={AWS_AGENT_SIGNER}$", script, re.M)
     function = _install_function()
     # The file's hash, then the key's fingerprint, then the signature, and only then dpkg.
     order = ["sha256sum -c", "--fingerprint", "--verify", "dpkg -i"]
