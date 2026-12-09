@@ -25,6 +25,8 @@ from typing import Any
 from fastapi import BackgroundTasks, FastAPI
 from sqlalchemy import text
 
+from app.core.bucket_check import Finding
+from app.core.storage import S3Storage
 from app.modules.audio_qc import service as audio_qc
 from app.modules.recordings import service
 
@@ -251,6 +253,33 @@ def sweep_exports(app: FastAPI) -> int:
     return len(waiting)
 
 
+# How often the self-check reads the recordings bucket's settings again (D-189): seven small
+# reads, so a fix made in the S3 console clears its alert within this time.
+BUCKET_CHECK_EVERY = timedelta(minutes=15)
+
+
+def bucket_findings(app: FastAPI) -> list[Finding] | None:
+    """The recordings bucket's settings as last read, read again every BUCKET_CHECK_EVERY (D-189).
+    None: not in production (tests and local copies never read a bucket in the background), not on
+    AWS S3, or never read yet. When S3 does not answer, the last reading stands and the next sweep
+    tries again (STORAGE_UNREACHABLE says it does not answer)."""
+    storage = app.state.storage
+    if app.state.settings.app_env != "production":
+        return None
+    if not isinstance(storage, S3Storage) or not storage.on_aws:
+        return None
+    now = datetime.now(UTC)
+    last: datetime | None = getattr(app.state, "bucket_checked_at", None)
+    if last is None or now - last >= BUCKET_CHECK_EVERY:
+        try:
+            app.state.bucket_findings = storage.check_settings()
+            app.state.bucket_checked_at = now
+        except Exception as exc:  # noqa: BLE001 (not reached this time; tried at the next sweep)
+            logger.warning("bucket_check_failed", extra={"error_type": type(exc).__name__})
+    findings: list[Finding] | None = getattr(app.state, "bucket_findings", None)
+    return findings
+
+
 def check_operations(app: FastAPI) -> str | None:
     """Look for things that need a person, keep them for the status page and email the people
     who run the platform when there is something new to say (D-109). A look that ends without an
@@ -261,8 +290,9 @@ def check_operations(app: FastAPI) -> str | None:
 
     try:
         checks, _ = readiness(app)
+        seen = {**checks["checks"], "bucket_settings": bucket_findings(app)}
         with app.state.session_factory() as db:
-            problems = operations.find_problems(db, app.state.settings, checks["checks"])
+            problems = operations.find_problems(db, app.state.settings, seen)
             sent = operations.review(db, app.state.settings, app.state.email_sender, problems)
     except Exception:
         logger.exception("operation_check_failed")

@@ -471,8 +471,40 @@ def run_storage_check(settings: Settings, fetch: Any = None) -> int:
         step("delete them", storage.head(small) is None and storage.head(big) is None)
     except Exception as exc:  # noqa: BLE001
         step("delete them", False, type(exc).__name__)
+    if _print_bucket_settings(storage) is False:
+        failures.append("bucket settings")
     print(f"storage-check: {'all steps passed' if not failures else f'{len(failures)} failed'}")
     return 1 if failures else 0
+
+
+def _print_bucket_settings(storage: Any) -> bool | None:
+    """Reads the bucket's own settings back and prints what is wrong (D-189). True: all as they
+    must be; False: something to fix, or no answer; None: not AWS S3, nothing to read."""
+    from app.core.storage import S3Storage
+
+    if not isinstance(storage, S3Storage) or not storage.on_aws:
+        print("  -      bucket settings: not checked (not AWS S3)")
+        return None
+    try:
+        findings = storage.check_settings()
+    except Exception as exc:  # noqa: BLE001 (reported; the command fails)
+        print(f"  FAILED bucket settings: {type(exc).__name__}: {str(exc)[:200]}")
+        return False
+    if not findings:
+        print("  ok     bucket settings (docs/DEPLOYMENT_AWS.md 4.1)")
+        return True
+    print(f"  FAILED bucket settings: {len(findings)} to fix (docs/DEPLOYMENT_AWS.md 4.1)")
+    for finding in findings:
+        print(f"         {finding}")
+    return False
+
+
+def run_bucket_check(settings: Settings) -> int:
+    """Only reads the bucket's public access, HTTPS, encryption, versioning, ACL and lifecycle
+    settings (D-189); stores nothing. 0 when they are all as they must be."""
+    print(f"bucket-check: bucket {settings.storage_bucket}")
+    passed = _print_bucket_settings(_storage(settings))
+    return 0 if passed else 1
 
 
 def run_storage_orphans(settings: Settings, hours: int, delete: bool) -> int:
@@ -643,6 +675,10 @@ def main(argv: list[str] | None = None) -> int:
         "storage-check",
         help="store, read, sign, stream and delete test files in the bucket (first boot on AWS)",
     )
+    sub.add_parser(
+        "bucket-check",
+        help="read the bucket's public access, HTTPS, encryption and versioning settings (AWS)",
+    )
     orphans = sub.add_parser(
         "storage-orphans", help="list (or delete) stored files that no record points to"
     )
@@ -703,6 +739,8 @@ def main(argv: list[str] | None = None) -> int:
             return run_verify_assets(settings, args.deep)
         elif args.command == "storage-check":
             return run_storage_check(settings)
+        elif args.command == "bucket-check":
+            return run_bucket_check(settings)
         elif args.command == "storage-orphans":
             return run_storage_orphans(settings, args.older_than_hours, args.delete)
         elif args.command == "backfill-effective-speech":

@@ -21,6 +21,7 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
 from fastapi import Request
 
+from app.core import bucket_check
 from app.core.config import Settings
 from app.core.errors import AppError
 
@@ -116,6 +117,8 @@ class S3Storage:
         local = (settings.storage_endpoint_url or "").startswith("http://")
         self._bucket = str(settings.storage_bucket)
         self._prefix = settings.storage_key_prefix
+        # On AWS S3 itself the bucket's own settings are read back (D-189).
+        self.on_aws = bucket_check.is_aws(settings)
         # Without keys boto3 uses the server's own AWS role (D-132); Wasabi and local storage
         # are given keys.
         pair = settings.storage_keys
@@ -227,6 +230,11 @@ class S3Storage:
     def ping(self) -> None:
         """Raises when the bucket cannot be reached with these credentials (readiness, O8)."""
         self._client.head_bucket(Bucket=self._bucket)
+
+    def check_settings(self) -> list[bucket_check.Finding]:
+        """The bucket's public access, HTTPS, encryption, versioning, ACL and lifecycle settings
+        that are not as they must be, or cannot be read (D-189). Only meaningful on AWS S3."""
+        return bucket_check.check(self._client, self._bucket)
 
     def list_objects(self, prefix: str = "") -> Iterator[ListedObject]:
         pages = self._client.get_paginator("list_objects_v2").paginate(

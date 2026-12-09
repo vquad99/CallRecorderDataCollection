@@ -9,7 +9,8 @@
 #
 # existing_bucket (D-171): a bucket the client made themselves is used as it is. Nothing about it is
 # created or changed here (its settings, policy and lifecycle rules are the client's, see
-# docs/DEPLOYMENT_AWS.md 4.1); the server's role is given the same rights in it.
+# docs/DEPLOYMENT_AWS.md 4.1); the server's role is given the same rights in it, and the app reads
+# those settings back and reports any that are wrong (D-189).
 
 locals {
   own_bucket  = var.existing_bucket == ""
@@ -135,6 +136,21 @@ data "aws_iam_policy_document" "recordings_access" {
   statement {
     sid       = "Bucket"
     actions   = ["s3:ListBucket", "s3:GetBucketLocation"]
+    resources = [local.bucket_arn]
+  }
+  # Read back by the app's self-check and `python -m app.cli bucket-check` (D-189): the bucket's
+  # settings only, never a file (app/core/bucket_check.py READ_ACTIONS).
+  statement {
+    sid = "BucketSettings"
+    actions = [
+      "s3:GetBucketPublicAccessBlock",
+      "s3:GetBucketPolicyStatus",
+      "s3:GetBucketPolicy",
+      "s3:GetEncryptionConfiguration",
+      "s3:GetBucketVersioning",
+      "s3:GetBucketOwnershipControls",
+      "s3:GetLifecycleConfiguration",
+    ]
     resources = [local.bucket_arn]
   }
   statement {

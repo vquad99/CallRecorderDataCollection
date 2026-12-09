@@ -34,6 +34,7 @@ from moto import mock_aws
 from app.cli import run_storage_check
 from app.core.storage import STREAM_TRANSFER, S3Storage
 from tests.conftest import build_settings
+from tests.test_bucket_check import set_as_documented
 
 LIVE = {
     k: os.environ.get(f"CONTRACT_STORAGE_{k}", "")
@@ -293,12 +294,17 @@ def test_an_unreachable_storage_fails_fast_with_an_error(tmp_path: Path) -> None
     assert time.monotonic() - started < 30, "fails within the retry budget, never hangs"
 
 
-def test_the_storage_check_walks_through_every_step_and_leaves_nothing() -> None:
+def test_the_storage_check_walks_through_every_step_and_leaves_nothing(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     """`python -m app.cli storage-check` (D-165), for the first boot on AWS: a fake S3 stands in,
-    and a fake browser opens the signed link (S3 itself would refuse the tampered one)."""
+    and a fake browser opens the signed link (S3 itself would refuse the tampered one). Its last
+    step reads the bucket's own settings back (D-189): the fake bucket is set as 4.1 asks but for
+    the HTTPS-only policy (moto would refuse every request), so that step names just that."""
     with mock_aws():
         raw = boto3.client("s3", region_name="us-east-1")
         raw.create_bucket(Bucket=FAKE_BUCKET)
+        set_as_documented(raw, FAKE_BUCKET, https_rule=False)
         prefix = f"check-{uuid.uuid4().hex[:8]}/"
         answers = iter([True, False])  # the real link, then the tampered one
 
@@ -308,5 +314,11 @@ def test_the_storage_check_walks_through_every_step_and_leaves_nothing() -> None
                 return 200, raw.get_object(Bucket=FAKE_BUCKET, Key=key)["Body"].read()
             return 403, b""
 
-        assert run_storage_check(_settings(prefix), fetch) == 0
+        assert run_storage_check(_settings(prefix), fetch) == 1
         assert raw.list_objects_v2(Bucket=FAKE_BUCKET, Prefix=prefix).get("KeyCount", 0) == 0
+        out = capsys.readouterr().out
+        failed = [line.strip() for line in out.splitlines() if "FAILED" in line]
+        assert failed == ["FAILED bucket settings: 1 to fix (docs/DEPLOYMENT_AWS.md 4.1)"], out
+        assert "Bucket policy: no HTTPS-only rule" in out
+        assert out.count("  ok     ") == 8, "every step of the round trip passed"
+        assert out.rstrip().endswith("storage-check: 1 failed")

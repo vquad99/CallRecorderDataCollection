@@ -139,6 +139,7 @@ Nothing about the bucket itself is created or changed, so its settings are the c
 once, in the S3 console:
 
 - Permissions > Block public access: all four on.
+- Permissions > Object Ownership: Bucket owner enforced (ACLs disabled).
 - Properties > Default encryption: on (SSE-S3). Bucket Versioning: enabled.
 - Permissions > Bucket policy: HTTPS only (a `Deny` of `s3:*` for everyone when
   `aws:SecureTransport` is `false`, on the bucket and on `<bucket>/*`).
@@ -146,8 +147,34 @@ once, in the S3 console:
   after 7 days; permanently delete noncurrent versions after 30 days (and expired delete markers).
   Without the second rule every deleted or replaced file is kept, and paid for, for ever.
 
+**The app reads these settings back (D-189)** every 15 minutes and shows what is wrong on
+**System status** (`BUCKET_SETTINGS_WRONG`, emailed to `ALERT_EMAIL`). For that the server's role
+needs read rights on the bucket's settings (never on its files). Without them System status says
+`BUCKET_SETTINGS_UNREADABLE`. Add this statement to the role's policy (IAM > Roles > the server's
+role > Permissions), with the bucket's name:
+
+```json
+{
+  "Sid": "BucketSettings",
+  "Effect": "Allow",
+  "Action": [
+    "s3:GetBucketPublicAccessBlock",
+    "s3:GetBucketPolicyStatus",
+    "s3:GetBucketPolicy",
+    "s3:GetEncryptionConfiguration",
+    "s3:GetBucketVersioning",
+    "s3:GetBucketOwnershipControls",
+    "s3:GetLifecycleConfiguration"
+  ],
+  "Resource": "arn:aws:s3:::<bucket>"
+}
+```
+
+Then, on the server: `deploy/aws/compose.sh exec -T api python -m app.cli bucket-check` reads
+them at once and prints `ok` or each setting to fix (`storage-check` ends with the same step).
+
 While the app still runs outside this AWS account, it reaches the bucket with the access key of
-an IAM user that has the same rights (the two statements of `recordings_access`): the key goes
+an IAM user that has the same rights (the statements of `recordings_access`): the key goes
 into `STORAGE_ACCESS_KEY_ID` and `STORAGE_SECRET_ACCESS_KEY` (section 9). On the AWS server those
 two stay empty and the role is used. Either way `python -m app.cli storage-check` proves it.
 

@@ -11,6 +11,9 @@ for things that need a person:
 - EXPORTS_FAILED: exports that failed in the last day;
 - ENCRYPTION_KEY_WRONG, SECRET_KEY_CHANGED: this copy's keys do not fit the data it holds (after a
   move to another server or a restore, D-169).
+- BUCKET_SETTINGS_WRONG, BUCKET_SETTINGS_UNREADABLE: on AWS S3, the recordings bucket's public
+  access, HTTPS, encryption, versioning, ACL or lifecycle settings are not as they must be, or the
+  server's role may not read them (D-189; core/bucket_check.py).
 
 What it finds is kept in `operation_alerts` and shown on the Super Admin's System status page.
 When ALERT_EMAIL is set, one email names everything that is wrong: when something new appears,
@@ -32,6 +35,7 @@ from typing import Any
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
+from app.core.bucket_check import READ_ACTIONS, Finding
 from app.core.config import Settings
 from app.core.email import EmailSender, OutgoingEmail
 from app.modules.audit.models import AuditLog
@@ -115,6 +119,36 @@ def _keys_problem(db: Session, settings: Settings) -> Problem | None:
     return None
 
 
+def _bucket_problems(findings: list[Finding] | None) -> list[Problem]:
+    """The recordings bucket's settings as last read (D-189); None: not on AWS, or not read yet."""
+    wrong = [f for f in findings or [] if not f.unreadable]
+    unreadable = [f for f in findings or [] if f.unreadable]
+    problems: list[Problem] = []
+    if wrong:
+        problems.append(
+            Problem(
+                "BUCKET_SETTINGS_WRONG",
+                len(wrong),
+                "The recordings bucket is not set as it must be: "
+                + "; ".join(str(f) for f in wrong)
+                + ". Fix it in the S3 console (docs/DEPLOYMENT_AWS.md 4.1).",
+            )
+        )
+    if unreadable:
+        settings_named = sorted({f.setting for f in unreadable})
+        problems.append(
+            Problem(
+                "BUCKET_SETTINGS_UNREADABLE",
+                len(unreadable),
+                "The server cannot read the recordings bucket's "
+                + ", ".join(settings_named)
+                + ", so nothing checks them. Give the server's role these read rights on the "
+                "bucket: " + ", ".join(READ_ACTIONS) + " (docs/DEPLOYMENT_AWS.md 4.1).",
+            )
+        )
+    return problems
+
+
 def find_problems(db: Session, settings: Settings, checks: dict[str, Any]) -> list[Problem]:
     """What needs a person now. `checks` are the component checks of /health/ready."""
     problems: list[Problem] = []
@@ -140,6 +174,7 @@ def find_problems(db: Session, settings: Settings, checks: dict[str, Any]) -> li
                 "File storage does not answer: nothing can be stored or played.",
             )
         )
+    problems.extend(_bucket_problems(checks.get("bucket_settings")))
     if checks.get("redis") == "error":
         problems.append(
             Problem(
