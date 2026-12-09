@@ -126,10 +126,10 @@ the first deploy.
 | Account | Role | Notes |
 |---|---|---|
 | The owner's Gmail address | Super Admin | Owner; created by `prepare-deploy` |
-| Test Project Admin account | Project Admin | Test account |
-| Test Moderator account | Moderator | Test account |
-| Test QC Executive account | QC Executive | Test account |
-| Test Client Viewer account | Client Viewer | Test account |
+| Test Project Admin account | Project Admin | Test account; disabled 2026-12-09 |
+| Test Moderator account | Moderator | Test account; disabled 2026-12-09 |
+| Test QC Executive account | QC Executive | Test account; disabled 2026-12-09 |
+| Test Client Viewer account | Client Viewer | Test account; disabled 2026-12-09 |
 
 The sign-in addresses are kept with the passwords in the private handover notes, not in this
 public repository (security audit 2026-11-23, D-160).
@@ -138,7 +138,8 @@ The four test accounts and project `TEST` ("Test project", face-to-face, Active)
 2026-11-10 by a one-off job on `ccp-api` (the audit log shows "Platform / anonymous" as who, with
 the note "test account"). Their passwords were set as hashes; the plain passwords are only in the owner's
 `test_accounts.txt`. `@dubdesk.live` has no mailbox, so these accounts cannot reset their own
-password. Disable them under **Users** when testing ends.
+password. The owner disabled all four under **Users** on 2026-12-09 (security audit 2026-12-08,
+L10: they signed in with a password only); **Enable** them there to test again.
 
 Real users are added by the Super Admin under **Users** and set their own password from the
 invitation email.
