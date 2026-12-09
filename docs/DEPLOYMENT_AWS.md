@@ -238,6 +238,8 @@ Fill it in; every line says where its value comes from:
   writes a random `APP_ROLE_PASSWORD` into `.env` and creates the role; every deploy grants it the
   new tables. The master password is used only by migrations, backups and the database copy, and
   is kept out of the running containers.
+- Leave `REDIS_PASSWORD` empty: the first deploy writes a random one into `.env` (D-192). Redis
+  asks for it, and only api and the workers can reach Redis (its own internal network, `queue`).
 - From Render (`ccp-api` > Environment): `SECRET_KEY`, `DATA_ENCRYPTION_KEY` (both must be the
   same as on Render), `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `EMAIL_FROM`, the four
   `TXCONTACT_*` logins.

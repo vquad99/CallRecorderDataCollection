@@ -284,6 +284,17 @@ jobs:
           curl $H https://dubdesk.live/api/v1/version | grep -q '"version"'
           curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1/ -H 'Host: dubdesk.live' | grep -qx 308
           docker compose -f deploy/aws/docker-compose.yml ps worker --format '{{.State}}' | grep -qx running
+      - name: Redis takes only its password, and nothing on web's and Caddy's network reaches it (D-192)
+        run: |
+          A=deploy/aws; CLI="--entrypoint redis-cli redis:7.4.12-alpine"
+          docker run --rm --network ccp_queue $CLI -h redis ping | grep -q NOAUTH
+          $A/compose.sh exec -T api python -c "import os, redis; assert redis.Redis.from_url(os.environ['REDIS_URL']).ping()"
+          ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$($A/compose.sh ps -q redis)")
+          for target in redis "$ip"; do
+            out=$(timeout 10 docker run --rm --network ccp_default $CLI -h "$target" ping 2>&1 || true)
+            case "$out" in *NOAUTH*|*PONG*) echo "reached Redis ($target) from web's and Caddy's network"; exit 1 ;; esac
+            echo "from ccp_default to $target: ${out:-no answer}"
+          done
       - name: With Cloudflare in front, only the zone's own client certificate gets in (D-191)
         run: |
           A=deploy/aws; C=$A/certs; W=$(mktemp -d)

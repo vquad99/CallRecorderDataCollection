@@ -9,6 +9,7 @@
 # Settings and secrets come from deploy/aws/.env (copy env.example; never committed). Only Caddy
 # publishes ports. Fixed addresses: web .10 (the only peer the API takes a visitor's address from),
 # caddy .20 (the only peer nginx takes it from), api .30 (nginx looks the API up once, at start).
+# Redis is on its own internal network, `queue`, with api and the workers only (D-192).
 # api and the workers use the server's role for S3. web (.10) and caddy (.20), the two that face
 # the internet, never need it and are kept off the instance metadata address by
 # systemd/ccp-imds-guard.service, which names these two addresses: change both together.
@@ -35,7 +36,8 @@ x-app-env: &app-env
   DATABASE_URL: postgresql://${APP_DATABASE_ROLE:-${DB_USER:-ccp}}:${APP_ROLE_PASSWORD:-${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}}@${DB_HOST:-db}:${DB_PORT:-5432}/${DB_NAME:-ccp}?sslmode=require
   # The master password stays out of the running containers (env_file would pass it in).
   POSTGRES_PASSWORD: ""
-  REDIS_URL: redis://redis:6379/0
+  # Redis's password: deploy.sh makes it once and keeps it in .env (D-192).
+  REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env (deploy.sh makes it)}@redis:6379/0
   MEDIA_WORK_DIR: /tmp/media
   FORWARDED_ALLOW_IPS: 172.30.58.10
 
@@ -49,12 +51,18 @@ x-app: &app
 
 services:
   # Work queue and shared sign-in limits; never evicts a queued job (as on Render). Not published.
+  # On the `queue` network only, with a password (D-192): web and Caddy, which face the internet,
+  # can neither reach it nor would be let in.
   redis:
     image: redis:7.4.12-alpine
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env (deploy.sh makes it)}
+    # redis-server first, so the image's entrypoint runs it as the redis user, not root.
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction", "--requirepass", "${REDIS_PASSWORD}"]
     volumes: [redis_data:/data]
+    networks: [queue]
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -qx PONG']
       interval: 5s
       timeout: 3s
       retries: 30
@@ -79,6 +87,7 @@ services:
     stop_grace_period: 30s
     networks:
       default: { ipv4_address: 172.30.58.30 }
+      queue: {}
     depends_on:
       redis: { condition: service_healthy }
     healthcheck:
@@ -93,6 +102,7 @@ services:
     <<: *app
     command: ["sh", "-c", "exec celery -A app.worker worker -Q celery --loglevel=INFO --concurrency=${WORKER_CONCURRENCY:-2}"]
     stop_grace_period: 2m
+    networks: [default, queue]
     depends_on:
       redis: { condition: service_healthy }
 
@@ -102,6 +112,7 @@ services:
     <<: *app
     command: ["celery", "-A", "app.worker", "worker", "-Q", "exports", "--concurrency=1", "-n", "exports@%h", "--loglevel=INFO"]
     stop_grace_period: 2m
+    networks: [default, queue]
     depends_on:
       redis: { condition: service_healthy }
 
@@ -179,6 +190,13 @@ networks:
         # Fixed addresses above sit below .128; everything else is given an address from .128 up.
         - subnet: 172.30.58.0/24
           ip_range: 172.30.58.128/25
+  # Redis and the three that use it (api, worker, exports-worker), nothing else (D-192). Internal:
+  # no way out of the server from it. A fixed range, like default's, clear of the VPC's 172.31.
+  queue:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.59.0/24
 
 volumes:
   redis_data:

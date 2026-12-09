@@ -64,6 +64,20 @@ app_role() {
   fi
 }
 
+# Redis's password (D-192): made here once, on this server, and kept in .env. Compose gives it to
+# Redis (requirepass) and to the app (REDIS_URL).
+redis_password() {
+  [ -z "$(setting REDIS_PASSWORD)" ] || return 0
+  local password
+  password="$(openssl rand -hex 32)" || fail "openssl could not make Redis's password"
+  if grep -q '^REDIS_PASSWORD=' "$AWS_DIR/.env"; then
+    sed -i "s/^REDIS_PASSWORD=.*/REDIS_PASSWORD=$password/" "$AWS_DIR/.env"
+  else
+    echo "REDIS_PASSWORD=$password" >> "$AWS_DIR/.env"
+  fi
+  say "made a password for Redis (kept in deploy/aws/.env)"
+}
+
 # One deploy (or database copy or restore) at a time. The timer gives up at once; by hand, wait.
 lock() {
   [ -z "${CCP_DEPLOY_LOCKED:-}" ] || return 0
@@ -147,6 +161,7 @@ deploy_here() {
   echo "$sha" > "$STATE/attempted"
   rm -f "$STATE/ci-said"  # nothing is waiting once a deploy starts (by the timer or by hand)
   app_role
+  redis_password
 
   say "building $tag"
   IMAGE_TAG="$tag" compose build api web || fail "build of $tag (the running version is untouched)"

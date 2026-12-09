@@ -375,8 +375,9 @@ Still for the owner (as in 9i): switching on the app role and ClamAV.
 ## 9k. Security audit, 2026-12-08 (D-187)
 
 The whole code base read across the OWASP areas; no live scan (owner's choice). No Critical or
-High finding. Fixed: six Low ones (the sixth: whose address a visitor is counted under, and who
-may reach the server behind Cloudflare, D-191), and three Medium: deploys did not wait for CI (on
+High finding. Fixed: seven Low ones (the sixth: whose address a visitor is counted under, and who
+may reach the server behind Cloudflare, D-191; the seventh: Redis's password and network, D-192),
+and three Medium: deploys did not wait for CI (on
 Render, D-187, and on the live AWS server, D-188); nothing checked the client's bucket (D-189);
 the server role in `infra/aws` was wider than the server needs (D-190):
 
@@ -387,6 +388,7 @@ the server role in `infra/aws` was wider than the server needs (D-190):
 | The recordings bucket's public access, HTTPS-only policy, encryption, versioning, ACL and lifecycle settings are read back every 15 minutes and reported when wrong or unreadable (D-189) | `core/bucket_check.py`, `recordings/worker_dispatch.py` `bucket_findings`, `cli.py bucket-check` | tests/test_bucket_check.py |
 | The AWS server's role (`infra/aws`) holds Session Manager only, figures only under `CCP`, log lines only in its two log groups: no AWS managed policy, no Parameter Store (D-190) | `infra/aws/main.tf` `session_manager`, `logs_and_figures` | tests/test_aws_server_role.py |
 | The live site counts a visitor under the connection's own address (no proxy trusted); behind Cloudflare, only Cloudflare with the zone's own client certificate gets a page; Caddy's file is checked before a deploy and Caddy restarts when it changes (D-191) | `deploy/aws/Caddyfile`, `Caddyfile.cloudflare`, `compose.sh`, `deploy.sh` (`caddy-check`) | tests/test_caddy_front.py; CI aws-stack |
+| Redis on the AWS server asks for a password and is on its own internal network with api and the workers only; web and Caddy cannot reach it (D-192) | `deploy/aws/docker-compose.yml` (`queue`, `requirepass`), `deploy.sh` `redis_password` | tests/test_aws_redis.py; CI aws-stack |
 | A moderator moved to another role no longer keeps their participants or sees their bank details whole | `users/service.py` `set_roles`, `participants/service.py` `is_their_moderator` | tests/test_participant_payment.py |
 | A PDF is read as a reader reads it: object streams opened (one Flate coding), no object hidden in another stream's data, no opening other files or media | `core/filecheck.py` | tests/test_security_review_6.py |
 | A JPEG ends where its segments end: nothing after it but padding or another whole picture | `core/filecheck.py` `_check_jpeg` | same |
