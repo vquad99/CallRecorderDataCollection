@@ -44,15 +44,22 @@ async function practiseAs(page: Page, role: string, path: string): Promise<strin
 }
 
 /** Takes the photos of one paper in the camera window: a photo of each page. */
-async function photograph(page: Page, label: string, pages: number): Promise<void> {
+/** Photographs `taken` of the paper's `pages` pages in the camera window; a page left out after
+ * them is skipped (D-200: the address proof's page 2 is optional). */
+async function photograph(page: Page, label: string, pages: number, taken = pages): Promise<void> {
   await page.getByRole("button", { name: label }).click();
   const camera = page.getByRole("dialog");
-  for (let n = 1; n <= pages; n++) {
-    if (pages > 1) await expect(camera.getByText(`Page ${n} of ${pages}`)).toBeVisible();
+  for (let n = 1; n <= taken; n++) {
+    if (pages > 1)
+      await expect(camera.getByText(new RegExp(`^Page ${n} of ${pages}`))).toBeVisible();
     await camera.getByRole("button", { name: "Take photo" }).click();
     await camera
       .getByRole("button", { name: n < pages ? "Use photo, next page" : "Use photo" })
       .click();
+  }
+  if (taken < pages) {
+    await expect(camera.getByText(`Page ${taken + 1} of ${pages} (optional)`)).toBeVisible();
+    await camera.getByRole("button", { name: `Skip page ${taken + 1} and send` }).click();
   }
   await expect(camera).toHaveCount(0);
 }
@@ -88,9 +95,13 @@ test("practice as a moderator: real screens, sample tasks, nothing reaches the s
   await test.step("photos of both people's two-page forms and address proofs, then record", async () => {
     await page.getByRole("link", { name: "T000211" }).click();
     await page.getByRole("button", { name: "Start session" }).click();
-    for (const code of ["P000101", "P000102"]) {
+    // D-200: one address proof with both sides, the other with page 2 skipped.
+    for (const [code, sides] of [
+      ["P000101", 2],
+      ["P000102", 1],
+    ] as const) {
       await photograph(page, `Photograph signed consent form of ${code}`, 2);
-      await photograph(page, `Photograph address proof of ${code}`, 1);
+      await photograph(page, `Photograph address proof of ${code}`, 2, sides);
     }
     await page.getByRole("link", { name: "Open the recorder" }).click();
     const reminders = page.getByRole("note", { name: "Reminders" });

@@ -47,6 +47,12 @@ CONSENT_MODES = ("ONLINE", "UPLOAD")
 # joined into one PDF; the client's form has two.
 MAX_CONSENT_FORM_PAGES = 10
 DEFAULT_CONSENT_FORM_PAGES = 2
+# The pages of an address proof (D-200), photographed in turn like the consent form's, and how
+# many of them must be there; the rest may be left out. The client's: 2 pages (an ID card's front
+# and back), page 1 needed, page 2 optional.
+MAX_ADDRESS_PROOF_PAGES = 10
+DEFAULT_ADDRESS_PROOF_PAGES = 2
+DEFAULT_ADDRESS_PROOF_PAGES_REQUIRED = 1
 # Speaker rules (D-145): the first client's numbers are only what a new project starts with;
 # each project sets its own on its Rules tab.
 DEFAULT_SPEAKER_MIN_AGE, DEFAULT_SPEAKER_MAX_AGE = 20, 60
@@ -96,6 +102,14 @@ class Project(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint(
             f"consent_form_pages BETWEEN 1 AND {MAX_CONSENT_FORM_PAGES}",
             name="consent_form_pages_range",
+        ),
+        CheckConstraint(
+            f"address_proof_pages BETWEEN 1 AND {MAX_ADDRESS_PROOF_PAGES}",
+            name="address_proof_pages_range",
+        ),
+        CheckConstraint(
+            "address_proof_pages_required BETWEEN 1 AND address_proof_pages",
+            name="address_proof_pages_required_range",
         ),
         CheckConstraint(
             f"speaker_min_age BETWEEN {MIN_AGE} AND {MAX_AGE}"
@@ -167,6 +181,14 @@ class Project(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # The pages of the signed consent form (D-196): a photo of each, joined into one PDF.
     consent_form_pages: Mapped[int] = mapped_column(
         SmallInteger, nullable=False, server_default="2"
+    )
+    # The pages of an address proof and how many must be there (D-200): the camera asks for each
+    # in turn, and offers to skip the ones after the required ones.
+    address_proof_pages: Mapped[int] = mapped_column(
+        SmallInteger, nullable=False, server_default="2"
+    )
+    address_proof_pages_required: Mapped[int] = mapped_column(
+        SmallInteger, nullable=False, server_default="1"
     )
     # The share of QC passes (0 to 100 in 100) picked at random for the SQC check; the others
     # are approved at the pass (D-178, replacing D-138's "QC pass is the final approval").

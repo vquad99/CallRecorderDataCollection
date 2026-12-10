@@ -440,6 +440,8 @@ def test_an_uploaded_form_is_consent_for_tasks(world: dict[str, Any]) -> None:
     assert task["consent_mode"] == "UPLOAD"
     assert task["consent_missing"] == []
     assert task["address_proof_missing"] == ["A", "B"]
+    # D-200: the camera asks for 2 pages of the address proof, page 2 optional.
+    assert (task["address_proof_pages"], task["address_proof_pages_required"]) == (2, 1)
     for party in (task["participant_a"], task["participant_b"]):
         assert party["consent_status"] == "UPLOADED"
         assert party["may_record"] is True
@@ -925,6 +927,26 @@ def test_a_form_of_several_pages_is_taken_as_one_pdf_only(world: dict[str, Any])
     assert photo.json()["error"]["code"] == "CONSENT_FORM_PAGES"
     assert "2 pages" in photo.json()["error"]["message"]
     assert put(pa, kok, p, "consent-form", PDF).status_code == 201
-    # The address proof is one paper, whatever the form's pages.
+    # The address proof has pages of its own (D-200): page 2 is optional, so one photo is taken.
     proof = put(pa, kok, p, "address-proof", JPEG, "proof.jpg", "image/jpeg")
     assert proof.status_code == 201, proof.text
+
+
+def test_an_address_proof_takes_the_pages_the_project_needs(world: dict[str, Any]) -> None:
+    """D-200: 2 pages, page 2 optional: one photo (page 1) or one PDF is taken. Where the project
+    needs both, a single photo is refused and a PDF taken."""
+    kok, pa = world["kok"].id, world["pa"]
+    p = make_participant(pa, kok, "Asha", agreed=False)["id"]
+    listed = pa.get(docs_url(kok, p)).json()
+    assert (listed["address_proof_pages"], listed["address_proof_pages_required"]) == (2, 1)
+    assert put(pa, kok, p, "address-proof", JPEG, "front.jpg", "image/jpeg").status_code == 201
+
+    world["kok"].address_proof_pages_required = 2
+    world["db"].commit()
+    listed = pa.get(docs_url(kok, p)).json()
+    assert listed["address_proof_pages_required"] == 2
+    photo = put(pa, kok, p, "address-proof", JPEG, "front.jpg", "image/jpeg")
+    assert photo.status_code == 422, photo.text
+    assert photo.json()["error"]["code"] == "ADDRESS_PROOF_PAGES"
+    assert "needs 2 pages" in photo.json()["error"]["message"]
+    assert put(pa, kok, p, "address-proof", PDF).status_code == 201

@@ -472,7 +472,17 @@ function PhotosCard({ task, onChange }: { task: work.TaskDetail; onChange: OnTas
                         label={`Photograph ${paper.label.toLowerCase()} of ${p.participant_code}`}
                         title={`${paper.label} of ${p.participant_code}`}
                         fileName={paper.file}
-                        pages={paper.key === "form" ? (task.consent_form_pages ?? 1) : 1}
+                        pages={
+                          paper.key === "form"
+                            ? (task.consent_form_pages ?? 1)
+                            : (task.address_proof_pages ?? 1)
+                        }
+                        // D-200: the address proof's pages after the required ones may be skipped.
+                        required={
+                          paper.key === "form"
+                            ? (task.consent_form_pages ?? 1)
+                            : (task.address_proof_pages_required ?? 1)
+                        }
                         busy={busy === id}
                         disabled={busy !== null}
                         onPhoto={action}

@@ -1,5 +1,6 @@
 // A signed consent form of several pages (D-196): the photos joined into one PDF (lib/pdf.ts),
-// which files are taken as the form, and the camera that asks for each page in turn.
+// which files are taken as the form, and the camera that asks for each page in turn. An address
+// proof of 2 pages, page 2 optional (D-200): one photo or two, and the camera's Skip.
 // Requirements: PART-008, PART-016, SEC-010
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -74,37 +75,60 @@ describe("photosToPdf", () => {
 describe("documentFile", () => {
   const photo = (name: string) => new File([jpeg(1)], name, { type: "image/jpeg" });
   const pdf = new File(["%PDF-1.7"], "form.pdf", { type: "application/pdf" });
+  const form = (pages: number) => ({ pages, required: pages });
+  const proof = { pages: 2, required: 1 };
 
   it("takes a PDF as it is, whatever the pages", async () => {
-    await expect(documentFile("CONSENT_FORM", [pdf], 2)).resolves.toBe(pdf);
+    await expect(documentFile("CONSENT_FORM", [pdf], form(2))).resolves.toBe(pdf);
     expect(joinPages).not.toHaveBeenCalled();
   });
 
   it("takes one photo as it is for a form of one page and for the address proof", async () => {
     const one = photo("a.jpg");
-    await expect(documentFile("CONSENT_FORM", [one], 1)).resolves.toBe(one);
-    await expect(documentFile("ADDRESS_PROOF", [one], 2)).resolves.toBe(one);
+    await expect(documentFile("CONSENT_FORM", [one], form(1))).resolves.toBe(one);
+    await expect(documentFile("ADDRESS_PROOF", [one], proof)).resolves.toBe(one);
   });
 
   it("joins a photo of each page into one PDF", async () => {
     const pages = [photo("1.jpg"), photo("2.jpg")];
-    const file = await documentFile("CONSENT_FORM", pages, 2);
+    const file = await documentFile("CONSENT_FORM", pages, form(2));
     expect(file.name).toBe("consent-form.pdf");
     expect(file.type).toBe("application/pdf");
     expect(joinPages).toHaveBeenCalledWith(pages, "consent-form.pdf");
   });
 
   it("asks for a photo of every page", async () => {
-    await expect(documentFile("CONSENT_FORM", [photo("1.jpg")], 2)).rejects.toThrow(
+    await expect(documentFile("CONSENT_FORM", [photo("1.jpg")], form(2))).rejects.toThrow(
       "The signed consent form has 2 pages: choose a photo of each page (2 photos), or one PDF with every page.",
     );
     await expect(
-      documentFile("CONSENT_FORM", [photo("1.jpg"), photo("2.jpg"), photo("3.jpg")], 2),
+      documentFile("CONSENT_FORM", [photo("1.jpg"), photo("2.jpg"), photo("3.jpg")], form(2)),
     ).rejects.toThrow(/has 2 pages/);
-    await expect(documentFile("CONSENT_FORM", [pdf, photo("2.jpg")], 2)).rejects.toThrow(
+    await expect(documentFile("CONSENT_FORM", [pdf, photo("2.jpg")], form(2))).rejects.toThrow(
       "Choose one PDF, or photos only.",
     );
     expect(joinPages).not.toHaveBeenCalled();
+  });
+
+  it("takes an address proof's front alone, or both sides as one PDF (D-200)", async () => {
+    const front = photo("front.jpg");
+    await expect(documentFile("ADDRESS_PROOF", [front], proof)).resolves.toBe(front);
+    const both = [front, photo("back.jpg")];
+    const file = await documentFile("ADDRESS_PROOF", both, proof);
+    expect(file.name).toBe("address-proof.pdf");
+    expect(joinPages).toHaveBeenCalledWith(both, "address-proof.pdf");
+    await expect(
+      documentFile("ADDRESS_PROOF", [front, photo("2.jpg"), photo("3.jpg")], proof),
+    ).rejects.toThrow(
+      "The address proof has at most 2 pages: choose at most 2 photos, or one PDF.",
+    );
+    // A project that needs both sides takes no single photo.
+    await expect(documentFile("ADDRESS_PROOF", [front], { pages: 2, required: 2 })).rejects.toThrow(
+      "The address proof needs 2 pages: choose a photo of each page (2 to 2 photos), or one PDF with every page.",
+    );
+    await expect(documentFile("ADDRESS_PROOF", [pdf], { pages: 2, required: 2 })).resolves.toBe(
+      pdf,
+    );
   });
 });
 
@@ -137,6 +161,66 @@ describe("the camera for a form of several pages", () => {
     const [photos, name] = vi.mocked(joinPages).mock.calls[0] ?? [];
     expect(photos).toHaveLength(2);
     expect(name).toBe("consent-form.pdf");
+  });
+
+  it("lets an optional page be skipped and sends the one photo as it is (D-200)", async () => {
+    fakeCamera();
+    const onPhoto = vi.fn();
+    render(
+      <CameraButton
+        label="Photograph address proof of P000001"
+        title="Address proof of P000001"
+        fileName="address-proof.jpg"
+        busy={false}
+        pages={2}
+        required={1}
+        onPhoto={onPhoto}
+      />,
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Photograph address proof of P000001" }),
+    );
+    const window = await screen.findByRole("dialog", { name: "Address proof of P000001" });
+    expect(within(window).getByText("Page 1 of 2")).toBeInTheDocument();
+    expect(within(window).getByText(/Only page 1 is needed/)).toBeInTheDocument();
+    // Page 1 is needed: no Skip before it is taken.
+    expect(within(window).queryByRole("button", { name: /Skip/ })).toBeNull();
+    await userEvent.click(await within(window).findByRole("button", { name: "Take photo" }));
+    await userEvent.click(within(window).getByRole("button", { name: "Use photo, next page" }));
+    expect(await within(window).findByText("Page 2 of 2 (optional)")).toBeInTheDocument();
+    await userEvent.click(within(window).getByRole("button", { name: "Skip page 2 and send" }));
+    expect(onPhoto).toHaveBeenCalledTimes(1);
+    expect((onPhoto.mock.calls[0] as [File])[0].name).toBe("address-proof.jpg");
+    expect(joinPages).not.toHaveBeenCalled();
+  });
+
+  it("sends both sides of an address proof as one PDF when page 2 is taken", async () => {
+    fakeCamera();
+    const onPhoto = vi.fn();
+    render(
+      <CameraButton
+        label="Photograph address proof of P000001"
+        title="Address proof of P000001"
+        fileName="address-proof.jpg"
+        busy={false}
+        pages={2}
+        required={1}
+        onPhoto={onPhoto}
+      />,
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Photograph address proof of P000001" }),
+    );
+    const window = await screen.findByRole("dialog", { name: "Address proof of P000001" });
+    await userEvent.click(await within(window).findByRole("button", { name: "Take photo" }));
+    await userEvent.click(within(window).getByRole("button", { name: "Use photo, next page" }));
+    await userEvent.click(await within(window).findByRole("button", { name: "Take photo" }));
+    // While the photo of page 2 is shown, it is used or taken again: no Skip.
+    expect(within(window).queryByRole("button", { name: /Skip/ })).toBeNull();
+    await userEvent.click(within(window).getByRole("button", { name: "Use photo" }));
+    await vi.waitFor(() => expect(onPhoto).toHaveBeenCalledTimes(1));
+    expect((onPhoto.mock.calls[0] as [File])[0].name).toBe("address-proof.pdf");
+    expect(vi.mocked(joinPages).mock.calls[0]?.[0]).toHaveLength(2);
   });
 
   it("sends the photo itself for a paper of one page", async () => {

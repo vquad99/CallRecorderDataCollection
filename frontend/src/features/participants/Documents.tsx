@@ -55,22 +55,37 @@ const isPdf = (f: File) => f.type === "application/pdf" || /\.pdf$/i.test(f.name
 const isPhoto = (f: File) => /^image\/(jpeg|png)$/.test(f.type) || /\.(jpe?g|png)$/i.test(f.name);
 const invalid = (message: string) => new ApiError({ status: 422, code: "INVALID_FILE", message });
 
+/** The pages of a paper (D-196, D-200): how many it has, and how many must be there (a consent
+ * form: all of them; an address proof: the project's, the rest optional). */
+export interface PaperPages {
+  pages: number;
+  required: number;
+}
+
 /** The one file sent for a document (D-196): a chosen PDF or photo as it is, several photos
  * joined into one PDF, a page each. A consent form of `pages` pages (more than one) is a PDF:
- * one PDF with every page, or a photo of each page (the server refuses a single photo too). */
+ * one PDF with every page, or a photo of each page (the server refuses a single photo too). An
+ * address proof (D-200) takes one photo while only one page is required, and at most a photo of
+ * each of its pages. Without `paper`, any number of photos is joined. */
 export async function documentFile(
   kind: work.DocumentKind,
   files: readonly File[],
-  pages = 1,
+  paper?: PaperPages,
 ): Promise<File> {
   const [first] = files;
   if (!first) throw invalid("Choose a file.");
-  const several = kind === "CONSENT_FORM" && pages > 1;
-  if (files.length === 1 && (isPdf(first) || !several)) return first;
+  const needed = paper ? (kind === "CONSENT_FORM" ? paper.pages : paper.required) : 1;
+  if (files.length === 1 && (isPdf(first) || needed <= 1)) return first;
   if (files.some(isPdf)) throw invalid("Choose one PDF, or photos only.");
-  if (several && files.length !== pages)
+  if (paper && kind === "CONSENT_FORM" && paper.pages > 1 && files.length !== paper.pages)
     throw invalid(
-      `The signed consent form has ${pages} pages: choose a photo of each page (${pages} photos), or one PDF with every page.`,
+      `The signed consent form has ${paper.pages} pages: choose a photo of each page (${paper.pages} photos), or one PDF with every page.`,
+    );
+  if (paper && kind === "ADDRESS_PROOF" && (files.length < needed || files.length > paper.pages))
+    throw invalid(
+      needed > 1
+        ? `The address proof needs ${needed} pages: choose a photo of each page (${needed} to ${paper.pages} photos), or one PDF with every page.`
+        : `The address proof has at most ${paper.pages} pages: choose at most ${paper.pages} photos, or one PDF.`,
     );
   if (files.length > MAX_PAGES) throw invalid(`At most ${MAX_PAGES} photos at once.`);
   if (!files.every(isPhoto)) throw invalid("Choose PDF, JPEG or PNG files.");
@@ -91,9 +106,9 @@ export async function sendDocument(
   participantId: string,
   kind: work.DocumentKind,
   chosen: File | readonly File[],
-  pages = 1,
+  paper?: PaperPages,
 ): Promise<work.ParticipantDocument> {
-  const file = await documentFile(kind, chosen instanceof File ? [chosen] : chosen, pages);
+  const file = await documentFile(kind, chosen instanceof File ? [chosen] : chosen, paper);
   const problem = work.documentProblem(file);
   if (problem) throw invalid(problem);
   return work.uploadDocument(projectId, participantId, kind, file);
@@ -343,7 +358,12 @@ export function DocumentsPanel({
     void run(() => openDocument(projectId, participantId, doc), `view-${doc.id}`);
   const upload = (kind: work.DocumentKind) => (files: File[]) =>
     void run(async () => {
-      await sendDocument(projectId, participantId, kind, files, d.consent_form_pages);
+      // Each kind's pages in this project (D-196, D-200).
+      const paper =
+        kind === "CONSENT_FORM"
+          ? { pages: d.consent_form_pages, required: d.consent_form_pages }
+          : { pages: d.address_proof_pages, required: d.address_proof_pages_required };
+      await sendDocument(projectId, participantId, kind, files, paper);
       setShownProblem(null);
       // The table is read again in place, without a loading screen in between.
       void work.participantDocuments(projectId, participantId).then(replace, reload);

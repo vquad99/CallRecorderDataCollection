@@ -464,8 +464,9 @@ export function ParticipantForm({
             ) : null}
             <FileField
               label="Address proof (optional now, needed before delivery)"
-              hint="One for the person, in every project."
+              hint="One for the person, in every project. One PDF, or a photo of each page (choose them together)."
               file={files.addressProof}
+              kind="ADDRESS_PROOF"
               onChange={(file) => setFiles({ ...files, addressProof: file })}
             />
           </div>

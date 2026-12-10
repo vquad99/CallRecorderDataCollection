@@ -400,3 +400,15 @@ Going back to 0047 drops `may_create_tasks`.
 with any clipped sample fails the automatic check and cannot be sent to QC; limits already set
 were kept. New projects get 0 from the application. Going back changes nothing (which rules were
 empty is not known after the upgrade).
+
+## Consent form pages (migration 0050, D-196)
+
+`projects.consent_form_pages` (smallint, default 2, check 1 to 10): the pages of a signed consent
+form. Every project, existing ones too, got 2. Forms already on file stay as they are.
+
+## Address proof pages (migration 0051, D-200)
+
+`projects.address_proof_pages` (smallint, default 2, check 1 to 10) and
+`projects.address_proof_pages_required` (smallint, default 1, check 1 to `address_proof_pages`):
+the pages of an address proof and how many must be there; the camera offers to skip the rest.
+Every project, existing ones too, got 2 and 1. Address proofs already on file stay as they are.

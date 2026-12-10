@@ -26,6 +26,7 @@ from app.modules.projects.models import (
     DEFAULT_REQUIRED_SPEAKER_DETAILS,
     DEFAULT_SPEAKER_MAX_AGE,
     DEFAULT_SPEAKER_MIN_AGE,
+    MAX_ADDRESS_PROOF_PAGES,
     MAX_CONSENT_FORM_PAGES,
     MAX_TASK_HOLD_HOURS,
     Project,
@@ -186,6 +187,8 @@ class ProjectDetail(ProjectSummary):
     task_hold_hours: int | None
     consent_mode: ConsentMode
     consent_form_pages: int
+    address_proof_pages: int
+    address_proof_pages_required: int
     payment_details_required: bool
     moderator_participants_need_approval: bool
     speaker_min_age: int
@@ -236,6 +239,8 @@ def detail(p: Project) -> ProjectDetail:
         task_hold_hours=p.task_hold_hours,
         consent_mode=p.consent_mode,
         consent_form_pages=p.consent_form_pages,
+        address_proof_pages=p.address_proof_pages,
+        address_proof_pages_required=p.address_proof_pages_required,
         payment_details_required=p.payment_details_required,
         moderator_participants_need_approval=p.moderator_participants_need_approval,
         speaker_min_age=p.speaker_min_age,
@@ -326,6 +331,11 @@ class ProjectBody(BaseModel):
     # The pages of a signed consent form (D-196): a photo of each, joined into one PDF. Left out:
     # a new project gets 2 (the client's form), and a change keeps the project's own.
     consent_form_pages: int | None = Field(default=None, ge=1, le=MAX_CONSENT_FORM_PAGES)
+    # The pages of an address proof and how many must be there (D-200; the service holds the
+    # second to the first, 422 INVALID_ADDRESS_PROOF_PAGES). Left out: a new project gets 2 and
+    # 1, and a change keeps the project's own.
+    address_proof_pages: int | None = Field(default=None, ge=1, le=MAX_ADDRESS_PROOF_PAGES)
+    address_proof_pages_required: int | None = Field(default=None, ge=1, le=MAX_ADDRESS_PROOF_PAGES)
     # Each person added needs bank details or a UPI ID, to be paid (D-176). Left out: a new
     # project needs them, and a change keeps the project's own.
     payment_details_required: bool | None = None

@@ -4,6 +4,8 @@
 // sends it, Take again goes back to the camera. The camera is switched off once the photo is taken
 // or the window closes. A paper of several pages (a signed consent form, D-196) is photographed
 // page by page in the same window ("Page 1 of 2"); the photos then go as one PDF, a page each.
+// Pages after the required ones may be skipped (an address proof's back, D-200): one photo then
+// goes as it is, several as one PDF.
 import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { Button, IconButton } from "../../components/form/Button";
@@ -43,6 +45,7 @@ export function CameraButton({
   disabled = false,
   compact = false,
   pages = 1,
+  required = pages,
   onPhoto,
 }: {
   /** The button's words, e.g. "Photograph consent form of P000001". */
@@ -57,6 +60,8 @@ export function CameraButton({
   compact?: boolean;
   /** The paper's pages (D-196): more than one, a photo of each, sent as one PDF. */
   pages?: number;
+  /** How many pages must be photographed (D-200); the rest may be skipped. All at the start. */
+  required?: number;
   onPhoto: (photo: File) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -86,6 +91,7 @@ export function CameraButton({
           title={title}
           fileName={fileName}
           pages={Math.max(1, pages)}
+          required={Math.min(Math.max(1, required), Math.max(1, pages))}
           onClose={() => setOpen(false)}
           onPhoto={(photo) => {
             setOpen(false);
@@ -103,12 +109,14 @@ function CameraWindow({
   title,
   fileName,
   pages,
+  required,
   onClose,
   onPhoto,
 }: {
   title: string;
   fileName: string;
   pages: number;
+  required: number;
   onClose: () => void;
   onPhoto: (photo: File) => void;
 }) {
@@ -182,8 +190,12 @@ function CameraWindow({
   };
 
   // The last page joins the photos into one PDF (D-196); before it, the camera opens again for
-  // the next page.
+  // the next page. One photo (the others skipped, D-200) goes as it is.
   const finish = (photos: File[]) => {
+    if (photos.length === 1 && photos[0]) {
+      onPhoto(photos[0]);
+      return;
+    }
     setJoining(true);
     joinPages(photos, fileName.replace(/\.[a-z]+$/i, "") + ".pdf").then(onPhoto, () => {
       setJoining(false);
@@ -217,8 +229,11 @@ function CameraWindow({
       "image/jpeg",
       QUALITY,
     );
-  // The page being photographed now, counted from 1.
+  // The page being photographed now, counted from 1; from `required` on the rest may be skipped
+  // (D-200), sending the pages taken so far.
   const page = Math.min(shots.length + 1, pages);
+  const optional = page > required;
+  const skip = optional && shots.length > 0 && stage !== "taken";
 
   return (
     <Modal title={title} onClose={onClose} size="medium">
@@ -227,13 +242,14 @@ function CameraWindow({
           <p aria-live="polite">
             <strong>
               Page {page} of {pages}
+              {optional ? " (optional)" : ""}
             </strong>
             {shots.length > 0 ? ` (${shots.length} taken)` : ""}
           </p>
         ) : null}
         <p className="muted">
           {pages > 1
-            ? "Photograph each page in turn: hold it flat and in the light. The pages go to the server as one PDF once the last one is taken; nothing is saved on this device."
+            ? `Photograph each page in turn: hold it flat and in the light. The pages go to the server as one PDF once the last one is taken; nothing is saved on this device.${required < pages ? ` Only ${required === 1 ? "page 1 is" : `the first ${required} pages are`} needed: skip a page the paper does not have.` : ""}`
             : "Hold the whole page flat and in the light. The photo goes straight to the server; nothing is saved on this device."}
         </p>
         <video
@@ -277,6 +293,11 @@ function CameraWindow({
           {stage === "failed" && supported ? (
             <Button variant="secondary" icon="refresh" onClick={again}>
               Try again
+            </Button>
+          ) : null}
+          {skip ? (
+            <Button variant="secondary" icon="upload" busy={joining} onClick={() => finish(shots)}>
+              {`Skip page ${page} and send`}
             </Button>
           ) : null}
         </div>

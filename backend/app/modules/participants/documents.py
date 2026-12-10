@@ -27,7 +27,10 @@ Anyone else in the project gets 403, anyone outside it 404 (participants.get_in_
 consent form is uploaded only while the project takes uploads (`consent_mode` UPLOAD), and only
 there does it count as consent (participants/consent.py). Where the project's form has more than
 one page (`consent_form_pages`, D-196) it is taken as a PDF only: the page joins the photos of
-its pages into one PDF, and a single photo is refused (422 CONSENT_FORM_PAGES).
+its pages into one PDF, and a single photo is refused (422 CONSENT_FORM_PAGES). An address
+proof has `address_proof_pages`, of which `address_proof_pages_required` must be there (D-200):
+one photo goes as it is, several as one PDF; where more than one page is required, a single
+photo is refused (422 ADDRESS_PROOF_PAGES).
 """
 
 from __future__ import annotations
@@ -297,6 +300,14 @@ def upload(
             f"The signed consent form has {project.consent_form_pages} pages. Photograph each "
             "page, or upload one PDF with every page.",
             code="CONSENT_FORM_PAGES",
+            status_code=422,
+        )
+    needed = project.address_proof_pages_required
+    if kind == ADDRESS_PROOF and needed > 1 and extension != "pdf":
+        raise AppError(
+            f"The address proof needs {needed} pages in this project. Photograph each page, or "
+            "upload one PDF with every page.",
+            code="ADDRESS_PROOF_PAGES",
             status_code=422,
         )
     # Beyond the first bytes: no script, other file or appended content inside (D-160), then the

@@ -23,6 +23,8 @@ from app.modules.participants import speakers
 from app.modules.projects import delivery, moderation, targets
 from app.modules.projects.models import (
     CONSENT_MODES,
+    DEFAULT_ADDRESS_PROOF_PAGES,
+    DEFAULT_ADDRESS_PROOF_PAGES_REQUIRED,
     DEFAULT_CONSENT_FORM_PAGES,
     DEFAULT_REQUIRED_SPEAKER_DETAILS,
     DEFAULT_SPEAKER_MAX_AGE,
@@ -189,6 +191,10 @@ class ProjectInput:
     # The pages of a signed consent form (D-196). None makes a new project
     # DEFAULT_CONSENT_FORM_PAGES and keeps a project's own; forms on file stay as they are.
     consent_form_pages: int | None = None
+    # The pages of an address proof and how many must be there (D-200). None makes a new project
+    # DEFAULT_ADDRESS_PROOF_PAGES(_REQUIRED) and keeps a project's own; proofs on file stay.
+    address_proof_pages: int | None = None
+    address_proof_pages_required: int | None = None
     # A person a moderator adds waits for an admin's approval (D-177). None makes a new project
     # not ask it and keeps a project's own.
     moderator_participants_need_approval: bool | None = None
@@ -262,6 +268,8 @@ _KEPT_WHEN_LEFT_OUT: dict[str, Callable[[Any], object]] = {
     "moderator_participants_need_approval": bool,
     "sqc_percent": int,
     "consent_form_pages": int,
+    "address_proof_pages": int,
+    "address_proof_pages_required": int,
 }
 # Long settings an audit entry carries only when they changed.
 _AUDITED_WHEN_CHANGED = (
@@ -302,6 +310,18 @@ def _values(data: ProjectInput) -> dict[str, object]:
 ONE_RECORDING_TYPE = (
     "Choose one recording type: face-to-face or phone call. Make another project for the other."
 )
+
+
+def _check_address_pages(pages: int, required: int) -> None:
+    """The pages an address proof must have are not more than it has (D-200)."""
+    if required > pages:
+        raise AppError(
+            f"The address proof has {pages} page{'s' if pages > 1 else ''}: at most {pages} "
+            "can be required.",
+            code="INVALID_ADDRESS_PROOF_PAGES",
+            status_code=422,
+            details=[{"field": "address_proof_pages_required"}],
+        )
 
 
 def _check_modes(data: ProjectInput, project: Project | None = None) -> None:
@@ -374,6 +394,8 @@ def _snapshot(p: Project) -> dict[str, object]:
         "consent_mode": p.consent_mode,
         "payment_details_required": p.payment_details_required,
         "consent_form_pages": p.consent_form_pages,
+        "address_proof_pages": p.address_proof_pages,
+        "address_proof_pages_required": p.address_proof_pages_required,
         "moderator_participants_need_approval": p.moderator_participants_need_approval,
         "speaker_min_age": p.speaker_min_age,
         "speaker_max_age": p.speaker_max_age,
@@ -456,8 +478,14 @@ def create_project(
         "moderator_participants_need_approval": True,
         "sqc_percent": DEFAULT_SQC_PERCENT,
         "consent_form_pages": DEFAULT_CONSENT_FORM_PAGES,
+        "address_proof_pages": DEFAULT_ADDRESS_PROOF_PAGES,
+        "address_proof_pages_required": DEFAULT_ADDRESS_PROOF_PAGES_REQUIRED,
         **_values(data),
     }
+    _check_address_pages(
+        data.address_proof_pages or DEFAULT_ADDRESS_PROOF_PAGES,
+        data.address_proof_pages_required or DEFAULT_ADDRESS_PROOF_PAGES_REQUIRED,
+    )
     for name in _NULLABLE_WITH_DEFAULT:
         if values[name] is None:
             values[name] = null()  # "no limit" / "no target" stored, not the column's default
@@ -504,6 +532,11 @@ def update_project(
     _check_modes(data, project)
     _check_set_at_creation(data, project)
     values = _values(data)
+    # Left out, each keeps the project's own (D-200).
+    _check_address_pages(
+        data.address_proof_pages or project.address_proof_pages,
+        data.address_proof_pages_required or project.address_proof_pages_required,
+    )
     before = _snapshot(project)
     for key, value in values.items():
         setattr(project, key, value)

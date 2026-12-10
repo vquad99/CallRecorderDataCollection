@@ -74,6 +74,9 @@ const project = {
   unique_pairs: true,
   consent_mode: "ONLINE",
   consent_form_pages: 2,
+  // D-200: an address proof of 2 pages, page 2 optional, as a new project starts.
+  address_proof_pages: 2,
+  address_proof_pages_required: 1,
   payment_details_required: true,
   moderator_participants_need_approval: false,
   speaker_min_age: 20,
@@ -168,6 +171,8 @@ describe("project detail", () => {
         task_hold_hours: 0, // D-168: never (empty) goes as 0; the server keeps a rule left out
         consent_mode: "ONLINE",
         consent_form_pages: 2, // D-196
+        address_proof_pages: 2, // D-200
+        address_proof_pages_required: 1,
         payment_details_required: true, // D-176
         moderator_participants_need_approval: false, // D-177
         speaker_min_age: 20,
@@ -294,7 +299,8 @@ describe("project detail", () => {
       task_hold_hours: 0,
     });
 
-    // Consent, on its own page: shown, chosen when the project was made (D-173), nothing to save.
+    // Consent, on its own page: the way shown, chosen when the project was made (D-173); in an
+    // online project only the address proof's pages to save (D-200).
     await userEvent.click(within(menu).getByRole("link", { name: "Consent" }));
     const consent = await screen.findByRole("region", { name: "Consent" });
     expect(router.state.location.pathname).toBe("/projects/p1/rules/consent");
@@ -304,7 +310,10 @@ describe("project detail", () => {
     ).toBeInTheDocument();
     expect(within(consent).getByText(/^Chosen when the project was made/)).toBeInTheDocument();
     expect(within(consent).queryByRole("radio")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Save rules" })).toBeNull();
+    expect(
+      within(consent).getByRole("combobox", { name: "Pages in the address proof" }),
+    ).toHaveValue("2");
+    expect(within(consent).getByRole("combobox", { name: "Pages needed" })).toHaveValue("1");
 
     // Approval: the share of QC passes the SQC checks (D-178).
     await userEvent.click(within(menu).getByRole("link", { name: "Approval" }));
@@ -1325,12 +1334,32 @@ describe("rules and settings in words", () => {
     expect(patch?.body).toMatchObject({ consent_form_pages: 3, consent_mode: "UPLOAD" });
   });
 
-  it("has nothing to save for an online project's consent (D-173, D-196)", async () => {
-    fakeApi(signedInAs(MANAGER, projectApi(project)));
+  it("saves only the address proof's pages for an online project's consent (D-173, D-200)", async () => {
+    const { calls } = fakeApi(signedInAs(MANAGER, projectApi(project)));
     renderAt("/projects/p1/rules/consent");
     const consent = await screen.findByRole("region", { name: "Consent" });
     expect(within(consent).queryByLabelText("Pages in the signed consent form")).toBeNull();
-    expect(within(consent).queryByRole("button", { name: "Save rules" })).toBeNull();
+    const pages = within(consent).getByRole("combobox", { name: "Pages in the address proof" });
+    const needed = within(consent).getByRole("combobox", { name: "Pages needed" });
+    expect(
+      within(consent).getByText(/after page 1 the moderator may skip the rest/),
+    ).toBeInTheDocument();
+    // Both pages needed: nothing may be skipped.
+    await userEvent.selectOptions(needed, "2 pages");
+    expect(within(consent).getByText(/every page is needed/)).toBeInTheDocument();
+    // Fewer pages than needed: the pages needed follow, and never offer more than there are.
+    await userEvent.selectOptions(pages, "1 page");
+    expect(needed).toHaveValue("1");
+    expect(within(needed).getAllByRole("option")).toHaveLength(1);
+    await userEvent.selectOptions(pages, "3 pages");
+    await userEvent.selectOptions(needed, "2 pages");
+    await userEvent.click(within(consent).getByRole("button", { name: "Save rules" }));
+    await waitFor(() => expect(patches(calls)).toHaveLength(1));
+    expect(patches(calls)[0]).toMatchObject({
+      consent_mode: "ONLINE",
+      address_proof_pages: 3,
+      address_proof_pages_required: 2,
+    });
   });
 
   it("adds a language that is not in the list by its code (POL-02)", async () => {

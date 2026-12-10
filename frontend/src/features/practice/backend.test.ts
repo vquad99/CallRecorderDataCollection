@@ -65,10 +65,12 @@ describe("the sample data stays true to the platform", () => {
     }
   });
 
-  it("uses the client's QC checklist and a two-page signed consent form", () => {
+  it("uses the client's QC checklist, a two-page signed form and a two-page address proof", () => {
     expect(PROJECT.qc_checklist).toEqual(CLIENT_QC_CHECKLIST);
     expect(PROJECT.consent_mode).toBe("UPLOAD");
     expect(PROJECT.consent_form_pages).toBe(2);
+    // D-200: as a new project on the server, page 2 of the address proof is optional.
+    expect([PROJECT.address_proof_pages, PROJECT.address_proof_pages_required]).toEqual([2, 1]);
     expect(PROJECT.recording_reminders.speaker_id_words).toBe("DIGITS");
   });
 });

@@ -941,6 +941,9 @@ class DocumentsOut(BaseModel):
     consent_mode: Literal["ONLINE", "UPLOAD"]
     # The pages of a signed consent form (D-196): photos are taken one per page.
     consent_form_pages: int
+    # The pages of an address proof and how many must be there (D-200).
+    address_proof_pages: int
+    address_proof_pages_required: int
     # The current ones; null when there is none or the caller may not see that kind.
     consent_form: DocumentOut | None
     address_proof: DocumentOut | None
@@ -962,6 +965,8 @@ def list_documents(
         {
             "consent_mode": found.project.consent_mode,
             "consent_form_pages": found.project.consent_form_pages,
+            "address_proof_pages": found.project.address_proof_pages,
+            "address_proof_pages_required": found.project.address_proof_pages_required,
             "consent_form": current.get(CONSENT_FORM),
             "address_proof": current.get(ADDRESS_PROOF),
             "earlier": [document_out(d, found.names) for d in found.earlier],

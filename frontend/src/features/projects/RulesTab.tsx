@@ -461,9 +461,12 @@ const PAGE_COUNTS = Array.from({ length: 10 }, (_, i) => ({
 
 /** How participants give consent (D-144): chosen when the project was made, shown here, never
  * changed (D-173). Where they sign a paper form, its pages (D-196): the camera asks for a photo of
- * each page, joined into one PDF. */
+ * each page, joined into one PDF. In both ways, the address proof's pages and how many of them
+ * must be there (D-200): the camera offers to skip the rest. */
 function ConsentRules({ draft, change }: SectionProps) {
   const mode = draft.consent_mode;
+  const proofPages = draft.address_proof_pages;
+  const neededChoices = PAGE_COUNTS.slice(0, proofPages);
   return (
     <>
       <div className="field">
@@ -493,6 +496,33 @@ function ConsentRules({ draft, change }: SectionProps) {
           </div>
         </div>
       ) : null}
+      <div className="form-grid">
+        <Select
+          label="Pages in the address proof"
+          value={String(proofPages)}
+          options={PAGE_COUNTS}
+          onChange={(e) => {
+            const pages = Number(e.target.value);
+            // The pages needed never more than it has.
+            change({
+              address_proof_pages: pages,
+              address_proof_pages_required: Math.min(draft.address_proof_pages_required, pages),
+            });
+          }}
+        />
+        <Select
+          label="Pages needed"
+          value={String(Math.min(draft.address_proof_pages_required, proofPages))}
+          options={neededChoices}
+          onChange={(e) => change({ address_proof_pages_required: Number(e.target.value) })}
+        />
+      </div>
+      <p className="field__hint">
+        {draft.address_proof_pages_required < proofPages
+          ? `The camera asks for each page of the address proof in turn; after page ${draft.address_proof_pages_required} the moderator may skip the rest (for example a card's back). `
+          : "The camera asks for each page of the address proof in turn; every page is needed. "}
+        Address proofs already saved stay as they are.
+      </p>
     </>
   );
 }
@@ -1371,12 +1401,11 @@ const SECTIONS: Record<string, SectionEntry> = {
     wrong: (d) => has(ageErrors(d)),
   },
   // The way is chosen when the project was made (D-173); the pages of a signed form change
-  // (D-196), so an Online project has nothing to save here.
+  // (D-196), and in every project the address proof's pages (D-200).
   consent: {
     Section: ConsentRules,
-    fields: ["consent_form_pages"],
-    wrong: () => false,
-    shownOnly: (d) => d.consent_mode !== "UPLOAD",
+    fields: ["consent_form_pages", "address_proof_pages", "address_proof_pages_required"],
+    wrong: (d) => d.address_proof_pages_required > d.address_proof_pages,
   },
   approval: { Section: ApprovalRules, fields: ["sqc_percent"], wrong: () => false },
   "qc-checklist": {

@@ -133,6 +133,10 @@ export interface ProjectRules {
   /** The pages of a signed consent form (D-196): a photo of each, joined into one PDF; 2 at the
    * start (the client's form). */
   consent_form_pages: number;
+  /** The pages of an address proof and how many must be there (D-200): the camera asks for each
+   * in turn and offers to skip the rest; 2 and 1 at the start (an ID card's front and back). */
+  address_proof_pages: number;
+  address_proof_pages_required: number;
   /** The share of QC passes (0 to 100) picked at random for the SQC check; the others are
    * approved at the pass (D-178). */
   sqc_percent: number;

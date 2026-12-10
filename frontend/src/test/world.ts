@@ -32,6 +32,9 @@ export const PROJECT = {
   unique_pairs: true,
   task_hold_hours: null,
   consent_mode: "ONLINE",
+  // D-200: an address proof of 2 pages, page 2 optional, as a new project starts.
+  address_proof_pages: 2,
+  address_proof_pages_required: 1,
   // Off here, so the tests add people without bank details; payment.test.tsx turns it on (D-176).
   payment_details_required: false,
   moderator_participants_need_approval: false,
@@ -192,6 +195,10 @@ export const DOCUMENT = {
 /** One participant's documents in an Online project with nothing uploaded yet (D-144). */
 export const NO_DOCUMENTS = {
   consent_mode: "ONLINE",
+  consent_form_pages: 1,
+  // D-200: an address proof of 2 pages, page 2 optional.
+  address_proof_pages: 2,
+  address_proof_pages_required: 1,
   consent_form: null,
   address_proof: null,
   earlier: [],

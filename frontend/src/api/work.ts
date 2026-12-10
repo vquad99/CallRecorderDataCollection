@@ -238,6 +238,9 @@ export interface TaskDetail extends TaskSummary {
   consent_mode?: ConsentMode;
   /** The pages of a signed consent form (D-196): the camera asks for a photo of each. */
   consent_form_pages?: number;
+  /** The pages of an address proof and how many must be there (D-200). */
+  address_proof_pages?: number;
+  address_proof_pages_required?: number;
   /** At CONSENT_FIX only (D-146). */
   consent_fix?: ConsentFix | null;
   /** D-147: the device details the project asks for each speaker (empty: none), and while the
@@ -551,6 +554,9 @@ export interface ParticipantDocuments {
   consent_mode: ConsentMode;
   /** The pages of a signed consent form (D-196). */
   consent_form_pages: number;
+  /** The pages of an address proof and how many must be there (D-200). */
+  address_proof_pages: number;
+  address_proof_pages_required: number;
   consent_form: ParticipantDocument | null;
   address_proof: ParticipantDocument | null;
   earlier: ParticipantDocument[];

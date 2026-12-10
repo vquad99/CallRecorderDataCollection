@@ -322,6 +322,14 @@ export class PracticeBackend {
             "CONSENT_FORM_PAGES",
             `The signed consent form has ${PROJECT.consent_form_pages} pages. Photograph each page, or upload one PDF with every page.`,
           );
+        // As participants/documents.py (D-200): a single photo only while one page is needed.
+        const needed = PROJECT.address_proof_pages_required;
+        if (kind === "address-proof" && needed > 1 && type !== "application/pdf")
+          refuse(
+            422,
+            "ADDRESS_PROOF_PAGES",
+            `The address proof needs ${needed} pages in this project. Photograph each page, or upload one PDF with every page.`,
+          );
         const name = decodeURIComponent(req.headers.get("X-File-Name") ?? "") || "document";
         const doc = {
           ...w.document(
@@ -910,6 +918,8 @@ export class PracticeBackend {
     return {
       consent_mode: "UPLOAD",
       consent_form_pages: PROJECT.consent_form_pages,
+      address_proof_pages: PROJECT.address_proof_pages,
+      address_proof_pages_required: PROJECT.address_proof_pages_required,
       consent_form: person.consentForm,
       address_proof: person.addressProof,
       earlier: person.earlier,

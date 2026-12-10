@@ -410,6 +410,12 @@ browser tab asks too.
     as they are. Click **Save rules** after a change.
   A project made before this was fixed may have been switched from Upload to Online: its uploaded
   forms stay on file but no longer count, and those people agree online.
+  In both kinds of project, **Pages in the address proof** and **Pages needed** (2 and 1 at the
+  start: an ID card's front and back, the back optional): the camera asks for a photo of each
+  page in turn. After the pages needed, the moderator may click **Skip page 2 and send** when the
+  paper has no more. One photo is saved as it is; several are saved as one PDF. **Pages needed**
+  is never more than **Pages in the address proof**. Address proofs already saved stay as they
+  are. Click **Save rules** after a change.
 - **Approval**: **Recordings checked by SQC (%)**, 0 to 100 (10 for every project at first).
   After QC passes a recording, this share of them, picked at random, waits for an SQC to approve
   or reject it; the others are **Approved** at once. 0: a QC pass approves every recording.
@@ -658,7 +664,8 @@ keep their moderators.
     paper form: one PDF with every page, or a photo of each page (choose them together; they are
     joined into one PDF). Without it, the moderator photographs the form when the session starts.
   - **Address proof (optional now, needed before delivery)**: in every project. It belongs to the
-    person, so it is the same in all their projects.
+    person, so it is the same in all their projects. One PDF, or a photo of each page (for
+    example a card's front and back: choose them together; they are joined into one PDF).
 
   A wrong type or a file over 10 MB is named under its box. The files are uploaded right after
   the person is added: the message then says, for example, **P000123 added. Signed consent form
@@ -766,7 +773,8 @@ Every row has **Documents** (the page icon). The window shows one table (**Docum
   takes the place of the current one; the old one is kept. You may choose several photos at once
   (for example each page of the consent form, or the front and back of an address proof): they
   are joined into one PDF, a page each, in the order chosen. For a consent form of 2 pages,
-  choose 2 photos, or one PDF.
+  choose 2 photos, or one PDF. For an address proof of 2 pages with page 2 optional (the
+  project's **Rules**), choose 1 or 2 photos, or one PDF.
 - **Earlier versions**: a second table of the files that were replaced, with who uploaded and
   who replaced them, and when; each has the eye icon.
 
@@ -997,8 +1005,10 @@ approval**).
    straight to the server: nothing is saved on your phone or computer. A consent form of several
    pages is taken page by page: the window shows **Page 1 of 2**; click **Take photo**, then
    **Use photo, next page**, turn the page, **Take photo** again, then **Use photo**. Both pages
-   go to the server as one PDF. **Open the recorder** (and
-   **Start call**) stays grey until all four are saved. A form or address proof already on file
+   go to the server as one PDF. The address proof is taken the same way, **Page 1 of 2** then
+   **Page 2 of 2 (optional)**: photograph the back too, or click **Skip page 2 and send** when
+   there is no back (the project's **Rules** say how many pages are needed). **Open the
+   recorder** (and **Start call**) stays grey until all four are saved. A form or address proof already on file
    shows **Saved**. The **Consent form** row of the **Participants** table (right of the page)
    has both forms: click a file's name to open it; its camera icon takes a new photo of a form.
    You cannot see their address proof once it is saved, or replace it: ask a project admin.

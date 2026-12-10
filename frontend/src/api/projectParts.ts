@@ -48,6 +48,8 @@ export const projectRules = (p: Project): ProjectRules => ({
   task_hold_hours: p.task_hold_hours,
   consent_mode: p.consent_mode,
   consent_form_pages: p.consent_form_pages,
+  address_proof_pages: p.address_proof_pages,
+  address_proof_pages_required: p.address_proof_pages_required,
   sqc_percent: p.sqc_percent,
   qc_checklist: p.qc_checklist,
   device_fields: p.device_fields,

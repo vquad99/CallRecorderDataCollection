@@ -193,6 +193,55 @@ def test_a_wrong_rule_is_refused_in_words(
     assert kept["required_speaker_details"] == list(speakers.FIELDS)
 
 
+def test_the_address_proof_pages_are_a_project_rule(world: dict[str, Any], db: Any) -> None:
+    """D-200: 2 pages with page 2 optional at the start; each project sets its own, the pages it
+    needs never more than it has; a save that leaves them out keeps them."""
+    root = world["root"]
+    new = root.post(
+        "/api/v1/projects",
+        json={"name": "Proofs", "allows_telephony": False, "allows_face_to_face": True},
+    ).json()
+    assert (new["address_proof_pages"], new["address_proof_pages_required"]) == (2, 1)
+
+    pid = world["rules"].id
+    changed = saved(root, pid, address_proof_pages=3, address_proof_pages_required=2)
+    assert (changed["address_proof_pages"], changed["address_proof_pages_required"]) == (3, 2)
+    kept = saved(root, pid, sqc_percent=5)
+    assert (kept["address_proof_pages"], kept["address_proof_pages_required"]) == (3, 2)
+    entry = db.scalars(
+        select(AuditLog)
+        .where(AuditLog.action == "project.updated", AuditLog.project_id == pid)
+        .order_by(AuditLog.created_at)
+    ).first()
+    assert '"address_proof_pages_required": 2' in (entry.after_summary or "")
+
+    # Fewer pages than it needs, given together or alone: refused, nothing saved.
+    for changes in (
+        {"address_proof_pages": 1, "address_proof_pages_required": 2},
+        {"address_proof_pages": 1},
+    ):
+        got = _error(save(root, pid, **changes))
+        assert got == (
+            422,
+            "INVALID_ADDRESS_PROOF_PAGES",
+            "The address proof has 1 page: at most 1 can be required.",
+        )
+    for wrong in ({"address_proof_pages": 0}, {"address_proof_pages_required": 11}):
+        assert _error(save(root, pid, **wrong))[:2] == (422, "VALIDATION_ERROR")
+    made = root.post(
+        "/api/v1/projects",
+        json={
+            "name": "Wrong",
+            "allows_telephony": False,
+            "allows_face_to_face": True,
+            "address_proof_pages_required": 3,
+        },
+    )
+    assert _error(made)[:2] == (422, "INVALID_ADDRESS_PROOF_PAGES")
+    again = root.get(f"/api/v1/projects/{pid}").json()
+    assert (again["address_proof_pages"], again["address_proof_pages_required"]) == (3, 2)
+
+
 def test_a_participant_is_held_to_the_project_ages(world: dict[str, Any]) -> None:
     """Adding and correcting in a project hold the age to the project's range; any person's age
     is 1 to 120. An age kept as it was is not checked again."""

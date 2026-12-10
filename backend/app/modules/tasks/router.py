@@ -170,6 +170,10 @@ class TaskDetail(TaskSummary):
     consent_mode: Literal["ONLINE", "UPLOAD"] = "ONLINE"
     # The pages of a signed consent form (D-196): the camera asks for a photo of each in turn.
     consent_form_pages: int = 1
+    # The pages of an address proof and how many must be there (D-200): the camera asks for each
+    # in turn and offers to skip the rest.
+    address_proof_pages: int = 1
+    address_proof_pages_required: int = 1
     # At CONSENT_FIX only (D-146): QC's comment, whose form, and who may send it back to QC.
     consent_fix: ConsentFixOut | None = None
     # D-147: the device details the project asks for each speaker (empty: none), and while the
@@ -253,6 +257,8 @@ def detail(db: DbSession, principal: Principal, t: Task) -> TaskDetail:
         ),
         consent_mode=project.consent_mode,
         consent_form_pages=project.consent_form_pages,
+        address_proof_pages=project.address_proof_pages,
+        address_proof_pages_required=project.address_proof_pages_required,
         consent_fix=audio_qc.consent_fix_view(db, principal, t),
         device_fields=list(project.device_fields),
         device_details_missing=devices.missing_codes(db, project, t),

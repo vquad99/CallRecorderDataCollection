@@ -197,6 +197,8 @@ export const PROJECT: Project = {
   task_hold_hours: null,
   consent_mode: "UPLOAD",
   consent_form_pages: 2,
+  address_proof_pages: 2,
+  address_proof_pages_required: 1,
   sqc_percent: 10,
   qc_checklist: [...CLIENT_QC_CHECKLIST],
   device_fields: [
@@ -833,6 +835,8 @@ export class World {
       address_proof_missing: [a, b].filter((s) => !s.person.addressProof).map((s) => s.side),
       consent_mode: "UPLOAD",
       consent_form_pages: PROJECT.consent_form_pages,
+      address_proof_pages: PROJECT.address_proof_pages,
+      address_proof_pages_required: PROJECT.address_proof_pages_required,
       consent_fix: fix
         ? {
             comment: fix.comment,
