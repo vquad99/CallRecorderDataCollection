@@ -143,6 +143,74 @@ describe("device details on the task page (D-147)", () => {
     );
   });
 
+  it(
+    "marks every detail required and, after Save, names and outlines what is still empty (D-199)",
+    { timeout: 15000 },
+    async () => {
+      open(
+        { ...TASK, status: "IN_PROGRESS", device_details_missing: ["P000001", "P000002"] },
+        {
+          "PUT /api/v1/tasks/t1/device-details": (body) => {
+            const sent = (body as { participants: Record<string, unknown>[] }).participants;
+            return [
+              200,
+              {
+                ...DEVICE_DETAILS,
+                participants: DEVICE_DETAILS.participants.map((p, i) => ({
+                  ...p,
+                  details: { ...sent[i], side: undefined },
+                  missing: i === 0 ? [] : ["device_model", "loudspeaker_on"],
+                  filled_by: "Mona Moderator",
+                  filled_at: "2026-12-10T10:00:00Z",
+                })),
+              },
+            ];
+          },
+        },
+      );
+      const card = await screen.findByRole("region", { name: "Device details" });
+      expect(
+        await within(card).findByText(/is required for both speakers before you send/),
+      ).toBeInTheDocument();
+      // A red * after every asked detail's name (unseen by screen readers, which hear "required").
+      for (const label of ["Device make", "Device model", "Loudspeaker on"]) {
+        const star = within(within(card).getByRole("rowheader", { name: label })).getByText("*");
+        expect(star).toHaveClass("devices__req");
+        expect(star).toHaveAttribute("aria-hidden", "true");
+      }
+      expect(box("A", "Device make")).toHaveAttribute("aria-required", "true");
+      expect(yesNo("B", "Loudspeaker on")).toHaveAttribute("aria-required", "true");
+      // Nothing is red before Save is clicked.
+      expect(card.querySelectorAll("[aria-invalid]")).toHaveLength(0);
+
+      await userEvent.type(box("A", "Device make"), "Samsung");
+      await userEvent.type(box("A", "Device model"), "Galaxy A14");
+      for (const question of ["Bluetooth earphones used", "Wired earphones used", "Loudspeaker on"])
+        await answer("A", question, "No");
+      await userEvent.type(box("B", "Device make"), "Nokia");
+      await answer("B", "Bluetooth earphones used", "No");
+      await answer("B", "Wired earphones used", "No");
+      await userEvent.click(within(card).getByRole("button", { name: "Save device details" }));
+
+      // Saved (a moderator may fill in steps), and the message names what is still empty.
+      expect(
+        await within(card).findByText(
+          "Device details saved. Still to fill before Send to QC: Participant B (Device model, Loudspeaker on).",
+        ),
+      ).toBeInTheDocument();
+      // Only the empty ones are outlined in red.
+      expect(box("B", "Device model")).toHaveAttribute("aria-invalid", "true");
+      expect(box("B", "Device model")).toHaveClass("is-missing");
+      expect(yesNo("B", "Loudspeaker on")).toHaveAttribute("aria-invalid", "true");
+      expect(box("B", "Device make")).not.toHaveAttribute("aria-invalid");
+      expect(box("A", "Device model")).not.toHaveAttribute("aria-invalid");
+      expect(card.querySelectorAll("[aria-invalid]")).toHaveLength(2);
+      // Filling one in takes its red away.
+      await userEvent.type(box("B", "Device model"), "105");
+      expect(box("B", "Device model")).not.toHaveAttribute("aria-invalid");
+    },
+  );
+
   it("offers Same as last time and fills nothing by itself", async () => {
     const api = open(
       { ...TASK, status: "IN_PROGRESS", device_details_missing: ["P000001", "P000002"] },

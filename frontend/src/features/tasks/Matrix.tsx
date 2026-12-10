@@ -14,16 +14,28 @@ export function YesNo({
   value,
   onChange,
   failsOn = null,
+  required = false,
+  invalid = false,
 }: {
   label: string;
   value: YesNoAnswer | undefined | null;
   onChange: (answer: YesNoAnswer) => void;
   /** The answer that fails the recording (QC checklist), if any. */
   failsOn?: YesNoAnswer | null;
+  /** An answer is needed (device details, D-199). */
+  required?: boolean;
+  /** Still unanswered where one is needed: outlined in red. */
+  invalid?: boolean;
 }) {
   const name = useId();
   return (
-    <div className="yn" role="radiogroup" aria-label={label}>
+    <div
+      className={`yn${invalid ? " is-missing" : ""}`}
+      role="radiogroup"
+      aria-label={label}
+      aria-required={required || undefined}
+      aria-invalid={invalid || undefined}
+    >
       {(["yes", "no"] as const).map((a) => {
         const on = value === a;
         return (

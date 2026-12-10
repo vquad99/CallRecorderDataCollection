@@ -1,6 +1,7 @@
 /* The in-app guide (D-197): the contents beside the text on a wide screen, staying in view; folded
-   under "Contents" at the top on a phone. The text in a white panel of about 72 characters to the
-   line, headings in clear steps, tables in a box of their own that scrolls sideways when needed. */
+   under "Contents" at the top on a phone. The text in a white panel filling the rest of the width
+   (D-199), headings in clear steps, tables in a box of their own that scrolls sideways when
+   needed. */
 
 /* Bold in the guide is Roboto's own bold, under a name of its own: the application loads Roboto 400
    and 500 only, and a 700 added to "Roboto" itself would change every title of weight 600. */
@@ -93,8 +94,8 @@
 }
 
 /* ---------- The text ---------- */
+/* D-199: the text fills the room beside the contents, with no blank strip on its right. */
 .guide__text {
-  max-width: calc(72ch + 2 * var(--space-6));
   padding: var(--space-6);
   color: var(--text);
   font-size: 0.9375rem;
@@ -308,7 +309,6 @@
     padding: var(--space-2);
   }
   .guide__text {
-    max-width: none;
     padding: var(--space-4);
   }
 }
@@ -323,7 +323,6 @@
     display: block;
   }
   .guide__text {
-    max-width: none;
     border: 0;
     box-shadow: none;
   }

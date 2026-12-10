@@ -254,6 +254,19 @@
   padding: 4px 8px;
   font-size: 0.8125rem;
 }
+/* D-199: every asked detail is required (a red *); after Save, the empty ones are outlined red. */
+.devices__req {
+  color: var(--danger);
+  font-weight: 500;
+}
+.mx-input.field__input.is-missing:not(:focus),
+.yn.is-missing {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger);
+}
+.yn.is-missing .yn__opt + .yn__opt {
+  border-left-color: var(--danger);
+}
 /* Who filled them, and when under it (D-159): both start at the top of the row; in a narrow
    column the time breaks into even lines ("22 Nov 2026," / "7:46 am IST"). */
 .table.devices-matrix tfoot td {

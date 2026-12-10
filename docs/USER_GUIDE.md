@@ -1028,8 +1028,12 @@ approval**).
     person was recorded before in this project, the **Same as last time** row at the top has a
     button with their last task's code (for example **T000012**) in their column: it fills their
     last answers in; check them, then click **Save device details**.
+    Every detail has a red star after its name: all of them are required for both people before
+    **Send to QC**.
     The **Still to fill** row says how many details each person still needs (point at it to see
-    which).
+    which). After **Save device details**, if something is still empty, the message says what
+    (for example "Still to fill before Send to QC: Participant B (Device model)") and the empty
+    boxes are outlined in red.
 11. Click **Listen**. If it is good, click **Send to QC**; if not, click **Record again** and
     record it once more. (The same buttons, and the **Device details** card, are also on the task
     page.) **Send to QC** stays grey ("Fill in the device details of P000123 first") until both

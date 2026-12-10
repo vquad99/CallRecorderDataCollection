@@ -111,16 +111,32 @@ const startOf = (details: devices.DeviceDetails) =>
     Values
   >;
 
-/** The boxes and switches of both speakers; the section's title bar holds its Save (D-158). */
+const empty = (v: string | boolean | null) => v === null || v === "";
+
+/** After a save, what each speaker still needs before Send to QC (D-199), or nothing. */
+function savedWords(saved: devices.DeviceDetails): string {
+  const left = saved.participants
+    .filter((p) => p.missing.length > 0)
+    .map((p) => `Participant ${p.side} (${p.missing.map(deviceLabel).join(", ")})`);
+  return left.length > 0
+    ? `Device details saved. Still to fill before Send to QC: ${left.join("; ")}.`
+    : "Device details saved.";
+}
+
+/** The boxes and switches of both speakers; the section's title bar holds its Save (D-158).
+ * D-199: every asked detail is required for Send to QC, so each has a red *; once Save was
+ * clicked, the ones still empty are outlined in red. */
 function DeviceForm({
   task,
   details,
   values,
+  tried,
   onChange,
 }: {
   task: work.TaskDetail;
   details: devices.DeviceDetails;
   values: Record<Side, Values>;
+  tried: boolean;
   onChange: (side: Side, patch: Partial<Values>) => void;
 }) {
   const set = onChange;
@@ -129,8 +145,11 @@ function DeviceForm({
   return (
     <>
       <p className="field__hint devices__hint">
-        Call type: {details.call_type}. Fill these for both speakers before you send the recording
-        to QC.
+        Call type: {details.call_type}. Every detail marked{" "}
+        <span className="devices__req" aria-hidden="true">
+          *
+        </span>{" "}
+        is required for both speakers before you send the recording to QC.
       </p>
       <DataTable className="matrix devices-matrix" label="Device details of both speakers">
         <thead>
@@ -171,10 +190,16 @@ function DeviceForm({
           ) : null}
           {asked.map((f) => (
             <tr key={f.key}>
-              <th scope="row">{f.label}</th>
+              <th scope="row">
+                {f.label}
+                <span className="devices__req" aria-hidden="true">
+                  {" *"}
+                </span>
+              </th>
               {people.map((p) => {
                 const v = values[p.side][f.key];
                 const name = `${f.label} – Participant ${p.side}`;
+                const flag = tried && empty(v);
                 return (
                   <td key={p.side}>
                     {f.yesNo ? (
@@ -182,11 +207,15 @@ function DeviceForm({
                         label={name}
                         value={toAnswer(v as boolean | null)}
                         onChange={(a) => set(p.side, { [f.key]: a === "yes" })}
+                        required
+                        invalid={flag}
                       />
                     ) : (
                       <input
-                        className="field__input mx-input"
+                        className={`field__input mx-input${flag ? " is-missing" : ""}`}
                         aria-label={name}
+                        aria-required="true"
+                        aria-invalid={flag || undefined}
                         maxLength={MAX_DEVICE_TEXT}
                         value={(v as string | null) ?? ""}
                         onChange={(e) => set(p.side, { [f.key]: e.target.value })}
@@ -202,9 +231,7 @@ function DeviceForm({
           <tr>
             <th scope="row">Still to fill</th>
             {people.map((p) => {
-              const left = asked.filter(
-                (f) => values[p.side][f.key] === null || values[p.side][f.key] === "",
-              );
+              const left = asked.filter((f) => empty(values[p.side][f.key]));
               return (
                 <td key={p.side} title={left.map((f) => f.label).join(", ") || undefined}>
                   {left.length > 0 ? (
@@ -248,7 +275,7 @@ function DeviceFacts({ task, details }: { task: work.TaskDetail; details: device
               {people.map((p) => {
                 const v = p.details[key];
                 return (
-                  <td key={p.side} className={v === null || v === "" ? "muted" : undefined}>
+                  <td key={p.side} className={empty(v) ? "muted" : undefined}>
                     {shown(v)}
                   </td>
                 );
@@ -297,6 +324,7 @@ function DeviceCard({
   // new filled_at), and the boxes start again from them.
   const stamp = details ? details.participants.map((p) => p.filled_at ?? "").join("|") : "";
   const [draft, setDraft] = useState<{ stamp: string; values: Record<Side, Values> } | null>(null);
+  const [tried, setTried] = useState(false);
   const start = details ? startOf(details) : null;
   const values = draft && draft.stamp === stamp ? draft.values : start;
   const changed = JSON.stringify(values) !== JSON.stringify(start);
@@ -315,10 +343,12 @@ function DeviceCard({
         e.preventDefault();
         if (!details || !values || !editable) return;
         const entries = details.participants.map((p) => ({ side: p.side, ...values[p.side] }));
+        setTried(true);
         void run(async () => {
-          replace(await devices.saveDeviceDetails(task.id, entries));
+          const saved = await devices.saveDeviceDetails(task.id, entries);
+          replace(saved);
           onSaved?.();
-          return "Device details saved.";
+          return savedWords(saved);
         });
       }}
     >
@@ -336,7 +366,7 @@ function DeviceCard({
         <ErrorNotice error={error} />
         <SuccessNotice message={message} />
         {details && values && editable ? (
-          <DeviceForm task={task} details={details} values={values} onChange={set} />
+          <DeviceForm task={task} details={details} values={values} tried={tried} onChange={set} />
         ) : details ? (
           <DeviceFacts task={task} details={details} />
         ) : null}
