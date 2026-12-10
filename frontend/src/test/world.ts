@@ -205,6 +205,7 @@ export const NO_DOCUMENTS = {
   may_view_address_proof: true,
   may_upload_consent_form: false,
   may_upload_address_proof: true,
+  consent_form_held_by_qc: [],
   max_bytes: 10 * 1024 * 1024,
 };
 

@@ -377,6 +377,9 @@ class Listing:
     current: dict[str, ParticipantDocument]  # by kind
     earlier: list[ParticipantDocument]  # replaced ones, newest first
     names: dict[uuid.UUID, str]  # who uploaded and replaced them
+    # The tasks with the person at Audio QC, by code, when they are all that stops the caller
+    # replacing the signed form (D-201): the window says so.
+    held_by_qc: list[str]
 
     def may_upload(self, kind: str) -> bool:
         """Whether the window offers Upload: allowed to (a signed form not while QC checks it),
@@ -387,6 +390,24 @@ class Listing:
             and self.participant.deleted_at is None
             and (kind != CONSENT_FORM or consent.takes_uploads(self.project))
         )
+
+
+def _in_qc(db: Session, project_id: uuid.UUID, participant_id: uuid.UUID) -> list[str]:
+    """The codes of the participant's tasks in the project at Audio QC, in order."""
+    return list(
+        db.scalars(
+            select(Task.task_code)
+            .where(
+                Task.project_id == project_id,
+                Task.status == IN_QC,
+                or_(
+                    Task.participant_a_id == participant_id,
+                    Task.participant_b_id == participant_id,
+                ),
+            )
+            .order_by(Task.task_code)
+        )
+    )
 
 
 def _visible(
@@ -415,6 +436,13 @@ def listing(
             .order_by(ParticipantDocument.uploaded_at.desc())
         )
     )
+    # Only QC stops the caller: they could upload otherwise (D-201).
+    held = (
+        rights.in_qc
+        and (rights.manager or rights.moderator_upload)
+        and participant.deleted_at is None
+        and consent.takes_uploads(project)
+    )
     return Listing(
         project=project,
         participant=participant,
@@ -422,6 +450,7 @@ def listing(
         current={d.kind: d for d in docs if d.is_current},
         earlier=[d for d in docs if not d.is_current],
         names=display_names(db, [u for d in docs for u in (d.uploaded_by, d.replaced_by)]),
+        held_by_qc=_in_qc(db, project.id, participant.id) if held else [],
     )
 
 

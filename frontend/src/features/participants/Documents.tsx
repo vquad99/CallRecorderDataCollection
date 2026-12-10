@@ -273,6 +273,7 @@ function Slot({
   canUpload,
   missing,
   note,
+  held = null,
   busy,
   onView,
   onFiles,
@@ -283,6 +284,8 @@ function Slot({
   /** Show "… missing" when there is none. */
   missing: boolean;
   note: string;
+  /** Why there is no Upload or Replace now (D-201). */
+  held?: string | null;
   busy: string | null;
   onView: (doc: work.ParticipantDocument) => void;
   onFiles: (files: File[]) => void;
@@ -306,6 +309,7 @@ function Slot({
           ) : null}
         </div>
         {doc ? <FileLines doc={doc} /> : <div className="docs__note">{note}</div>}
+        {held ? <div className="docs__note">{held}</div> : null}
       </th>
       <td className="docs__actions">
         {doc ? (
@@ -329,6 +333,15 @@ function Slot({
       </td>
     </tr>
   );
+}
+
+/** Why the signed form cannot be uploaded or replaced now (D-201): these tasks with the person are
+ * with QC. */
+function heldByQc(codes: string[], replace: boolean): string | null {
+  if (codes.length === 0) return null;
+  return `${codes.join(", ")} ${codes.length === 1 ? "is" : "are"} with QC: you can ${
+    replace ? "replace" : "upload"
+  } this form once QC decides, or when QC sends it back as Consent form to fix.`;
 }
 
 /** Everything uploaded for one participant in one project, with View and Upload or Replace.
@@ -401,6 +414,7 @@ export function DocumentsPanel({
                 ? "Not uploaded yet. A task needs it, unless they agreed online."
                 : "This project takes consent online: the participant agrees on their personal page."
             }
+            held={heldByQc(d.consent_form_held_by_qc, d.consent_form !== null)}
             busy={busy}
             onView={view}
             onFiles={upload("CONSENT_FORM")}

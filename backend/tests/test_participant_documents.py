@@ -690,7 +690,10 @@ def test_a_moderator_puts_a_form_right_only_before_qc_or_at_a_consent_fix(
     assert listed.status_code == 200, "the moderator still sees the form"
     assert listed.json()["consent_form"]["file_name"] == "before.pdf"
     assert listed.json()["may_upload_consent_form"] is False
-    assert pa.get(docs_url(kok, a["id"])).json()["may_upload_consent_form"] is False
+    assert listed.json()["consent_form_held_by_qc"] == [], "no upload after QC either"
+    held = pa.get(docs_url(kok, a["id"])).json()
+    assert held["may_upload_consent_form"] is False
+    assert held["consent_form_held_by_qc"] == [task["task_code"]], "D-201: the admin is told why"
     assert _can_upload(mod, task["id"]) is False
     assert _can_upload(pa, task["id"], "participant_b") is False
     # The address proof is not what QC checks: the admin still uploads it.
@@ -700,6 +703,7 @@ def test_a_moderator_puts_a_form_right_only_before_qc_or_at_a_consent_fix(
     late = put(mod, kok, a["id"], "consent-form", JPEG, name="swap.jpg")
     assert late.status_code == 403, "QC passed it: only an admin replaces it now"
     assert mod.get(docs_url(kok, a["id"])).json()["may_upload_consent_form"] is False
+    assert pa.get(docs_url(kok, a["id"])).json()["consent_form_held_by_qc"] == []
     assert put(pa, kok, a["id"], "consent-form", PDF, name="admin.pdf").status_code == 201
 
     set_status(db, tid, "CONSENT_FIX")

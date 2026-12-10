@@ -563,6 +563,9 @@ export interface ParticipantDocuments {
   may_view_address_proof: boolean;
   may_upload_consent_form: boolean;
   may_upload_address_proof: boolean;
+  /** D-201: the tasks with the person at Audio QC that alone stop the caller replacing the signed
+   * form, by code; empty otherwise. */
+  consent_form_held_by_qc: string[];
   max_bytes: number;
 }
 

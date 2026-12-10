@@ -926,6 +926,7 @@ export class PracticeBackend {
       may_view_address_proof: moderator,
       may_upload_consent_form: moderator,
       may_upload_address_proof: moderator,
+      consent_form_held_by_qc: [],
       max_bytes: 10 * 1024 * 1024,
     };
   }

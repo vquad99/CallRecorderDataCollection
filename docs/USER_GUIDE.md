@@ -749,9 +749,11 @@ rows.
    7, step 3). Calling and recording wait for both.
 4. **Email consent form again** is not offered in these projects.
 5. A project admin uploads or replaces a signed consent form at any time, except while a task
-   with the person is being checked by QC: the form stays as QC sees it until QC decides. A
-   moderator uploads it on their task before the recording goes to QC, or when QC sends the task
-   back for its consent form. Once QC has passed a task with the person, only a project admin
+   with the person is being checked by QC: the form stays as QC sees it until QC decides. The
+   Documents window then has no upload button and says which task is with QC, for example
+   **T000045 is with QC: you can replace this form once QC decides, or when QC sends it back as
+   Consent form to fix.** A moderator uploads it on their task before the recording goes to QC,
+   or when QC sends the task back for its consent form. Once QC has passed a task with the person, only a project admin
    replaces it.
 6. A form of several pages (the project's **Pages in the signed consent form**, Rules → Consent)
    is saved as one PDF: one PDF with every page, or a photo of each page, which the page joins

@@ -305,6 +305,31 @@ describe("signed consent forms and documents (D-144)", () => {
     ).toBeGreaterThan(1);
   });
 
+  it("says which task with QC holds the signed form when there is no Replace (D-201)", async () => {
+    serve({
+      "GET /api/v1/projects/p1/participants/a1/documents": () => [
+        200,
+        {
+          ...NO_DOCUMENTS,
+          consent_mode: "UPLOAD",
+          consent_form: DOCUMENT,
+          consent_form_held_by_qc: ["T000045"],
+        },
+      ],
+    });
+    renderAt("/projects/p1/participants");
+    const row = (await screen.findByText("P000001")).closest("tr") as HTMLElement;
+    await userEvent.click(within(row).getByRole("button", { name: "Documents" }));
+    const docs = within(await screen.findByRole("dialog", { name: "Documents of P000001" }));
+    const form = within(docs.getByRole("row", { name: /^Signed consent form/ }));
+    expect(
+      form.getByText(
+        "T000045 is with QC: you can replace this form once QC decides, or when QC sends it back as Consent form to fix.",
+      ),
+    ).toBeInTheDocument();
+    expect(form.queryByLabelText("Replace signed consent form")).not.toBeInTheDocument();
+  });
+
   it("shows the Documents block in the participant's details", async () => {
     serve({
       "GET /api/v1/projects/p1/participants/a1/details": () => [
