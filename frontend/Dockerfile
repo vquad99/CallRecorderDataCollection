@@ -6,7 +6,7 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build
 
-FROM nginx:1.28.3-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
+FROM nginx:1.31.0-alpine@sha256:2f07d83bf561b506400dc183b1b2003803e39efbd22451f848adaba14d28c7c7
 # Origin(s) recordings may play from (Content-Security-Policy media-src); Wasabi by default.
 ENV MEDIA_ORIGINS="https://*.wasabisys.com"
 # Where the backend answers, host:port (the compose service by default; on Render the private
