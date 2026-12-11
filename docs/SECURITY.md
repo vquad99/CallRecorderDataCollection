@@ -413,6 +413,15 @@ it reports `BUCKET_SETTINGS_UNREADABLE`. Still open: the app role, ClamAV and da
 the live copy; api and the workers share the server's role, so they can write its figures and log
 lines (D-190).
 
+## 9l. Security audit with scanners, 2026-12-11 (D-202)
+
+gitleaks (all history), OSV-Scanner, Trivy, Semgrep, zizmor, Checkov and a review of D-195 to
+D-201: no Critical, High or Medium. Fixed: a moderator saw another moderator's task code in the
+Documents window (D-201); the web container's nginx ran as root; Practice passed same-site
+requests outside the API with the user's session; Dependabot cooldown and CI concurrency. A
+weekly report-only scan workflow was added. Details: `docs/SECURITY_AUDIT.md`,
+`docs/SECURITY_REMEDIATION.md`, `docs/SECURITY_TOOLS.md`, `docs/PRODUCTION_READINESS.md`.
+
 ## 10. Open security questions
 
 - Call-recording consent law and provider terms in India: NOT VERIFIED (DECISIONS.md B-10).

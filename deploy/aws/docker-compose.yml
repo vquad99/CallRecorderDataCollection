@@ -133,10 +133,9 @@ services:
       REAL_IP_HEADER: X-Real-IP
     networks:
       default: { ipv4_address: 172.30.58.10 }
-    # It faces the internet: only the powers nginx uses to hand its workers to the nginx user
-    # and give them their temp folders; nothing gained through a program it runs.
+    # It faces the internet: nginx runs as the nginx user (frontend/Dockerfile, D-202), so it
+    # holds no powers at all, and gains none through a program it runs.
     cap_drop: [ALL]
-    cap_add: [CHOWN, SETGID, SETUID]
     security_opt: ["no-new-privileges:true"]
     depends_on:
       api: { condition: service_healthy }

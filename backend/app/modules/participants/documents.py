@@ -377,9 +377,11 @@ class Listing:
     current: dict[str, ParticipantDocument]  # by kind
     earlier: list[ParticipantDocument]  # replaced ones, newest first
     names: dict[uuid.UUID, str]  # who uploaded and replaced them
-    # The tasks with the person at Audio QC, by code, when they are all that stops the caller
-    # replacing the signed form (D-201): the window says so.
+    # The tasks with the person at Audio QC, when they are all that stops the caller replacing the
+    # signed form (D-201): the window says so. By code where the caller may see the task (a project
+    # admin: all; a moderator: their own, D-202), the others only counted.
     held_by_qc: list[str]
+    held_by_others: int
 
     def may_upload(self, kind: str) -> bool:
         """Whether the window offers Upload: allowed to (a signed form not while QC checks it),
@@ -392,22 +394,35 @@ class Listing:
         )
 
 
-def _in_qc(db: Session, project_id: uuid.UUID, participant_id: uuid.UUID) -> list[str]:
-    """The codes of the participant's tasks in the project at Audio QC, in order."""
-    return list(
+def _in_qc(
+    db: Session, project_id: uuid.UUID, participant_id: uuid.UUID, moderator: uuid.UUID | None
+) -> tuple[list[str], int]:
+    """The participant's tasks in the project at Audio QC: the codes, in order, of those the caller
+    may see (all of them when `moderator` is None, else only the ones they moderate: a moderator
+    sees no other moderator's task, D-202), and how many others there are."""
+    rows = db.execute(
+        select(Task.id, Task.task_code)
+        .where(
+            Task.project_id == project_id,
+            Task.status == IN_QC,
+            or_(Task.participant_a_id == participant_id, Task.participant_b_id == participant_id),
+        )
+        .order_by(Task.task_code)
+    ).all()
+    if moderator is None:
+        return [r.task_code for r in rows], 0
+    own = set(
         db.scalars(
-            select(Task.task_code)
-            .where(
-                Task.project_id == project_id,
-                Task.status == IN_QC,
-                or_(
-                    Task.participant_a_id == participant_id,
-                    Task.participant_b_id == participant_id,
-                ),
+            select(TaskAssignment.task_id).where(
+                TaskAssignment.task_id.in_([r.id for r in rows]),
+                TaskAssignment.user_id == moderator,
+                TaskAssignment.role_code == Role.MODERATOR.value,
+                TaskAssignment.active.is_(True),
             )
-            .order_by(Task.task_code)
         )
     )
+    seen = [r.task_code for r in rows if r.id in own]
+    return seen, len(rows) - len(seen)
 
 
 def _visible(
@@ -443,6 +458,11 @@ def listing(
         and participant.deleted_at is None
         and consent.takes_uploads(project)
     )
+    codes, others = (
+        _in_qc(db, project.id, participant.id, None if rights.manager else principal.user_id)
+        if held
+        else ([], 0)
+    )
     return Listing(
         project=project,
         participant=participant,
@@ -450,7 +470,8 @@ def listing(
         current={d.kind: d for d in docs if d.is_current},
         earlier=[d for d in docs if not d.is_current],
         names=display_names(db, [u for d in docs for u in (d.uploaded_by, d.replaced_by)]),
-        held_by_qc=_in_qc(db, project.id, participant.id) if held else [],
+        held_by_qc=codes,
+        held_by_others=others,
     )
 
 

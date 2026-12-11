@@ -67,8 +67,11 @@ def test_web_and_caddy_hold_only_the_powers_they_use() -> None:
     for service in (web, caddy):
         assert service["cap_drop"] == ["ALL"]
         assert service["security_opt"] == ["no-new-privileges:true"]
-    # nginx hands its workers to the nginx user and gives them their temp folders.
-    assert set(web["cap_add"]) == {"CHOWN", "SETGID", "SETUID"}
+    # nginx runs as the nginx user from the start (D-202): no powers at all.
+    assert "cap_add" not in web
+    dockerfile = (AWS.parent.parent / "frontend" / "Dockerfile").read_text().splitlines()
+    users = [line.split()[1] for line in dockerfile if line.startswith("USER ")]
+    assert users[-1:] == ["nginx"], "the web image's last USER is nginx, not root"
     # Caddy: ports 80 and 443, and reading certs/, which the ccp user owns.
     assert set(caddy["cap_add"]) == {"NET_BIND_SERVICE", "DAC_READ_SEARCH"}
     assert caddy["read_only"] is True

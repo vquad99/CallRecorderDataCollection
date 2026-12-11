@@ -16,4 +16,11 @@ ENV BACKEND_HOSTPORT="backend:8000"
 ENV REAL_IP_FROM="127.0.0.1/32" REAL_IP_HEADER="X-Real-IP"
 COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /src/dist /usr/share/nginx/html
+# nginx runs as the nginx user from the start, never as root (D-202): it listens on 8080, the
+# start-up scripts write the filled-in config to conf.d, and nginx keeps its temp files in
+# /var/cache/nginx and its pid file in /tmp. No `user` line: that is only for a root master.
+RUN chown -R nginx:nginx /var/cache/nginx /etc/nginx/conf.d \
+ && sed -i -e '/^user /d' -e 's#^pid .*#pid /tmp/nginx.pid;#' /etc/nginx/nginx.conf \
+ && grep -q '^pid /tmp/nginx.pid;' /etc/nginx/nginx.conf
+USER nginx
 EXPOSE 8080

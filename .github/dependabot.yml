@@ -5,28 +5,40 @@
 # setup-uv steps in .github/workflows/ci.yml) or the CloudWatch agent's (deploy/aws/bootstrap.sh):
 # move those by hand, together with docs/TECH_STACK.md. It moves actions pinned by commit and
 # images pinned by digest, comment and tag included (D-194).
+# Each update waits 7 days after its release (D-202): a hijacked release is usually found and
+# pulled within days (Trivy, March 2026), before it would reach a pull request here.
 version: 2
 updates:
   - package-ecosystem: docker-compose
     directory: /deploy/aws
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
   - package-ecosystem: docker
     directory: /backend
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
   - package-ecosystem: docker
     directory: /frontend
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
   - package-ecosystem: npm
     directory: /frontend
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       minor-and-patch:
         update-types: [minor, patch]
@@ -34,6 +46,8 @@ updates:
     directory: /backend
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       minor-and-patch:
         update-types: [minor, patch]

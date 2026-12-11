@@ -166,8 +166,9 @@ data)**), and nothing is saved. Admins may practise as **Moderator**, **QC Execu
 **Participant**; everyone else as their own role and as **Participant**. Click **Practise as
 Moderator** (or another role).
 
-- A bar at the top says **Practice as Moderator: sample data, nothing is saved or sent.** The
-  buttons work as in real work, on sample people, tasks and recordings. No real data is read or
+- A bar at the top says **Practice as Moderator: sample data, nothing is saved or sent.** It is
+  on every page, the sign-in page too. The buttons work as in real work, on sample people, tasks
+  and recordings. No real data is read or
   changed, no phone rings and no email goes out.
 - Phone calls are pretend: after **Start call**, click **A answered – call B** and **B answered –
   start recording** yourself. **Listen** plays a sample recording, not your own voice.
@@ -752,9 +753,10 @@ rows.
    with the person is being checked by QC: the form stays as QC sees it until QC decides. The
    Documents window then has no upload button and says which task is with QC, for example
    **T000045 is with QC: you can replace this form once QC decides, or when QC sends it back as
-   Consent form to fix.** A moderator uploads it on their task before the recording goes to QC,
-   or when QC sends the task back for its consent form. Once QC has passed a task with the person, only a project admin
-   replaces it.
+   Consent form to fix.** A moderator sees only their own tasks' numbers: another moderator's
+   task shows as **Another task with this person is with QC**. A moderator uploads it on their
+   task before the recording goes to QC, or when QC sends the task back for its consent form.
+   Once QC has passed a task with the person, only a project admin replaces it.
 6. A form of several pages (the project's **Pages in the signed consent form**, Rules → Consent)
    is saved as one PDF: one PDF with every page, or a photo of each page, which the page joins
    into one PDF. A single photo of a two-page form is refused: **The signed consent form has 2

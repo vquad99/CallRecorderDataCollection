@@ -9,6 +9,12 @@ on:
 permissions:
   contents: read
 
+# A pull request's newer push replaces its running checks; every push to main keeps its own run,
+# because the server deploys a commit only after CI passed on it (D-188).
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   repo:
     name: Repository rules and secret scan
@@ -301,6 +307,11 @@ jobs:
           curl $H https://dubdesk.live/api/v1/version | grep -q '"version"'
           curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1/ -H 'Host: dubdesk.live' | grep -qx 308
           docker compose -f deploy/aws/docker-compose.yml ps worker --format '{{.State}}' | grep -qx running
+      - name: nginx in the web container runs as the nginx user, not root (D-202)
+        run: |
+          uid=$(deploy/aws/compose.sh exec -T web sh -c 'stat -c %u /proc/1')
+          echo "the web container's nginx runs as uid $uid"
+          [ "$uid" != 0 ]
       - name: Redis takes only its password, and nothing on web's and Caddy's network reaches it (D-192)
         run: |
           A=deploy/aws; CLI="--entrypoint redis-cli redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"

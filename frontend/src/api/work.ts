@@ -564,8 +564,10 @@ export interface ParticipantDocuments {
   may_upload_consent_form: boolean;
   may_upload_address_proof: boolean;
   /** D-201: the tasks with the person at Audio QC that alone stop the caller replacing the signed
-   * form, by code; empty otherwise. */
+   * form, by code where the caller may see the task; empty otherwise. */
   consent_form_held_by_qc: string[];
+  /** D-202: how many more such tasks the caller may not see (another moderator's). */
+  consent_form_held_by_other_tasks: number;
   max_bytes: number;
 }
 

@@ -3,7 +3,9 @@
 // - every request to the platform's API or health addresses, on any site, is answered by the
 //   practice answers (backend.ts) and never leaves the browser;
 // - a request to any other site is refused, so nothing is sent anywhere else either;
-// - the page's own files (scripts, styles, the sample recording, the guide) still load;
+// - only the page's own files (scripts, styles, the sample recording, the guide) still load, read
+//   only and without the person's cookies; any other request to this site is refused, so practice
+//   never reaches the real server whatever address the API is given (D-202);
 // - no live connection can open (the phone system's line is the only one the platform uses).
 import type { PracticeRole } from "./mode";
 import { PracticeBackend } from "./backend";
@@ -17,6 +19,8 @@ export { startPracticeLine } from "./line";
 export let practiceBackend: PracticeBackend | null = null;
 
 const API = /^\/(api|health)(\/|$)/;
+// The page's own files on this site that practice still loads (D-202).
+const OWN_FILES = /^\/(assets|guide|practice)\//;
 
 function requestUrl(input: RequestInfo | URL): URL {
   if (input instanceof URL) return input;
@@ -65,7 +69,9 @@ export function installPractice(role: PracticeRole): PracticeBackend {
     }
     if (url.origin !== window.location.origin)
       throw new TypeError("Practice mode sends nothing to other sites");
-    return ownFetch(input, init);
+    if ((method !== "GET" && method !== "HEAD") || !OWN_FILES.test(url.pathname))
+      throw new TypeError("Practice mode loads only the page's own files");
+    return ownFetch(input, { ...init, credentials: "omit" });
   };
 
   // The phone line's connection to the phone system: never in practice (practice/line.ts

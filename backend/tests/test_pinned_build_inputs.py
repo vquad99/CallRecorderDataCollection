@@ -25,10 +25,13 @@ from tests.test_aws_deploy_waits_for_ci import BASH
 
 ROOT = Path(__file__).resolve().parents[2]
 CI = ROOT / ".github" / "workflows" / "ci.yml"
+# Every workflow, the weekly security scans included (D-202).
+WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
 BOOTSTRAP = ROOT / "deploy" / "aws" / "bootstrap.sh"
 # Every file that names an outside image.
 IMAGE_FILES = [
     ".github/workflows/ci.yml",
+    ".github/workflows/security-scan.yml",
     "backend/Dockerfile",
     "frontend/Dockerfile",
     "deploy/aws/docker-compose.yml",
@@ -53,13 +56,26 @@ def _steps() -> list[dict[str, Any]]:
     return [step for job in _ci()["jobs"].values() for step in job["steps"]]
 
 
-def test_every_action_is_pinned_to_a_commit() -> None:
-    used = re.findall(r"uses:\s*(\S+)(.*)", CI.read_text())
-    assert len(used) >= 10
+@pytest.mark.parametrize("workflow", WORKFLOWS, ids=lambda p: p.name)
+def test_every_action_is_pinned_to_a_commit(workflow: Path) -> None:
+    used = re.findall(r"uses:\s*(\S+)(.*)", workflow.read_text())
+    assert len(used) >= 3
     for action, comment in used:
-        assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", action), action
+        # owner/repo, or owner/repo/path for an action inside a repository (upload-sarif).
+        assert re.fullmatch(r"[\w.-]+/[\w.-]+(/[\w.-]+)*@[0-9a-f]{40}", action), action
         # The release it is, for people and for Dependabot.
         assert re.fullmatch(r"\s*# v\d+\.\d+\.\d+", comment), (action, comment)
+
+
+def test_the_weekly_scans_never_run_on_a_push() -> None:
+    """D-202: report only, and never one of the runs a deploy waits for (D-188)."""
+    scans = yaml.safe_load((ROOT / ".github" / "workflows" / "security-scan.yml").read_text())
+    triggers = scans[True]  # YAML reads the key `on` as True
+    assert set(triggers) == {"schedule", "workflow_dispatch"}
+    assert scans["permissions"] == {"contents": "read"}
+    steps = scans["jobs"]["scan"]["steps"]
+    assert all(step.get("with", {}).get("persist-credentials", False) is False for step in steps)
+    assert len(re.findall(r"sha256sum -c|@sha256:[0-9a-f]{64}", yaml.safe_dump(steps))) >= 2
 
 
 def test_no_checkout_leaves_github_s_token_behind() -> None:

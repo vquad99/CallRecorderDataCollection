@@ -436,7 +436,8 @@ A conversation counts while its task is not `CANCELLED` or `REJECTED`; a deleted
 | `consent_form`, `address_proof` | the current one (below) or null (none, or a kind the caller may not see) |
 | `earlier` | replaced ones of the kinds the caller may see, newest first |
 | `may_view_address_proof`, `may_upload_consent_form`, `may_upload_address_proof` | what the caller may do now (no consent form upload in an `ONLINE` project, nothing for a removed participant) |
-| `consent_form_held_by_qc` | D-201: the codes of the person's tasks in the project at `AUDIO_QC`, when they alone stop the caller (a project admin, or a moderator who could upload now) uploading the signed form; `[]` otherwise |
+| `consent_form_held_by_qc` | D-201: the codes of the person's tasks in the project at `AUDIO_QC`, when they alone stop the caller (a project admin, or a moderator who could upload now) uploading the signed form; `[]` otherwise. D-202: a moderator gets only the codes of tasks they moderate |
+| `consent_form_held_by_other_tasks` | D-202: how many more such tasks there are that the caller may not see (another moderator's); `0` for a project admin and otherwise |
 | `max_bytes` | 10485760 |
 
 A document: `{id, kind (CONSENT_FORM, ADDRESS_PROOF), file_name, content_type, size_bytes, sha256, uploaded_by, uploaded_at, replaced_by, replaced_at}` (`uploaded_by`, `replaced_by` are names).

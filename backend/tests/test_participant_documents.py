@@ -694,6 +694,7 @@ def test_a_moderator_puts_a_form_right_only_before_qc_or_at_a_consent_fix(
     held = pa.get(docs_url(kok, a["id"])).json()
     assert held["may_upload_consent_form"] is False
     assert held["consent_form_held_by_qc"] == [task["task_code"]], "D-201: the admin is told why"
+    assert held["consent_form_held_by_other_tasks"] == 0
     assert _can_upload(mod, task["id"]) is False
     assert _can_upload(pa, task["id"], "participant_b") is False
     # The address proof is not what QC checks: the admin still uploads it.
@@ -727,6 +728,36 @@ def test_a_moderator_puts_a_form_right_only_before_qc_or_at_a_consent_fix(
     assert put(mod, kok, c["id"], "consent-form", PDF).status_code == 201
     current = pa.get(docs_url(kok, a["id"])).json()["consent_form"]
     assert current["file_name"] == "fixed.jpg"
+
+
+def test_a_moderator_is_told_of_another_moderators_task_with_qc_without_its_code(
+    world: dict[str, Any],
+) -> None:
+    """D-202: the reason a signed form cannot be replaced names only tasks the caller may see. A
+    moderator sees their own tasks, not another moderator's; a project admin sees them all."""
+    pa, db, kok = world["pa"], world["db"], world["kok"].id
+    task, a, _ = task_with_staff(world)
+    set_status(db, uuid.UUID(task["id"]), "AUDIO_QC")
+    c = make_participant(pa, kok, "Chitra", agreed=False)
+    assert put(pa, kok, c["id"], "consent-form", PDF).status_code == 201
+    second = new_task(world, a, c)
+    assert second.status_code == 201, second.text
+    assigned = pa.post(
+        f"/api/v1/tasks/{second.json()['id']}/assign",
+        json={"user_id": str(world["users"]["mod2"].id)},
+    )
+    assert assigned.json()["status"] == "ASSIGNED", assigned.text
+
+    other = world["api"]("mod2@example.org").get(docs_url(kok, a["id"])).json()
+    assert other["may_upload_consent_form"] is False
+    assert (other["consent_form_held_by_qc"], other["consent_form_held_by_other_tasks"]) == ([], 1)
+    admin = pa.get(docs_url(kok, a["id"])).json()
+    assert admin["consent_form_held_by_qc"] == [task["task_code"]]
+    assert admin["consent_form_held_by_other_tasks"] == 0
+    own = world["api"]("mod@example.org").get(docs_url(kok, a["id"])).json()
+    assert (own["consent_form_held_by_qc"], own["consent_form_held_by_other_tasks"]) == ([], 0), (
+        "the task's own moderator could not upload after QC anyway"
+    )
 
 
 def test_the_moderator_loses_access_when_the_task_is_closed(world: dict[str, Any]) -> None:

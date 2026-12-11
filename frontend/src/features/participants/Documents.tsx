@@ -336,10 +336,16 @@ function Slot({
 }
 
 /** Why the signed form cannot be uploaded or replaced now (D-201): these tasks with the person are
- * with QC. */
-function heldByQc(codes: string[], replace: boolean): string | null {
-  if (codes.length === 0) return null;
-  return `${codes.join(", ")} ${codes.length === 1 ? "is" : "are"} with QC: you can ${
+ * with QC, by code, and `others` the caller may not see (another moderator's, D-202). */
+function heldByQc(codes: string[], others: number, replace: boolean): string | null {
+  const names = [...codes];
+  if (others === 1) names.push("another task with this person");
+  if (others > 1) names.push(`${String(others)} other tasks with this person`);
+  if (names.length === 0) return null;
+  const last = names.pop() ?? "";
+  const which = names.length > 0 ? `${names.join(", ")} and ${last}` : last;
+  const verb = codes.length + others === 1 ? "is" : "are";
+  return `${which.charAt(0).toUpperCase()}${which.slice(1)} ${verb} with QC: you can ${
     replace ? "replace" : "upload"
   } this form once QC decides, or when QC sends it back as Consent form to fix.`;
 }
@@ -414,7 +420,11 @@ export function DocumentsPanel({
                 ? "Not uploaded yet. A task needs it, unless they agreed online."
                 : "This project takes consent online: the participant agrees on their personal page."
             }
-            held={heldByQc(d.consent_form_held_by_qc, d.consent_form !== null)}
+            held={heldByQc(
+              d.consent_form_held_by_qc,
+              d.consent_form_held_by_other_tasks,
+              d.consent_form !== null,
+            )}
             busy={busy}
             onView={view}
             onFiles={upload("CONSENT_FORM")}

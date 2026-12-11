@@ -158,6 +158,8 @@ export function AppShell() {
           </div>
         </div>
         <main id="main" className="public__main" tabIndex={-1}>
+          {/* In practice the sign-in page says so too (D-202): nothing typed here is sent. */}
+          <PracticeBarSlot />
           <div className="public__content">
             <div className="public__brand">
               <Brand />

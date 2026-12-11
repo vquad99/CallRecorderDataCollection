@@ -953,8 +953,10 @@ class DocumentsOut(BaseModel):
     may_upload_consent_form: bool
     may_upload_address_proof: bool
     # The tasks with the person at Audio QC that alone stop the caller replacing the signed
-    # form, by code (D-201): empty otherwise.
+    # form (D-201): by code where the caller may see the task, the others counted (a moderator
+    # sees only their own tasks' codes, D-202); empty and 0 otherwise.
     consent_form_held_by_qc: list[str]
+    consent_form_held_by_other_tasks: int
     max_bytes: int
 
 
@@ -977,6 +979,7 @@ def list_documents(
             "may_upload_consent_form": found.may_upload(CONSENT_FORM),
             "may_upload_address_proof": found.may_upload(ADDRESS_PROOF),
             "consent_form_held_by_qc": found.held_by_qc,
+            "consent_form_held_by_other_tasks": found.held_by_others,
             "max_bytes": documents.MAX_DOCUMENT_BYTES,
         }
     )

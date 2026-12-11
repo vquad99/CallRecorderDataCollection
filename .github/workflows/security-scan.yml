@@ -1,0 +1,107 @@
+# Weekly security scans of the whole repository (D-202). Report only: this file never runs on a
+# push, so it never holds up a deploy (the server waits only for the push's own CI runs, D-188),
+# and findings do not fail it; a scanner that cannot run does. Results go to the repository's
+# Security tab (code scanning) and to the run's summary. Every scanner is one pinned release,
+# checked by its SHA-256 or image digest before it runs. docs/SECURITY_TOOLS.md has the same
+# commands for a local run.
+name: Security scans
+
+on:
+  schedule:
+    - cron: "30 3 * * 1" # Mondays 03:30 UTC (09:00 IST)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-scans
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: Secrets, dependencies, code, containers and workflows
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write # code scanning results (free on a public repository)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # gitleaks reads every commit, not only the newest
+      - name: Scanners (pinned releases, checked by SHA-256)
+        run: |
+          set -euo pipefail
+          B="$RUNNER_TEMP/bin"; mkdir -p "$B" "$RUNNER_TEMP/sarif"; cd "$RUNNER_TEMP"
+          get() { curl -fsSL --retry 3 -o "$2" "$1"; echo "$3  $2" | sha256sum -c -; }
+          get https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+            gitleaks.tgz 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          tar -xzf gitleaks.tgz -C "$B" gitleaks
+          get https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz \
+            trivy.tgz c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+          tar -xzf trivy.tgz -C "$B" trivy
+          get https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64 \
+            "$B/osv-scanner" fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+          chmod +x "$B/osv-scanner"
+          get https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz \
+            zizmor.tgz 3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43
+          tar -xzf zizmor.tgz -C "$B" zizmor
+          echo "$B" >> "$GITHUB_PATH"
+      - name: Secrets in every commit (gitleaks; values redacted, .gitleaksignore applies)
+        run: >-
+          gitleaks git . --redact --no-banner --exit-code 0
+          --report-format sarif --report-path "$RUNNER_TEMP/sarif/gitleaks.sarif"
+      - name: Known-vulnerable packages in the lock files (OSV-Scanner)
+        run: |
+          osv-scanner scan source -r --format sarif --output-file "$RUNNER_TEMP/sarif/osv.sarif" . \
+            || [ $? -eq 1 ] # 1: vulnerabilities found (reported, not a failure)
+      - name: Vulnerabilities and misconfigurations in images, Terraform and compose (Trivy)
+        run: >-
+          trivy fs --quiet --scanners vuln,misconfig --exit-code 0
+          --format sarif --output "$RUNNER_TEMP/sarif/trivy.sarif" .
+      - name: Code patterns in Python, TypeScript, Dockerfiles and workflows (Semgrep)
+        run: >-
+          docker run --rm -v "$PWD:/src:ro" -v "$RUNNER_TEMP/sarif:/out" -w /src
+          semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40
+          semgrep scan --metrics=off --disable-version-check
+          --config p/python --config p/typescript --config p/react --config p/owasp-top-ten
+          --config p/dockerfile --config p/github-actions --config p/secrets
+          --sarif --output /out/semgrep.sarif .
+      - name: GitHub workflows and Dependabot settings (zizmor)
+        env:
+          GH_TOKEN: ${{ github.token }} # read-only here; zizmor's online checks (impostor commits, known-bad actions)
+        run: zizmor --no-exit-codes --format sarif .github/ > "$RUNNER_TEMP/sarif/zizmor.sarif"
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Security scans (report only)"
+            echo "| Scanner | Findings |"
+            echo "|---|---|"
+            for f in "$RUNNER_TEMP"/sarif/*.sarif; do
+              echo "| $(basename "$f" .sarif) | $(jq '[.runs[].results[]?] | length' "$f") |"
+            done
+            echo
+            echo "Details: the repository's Security tab, Code scanning."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: ${{ runner.temp }}/sarif/gitleaks.sarif
+          category: gitleaks
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: ${{ runner.temp }}/sarif/osv.sarif
+          category: osv-scanner
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: ${{ runner.temp }}/sarif/trivy.sarif
+          category: trivy
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: ${{ runner.temp }}/sarif/semgrep.sarif
+          category: semgrep
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: ${{ runner.temp }}/sarif/zizmor.sarif
+          category: zizmor

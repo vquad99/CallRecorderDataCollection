@@ -49,9 +49,26 @@ describe("while practising", () => {
     const { network } = practising("MODERATOR");
     await expect(fetch("https://example.org/anything")).rejects.toThrow(/nothing to other sites/);
     expect(() => new WebSocket("wss://amber.txcontact.com/agent")).toThrow(/no live connection/);
-    // The page's own files still load.
+    // The page's own files still load, without the person's cookies.
     await fetch("/practice/sample-conversation.wav");
     expect(network).toHaveBeenCalledTimes(1);
+    expect(network).toHaveBeenCalledWith(
+      "/practice/sample-conversation.wav",
+      expect.objectContaining({ credentials: "omit" }),
+    );
+    // D-202: nothing else on the site, whatever address the API might be given.
+    await expect(fetch("/backend/api/v1/tasks")).rejects.toThrow(/only the page's own files/);
+    await expect(fetch("/guide/user-guide.md", { method: "POST" })).rejects.toThrow(
+      /only the page's own files/,
+    );
+    expect(network).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the practice bar on the sign-in page too (D-202)", async () => {
+    const { network } = practising("PARTICIPANT");
+    renderAt("/login");
+    expect(await screen.findByText(/sample data, nothing is saved or sent/)).toBeInTheDocument();
+    expect(network).not.toHaveBeenCalled();
   });
 
   it("shows the role's real screens with the sample work and the practice bar", async () => {

@@ -5,3 +5,8 @@
 # prints it), pinned in commit a58b0fe (D-194) under a name with "KEY" in it; renamed since.
 a58b0fe205317bbe07dcef1b8e7997bdda9f587e:deploy/aws/bootstrap.sh:generic-api-key:28
 a58b0fe205317bbe07dcef1b8e7997bdda9f587e:backend/tests/test_pinned_build_inputs.py:generic-api-key:44
+# Found by a full-history scan on 2026-12-11 (D-202); CI scans only each push's new commits. Both
+# are test values, removed since and never used outside tests: a Fernet key in a test of the
+# Render settings, and the password the browser journeys give a user they create.
+88c0e4f75ff59c0a5c0285db6acec4bcc5da2b76:backend/tests/test_render_blueprint.py:generic-api-key:147
+70d5aa704cb8b995aad0d31d82e511c727d5a49a:frontend/journeys/support.ts:generic-api-key:15
