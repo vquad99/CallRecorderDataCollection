@@ -64,7 +64,8 @@ actions/checkout v7.0.1, actions/setup-node v7.2.0, astral-sh/setup-uv v10.3.3,
 gitleaks/gitleaks-action v3.0.0. Images are pinned by digest as well as tag. CloudWatch agent
 1.300075.0b2061 (deploy/aws/bootstrap.sh, with its SHA-256 and AWS's signature).
 
-Dependabot (`.github/dependabot.yml`, D-155) opens weekly update pull requests. A pull request that
+Versions are moved by hand on `main`, at least 7 days after their release; Dependabot
+(`.github/dependabot.yml`) opens no pull requests (D-203). A change that
 bumps a package or image listed in the table above must change that row too, or TA-ARCH-01 fails.
 
 ## Chosen, not yet pinned (later phases)

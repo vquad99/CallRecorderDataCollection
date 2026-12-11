@@ -553,8 +553,8 @@ the client's named people: `ALERT_EMAIL` in `.env` (then `deploy/aws/deploy.sh`)
 Ubuntu installs security updates by itself but does not reboot. Once a month, in a quiet hour,
 if `/var/run/reboot-required` exists: `sudo reboot`. Everything starts again by itself (a minute
 or two). RDS takes its minor updates in the Sunday window (02:30 India time). The app's images
-are rebuilt with every deploy, from base images pinned by digest: Dependabot's weekly pull
-requests move them (D-194). The CloudWatch agent is pinned in `deploy/aws/bootstrap.sh`
+are rebuilt with every deploy, from base images pinned by digest, moved by hand (D-194,
+D-203). The CloudWatch agent is pinned in `deploy/aws/bootstrap.sh`
 (`CWAGENT_VERSION`, `CWAGENT_SHA256`): to move it, download the new version and its `.sig`, check
 the signature with AWS's key (fingerprint `CWAGENT_SIGNER`), put the version and the file's SHA-256
 there, then on the server `sudo apt-get remove -y amazon-cloudwatch-agent && sudo ccp-bootstrap`.

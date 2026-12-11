@@ -5,7 +5,8 @@ Before: GitHub Actions by moving tags (v7), container images by tag (a tag can b
 uv installed from PyPI by version only, the CloudWatch agent as "latest" without a check, and
 every CI checkout keeping GitHub's token in .git/config for later steps. Now: actions by commit,
 images by digest, uv by PyPI's hashes, the agent by version, hash and AWS's signature, and no
-token left behind. Dependabot moves the commits and digests (.github/dependabot.yml).
+token left behind. The commits and digests are moved by hand (D-203; Dependabot opens no pull
+requests).
 
 Requirements: SEC-004, SEC-015
 """
@@ -76,6 +77,16 @@ def test_the_weekly_scans_never_run_on_a_push() -> None:
     steps = scans["jobs"]["scan"]["steps"]
     assert all(step.get("with", {}).get("persist-credentials", False) is False for step in steps)
     assert len(re.findall(r"sha256sum -c|@sha256:[0-9a-f]{64}", yaml.safe_dump(steps))) >= 2
+
+
+def test_dependabot_opens_no_pull_requests() -> None:
+    """D-203: one branch, main; versions move by hand. A new ecosystem must say 0 too."""
+    config = yaml.safe_load((ROOT / ".github" / "dependabot.yml").read_text())
+    updates = config["updates"]
+    assert len(updates) >= 6
+    for update in updates:
+        assert update.get("open-pull-requests-limit") == 0, update["package-ecosystem"]
+        assert update["cooldown"] == {"default-days": 7}, update["package-ecosystem"]
 
 
 def test_no_checkout_leaves_github_s_token_behind() -> None:

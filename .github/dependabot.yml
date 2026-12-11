@@ -1,6 +1,8 @@
-# Weekly pull requests that move pinned versions forward (SECF-06), so a published advisory in an
-# image, an action or a package arrives as a change to review instead of going unnoticed. Minor
-# and patch updates of npm and Python packages come together in one pull request each.
+# Dependabot opens no pull requests (open-pull-requests-limit: 0, D-203): the owner keeps one
+# branch, main, and moves versions by hand. New advisories still show up: pip-audit and npm audit
+# run on every push, and OSV-Scanner and Trivy every week (.github/workflows/security-scan.yml).
+# The rest stays so that raising the limit brings the weekly pull requests back as before (SECF-06):
+# minor and patch updates of npm and Python packages together in one pull request each.
 # Dependabot does not see the uv tool pins (backend/uv-requirements.txt with its hashes, the
 # setup-uv steps in .github/workflows/ci.yml) or the CloudWatch agent's (deploy/aws/bootstrap.sh):
 # move those by hand, together with docs/TECH_STACK.md. It moves actions pinned by commit and
@@ -11,30 +13,35 @@ version: 2
 updates:
   - package-ecosystem: docker-compose
     directory: /deploy/aws
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
   - package-ecosystem: docker
     directory: /backend
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
   - package-ecosystem: docker
     directory: /frontend
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
   - package-ecosystem: github-actions
     directory: /
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
   - package-ecosystem: npm
     directory: /frontend
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
     cooldown:
@@ -44,6 +51,7 @@ updates:
         update-types: [minor, patch]
   - package-ecosystem: uv
     directory: /backend
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
     cooldown:

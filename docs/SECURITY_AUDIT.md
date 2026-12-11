@@ -123,7 +123,8 @@ Added to `.gitleaksignore` with the reason; the weekly workflow now scans all hi
 ### F-6 (Info): update and CI settings — fixed
 Dependabot now waits 7 days after a release (hijacked releases, like Trivy's in March 2026, are
 usually pulled within days). CI has a concurrency group: a pull request's new push replaces its
-running checks; pushes to `main` each keep their run, as the deploy needs.
+running checks; pushes to `main` each keep their run, as the deploy needs. Since D-203 Dependabot
+opens no pull requests (one branch, `main`); versions move by hand.
 
 ### F-7 (Info): the user guide is public — accepted
 `/guide/user-guide.md` and its pictures load without signing in; the Guide page needs a sign-in
@@ -162,7 +163,7 @@ the OWASP Web Security Testing Guide (WSTG) categories.
 | Database and tenant isolation | V8, V13 | Sound (application level) | project filter in every service; app role |
 | Files and storage | V5 / BUSL-09 | Sound | content checks, signed links; M2 open (below) |
 | Secrets | V13 / CONF | Sound | gitleaks history; `.env` only; log redaction |
-| Dependencies | V15 | Sound | OSV, pip-audit, npm audit; Dependabot |
+| Dependencies | V15 | Sound | OSV, pip-audit, npm audit; versions moved by hand (D-203) |
 | Containers and infrastructure | V13 / CONF | Sound after F-2 | Trivy, Checkov; F-9 for Terraform |
 | GitHub Actions | V15 | Sound | zizmor 0 findings; pinned actions |
 | CORS, headers | V3, V13 / CONF | Sound by configuration | nginx config tests; live scan not run |

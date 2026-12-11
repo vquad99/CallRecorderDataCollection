@@ -36,7 +36,8 @@ is not applied there. Start with `docs/ARCHITECTURE.md`, `docs/SECURITY.md` and
    plain copy. Retention deletes files: never switch `RETENTION_SWEEP_ENABLED` on without the
    owner's written OK.
 8. **Dependencies.** No new package without the owner's OK. Lock files stay committed; versions
-   move through Dependabot (7-day cooldown) or by hand.
+   move by hand on `main`, at least 7 days after their release (Dependabot opens no pull
+   requests, D-203).
 9. **CI and images.** Actions pinned to a commit with its `# vX.Y.Z` comment,
    `persist-credentials: false`, least `permissions`; images pinned by digest; downloaded tools
    checked by SHA-256 (`backend/tests/test_pinned_build_inputs.py` enforces this). Containers run

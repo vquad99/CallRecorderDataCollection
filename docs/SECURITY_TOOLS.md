@@ -62,7 +62,7 @@ Checkov: `python -m venv <folder>`, then `pip install semgrep==1.189.0 checkov==
 ## Moving a tool to a new version
 
 1. Read the release notes and the project's security advisories.
-2. Wait 7 days after the release (the Dependabot cooldown does the same for packages).
+2. Wait 7 days after the release (the same rule as for packages, D-203).
 3. Take the new SHA-256 from the release's checksum file (or the image digest), update
    `security-scan.yml` and this page, and run the workflow by hand once.
 
