@@ -169,7 +169,7 @@ the OWASP Web Security Testing Guide (WSTG) categories.
 | CORS, headers | V3, V13 / CONF | Sound by configuration | nginx config tests; live scan not run |
 | Logging, sensitive data | V14, V16 / ERRH | Sound | no query strings in logs; secrets redacted |
 | Payments, webhooks | — | Not applicable | no payments; no inbound webhooks (`SECURITY.md` 5) |
-| Backup and recovery | — | Partly verified | nightly dump verified; restore not rehearsed |
+| Backup and recovery | — | Partly verified | nightly dump verified; restore not rehearsed (since D-204: a dump is restored monthly into a throwaway database) |
 
 ## Still open (not code)
 

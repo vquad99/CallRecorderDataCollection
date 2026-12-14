@@ -35,7 +35,7 @@ dev = [
 
 [tool.uv]
 package = false
-# Only resolve releases at least two weeks old at lock time (stability; TECH_STACK.md).
+# Only releases at least 7 days old at lock time; the weekly updates move this date (D-205).
 exclude-newer = "2026-10-26T00:00:00Z"
 # Security fixes are not held back by the two-week rule: these two had vulnerabilities published
 # on 2026-11-14 (dnspython CVE-2026-128089, opentelemetry-api CVE-2026-126360; found by pip-audit in

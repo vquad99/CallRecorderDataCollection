@@ -3,8 +3,8 @@
 # Terraform's user data saves this script as /usr/local/sbin/ccp-bootstrap and runs it at first
 # boot. That run stops after making the server's deploy key: add the key to GitHub (read-only),
 # then run it again by hand:   sudo ccp-bootstrap
-# The second run clones the repository to /opt/ccp, installs the deploy, backup and file-check
-# timers and the metadata guard (ccp-imds-guard) and starts the CloudWatch agent. Safe to run
+# The second run clones the repository to /opt/ccp, installs the deploy, backup, file-check,
+# failure-email and restore-test timers and the metadata guard (ccp-imds-guard) and starts the CloudWatch agent. Safe to run
 # again at any time (docs/DEPLOYMENT_AWS.md steps 5-6).
 set -euo pipefail
 
@@ -111,7 +111,8 @@ if [ ! -d "$APP_DIR/.git" ]; then
 fi
 install -d -o "$APP_USER" -g "$APP_USER" -m 700 "$APP_DIR/deploy/aws/certs" "$APP_DIR/deploy/aws/.state"
 
-# 6. Timers (deploy on push, daily backup, weekly check of the stored files), the guard that keeps
+# 6. Timers (deploy on push, daily backup, weekly check of the stored files, failure emails every
+#    5 minutes, monthly restore test; D-204), the guard that keeps
 #    web and caddy off the instance metadata address (the server's S3 role), log rotation,
 #    CloudWatch agent (disk and memory figures, the deploy, backup and file-check log).
 install -m 644 "$APP_DIR"/deploy/aws/systemd/ccp-*.service "$APP_DIR"/deploy/aws/systemd/ccp-*.timer \
@@ -121,6 +122,7 @@ printf '/var/log/ccp/*.log {\n  monthly\n  rotate 12\n  compress\n  missingok\n 
 install -m 644 "$APP_DIR/deploy/aws/cloudwatch-agent.json" "$CWAGENT/etc/ccp.json"
 "$CWAGENT/bin/amazon-cloudwatch-agent-ctl" -a fetch-config -m ec2 -s -c "file:$CWAGENT/etc/ccp.json"
 systemctl daemon-reload
-systemctl enable --now ccp-deploy.timer ccp-backup.timer ccp-verify.timer ccp-imds-guard.service
+systemctl enable --now ccp-deploy.timer ccp-backup.timer ccp-verify.timer ccp-alerts.timer \
+  ccp-restore-check.timer ccp-imds-guard.service
 
 say "done. Next: $APP_DIR/deploy/aws/.env and the first deploy (docs/DEPLOYMENT_AWS.md steps 6-7)."

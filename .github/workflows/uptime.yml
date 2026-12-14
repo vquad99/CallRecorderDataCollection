@@ -1,0 +1,42 @@
+# Is dubdesk.live answering? (D-204) Every 15 minutes GitHub asks /health/live, up to three times
+# a minute apart. A run without a 200 fails, and GitHub emails a failed scheduled run to whoever
+# last changed the schedule line (the owner). It catches what the server cannot report itself:
+# the server, Docker or the network down. Never on a push, so it is never one of the runs a deploy
+# waits for (D-188). This one request is the only automated traffic to the live site (CLAUDE.md,
+# rule 10). GitHub stops the schedules of a public repository after 60 days without a commit.
+name: Uptime
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+    inputs:
+      drill:
+        description: "Fail on purpose, to see that GitHub's email reaches you"
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  live:
+    name: dubdesk.live answers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: GET /health/live (three tries, a minute apart)
+        env:
+          DRILL: ${{ inputs.drill }}
+        run: |
+          if [ "$DRILL" = true ]; then
+            echo "::error::Drill: this run fails on purpose; GitHub should email you about it"
+            exit 1
+          fi
+          for try in 1 2 3; do
+            code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 https://dubdesk.live/health/live || true)"
+            echo "try $try: HTTP ${code:-none}"
+            [ "$code" = 200 ] && exit 0
+            [ "$try" = 3 ] || sleep 60
+          done
+          echo "::error::https://dubdesk.live/health/live did not answer 200 three times in a row"
+          exit 1

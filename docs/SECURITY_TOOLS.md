@@ -17,6 +17,13 @@ looked at before use, and each download is checked before it runs.
 | Access rules | `test_security_access.py` (every route, every role) | — |
 | Browser behaviour | Playwright journeys (Chromium; Edge locally) | — |
 
+**Weekly package updates** (`updates.yml`, D-205): not a scanner, but it keeps packages current.
+It needed one new permission, recorded here: a deploy key with **write** access to this
+repository (GitHub > Settings > Deploy keys, "weekly updates (D-205)"), whose private half is the
+secret `WEEKLY_UPDATES_KEY` of the `weekly-updates` environment (only `main` may use it). Only the
+workflow's last job reads it; that job runs no package's code. To stop the updates: disable the
+workflow in Actions; to take the right away: delete the deploy key.
+
 The weekly run's results are in the repository's Security tab (Code scanning) and in the run's
 summary. It never runs on a push, so it never holds up a deploy (the server waits only for the
 push's own CI runs, D-188).

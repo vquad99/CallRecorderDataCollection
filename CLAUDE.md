@@ -35,14 +35,16 @@ is not applied there. Start with `docs/ARCHITECTURE.md`, `docs/SECURITY.md` and
 7. **Personal data.** Emails and phone numbers are stored encrypted (the `*_enc` columns); add no
    plain copy. Retention deletes files: never switch `RETENTION_SWEEP_ENABLED` on without the
    owner's written OK.
-8. **Dependencies.** No new package without the owner's OK. Lock files stay committed; versions
-   move by hand on `main`, at least 7 days after their release (Dependabot opens no pull
-   requests, D-203).
+8. **Dependencies.** No new package without the owner's OK. Lock files stay committed. Every
+   Tuesday `updates.yml` moves npm and Python packages within their major version, 7 days after
+   release, and pushes to `main` only if every CI check passed (D-205); newer majors, images and
+   actions move by hand, also 7 days after release. Dependabot opens no pull requests (D-203).
 9. **CI and images.** Actions pinned to a commit with its `# vX.Y.Z` comment,
    `persist-credentials: false`, least `permissions`; images pinned by digest; downloaded tools
    checked by SHA-256 (`backend/tests/test_pinned_build_inputs.py` enforces this). Containers run
    without root where they can and with `cap_drop: [ALL]`.
-10. **Production.** Never scan, load-test or attack dubdesk.live: test locally or in CI. A
+10. **Production.** Never scan, load-test or attack dubdesk.live: test locally or in CI. The only
+    automated request to it is the uptime check (`uptime.yml`: one GET of /health/live, 4 an hour). A
     database migration ships only after a verified backup on the server. Never change or delete
     live data without the owner's explicit OK.
 

@@ -1,0 +1,10 @@
+# Every 5 minutes (D-204).
+[Unit]
+Description=Conversation Collection: email the server's failures
+
+[Timer]
+OnCalendar=*:0/5
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

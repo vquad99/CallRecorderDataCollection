@@ -1,0 +1,129 @@
+# The weekly package updates on main (D-205), with no other branch and no pull request (D-203).
+# 1. `prepare` (no secret, read-only token): tools/weekly_updates.py moves each npm and Python
+#    package to the newest release of its major version published at least 7 days ago (a newer
+#    major is only listed) and checks that the lock files point only at the public registries.
+# 2. `checks`: every CI check (ci.yml, all six jobs) on that change.
+# 3. `push`: only when every check passed, the change is committed on the very commit it was tested
+#    on and pushed to main with a deploy key (WEEKLY_UPDATES_KEY, in the `weekly-updates`
+#    environment, which only main may use). This job runs no package's code. Its push starts CI
+#    again, and the server deploys it only after that passed too (D-188). If main moved meanwhile,
+#    the push is refused and the next week tries again.
+# A run that fails is emailed by GitHub to whoever last changed the schedule line (the owner).
+# Run by hand with "push" off to see what would move.
+name: Weekly updates
+
+on:
+  schedule:
+    # Tuesdays 21:00 UTC (02:30 India time on Wednesday): the deploy lands at night, after the
+    # daily backup (20:30 UTC).
+    - cron: "0 21 * * 2"
+  workflow_dispatch:
+    inputs:
+      push:
+        description: "Push to main when every check passes (off: only show what would move)"
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: weekly-updates
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Choose the updates
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.updates.outputs.changed }}
+      base: ${{ steps.base.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The commit the change is made on
+        id: base
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.23.4"
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.9"
+          python-version: "3.12"
+      - name: Move packages released at least 7 days ago, within their major version
+        id: updates
+        run: |
+          python3 tools/weekly_updates.py --days 7 --summary "$RUNNER_TEMP/summary.md" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: The lock files point only at the public registries
+        run: python3 tools/weekly_updates.py --check-sources
+      - name: The change, as a patch
+        if: steps.updates.outputs.changed == 'true'
+        run: |
+          git diff --stat
+          git diff --binary > "$RUNNER_TEMP/updates.patch"
+          cp "$RUNNER_TEMP/summary.md" "$RUNNER_TEMP/summary.txt"
+      - if: steps.updates.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: weekly-updates
+          path: |
+            ${{ runner.temp }}/updates.patch
+            ${{ runner.temp }}/summary.txt
+          retention-days: 14
+
+  checks:
+    name: Every CI check, with the updates
+    needs: prepare
+    if: needs.prepare.outputs.changed == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      patch: weekly-updates
+
+  push:
+    name: Push to main
+    needs: [prepare, checks]
+    if: needs.prepare.outputs.changed == 'true' && (github.event_name == 'schedule' || inputs.push)
+    runs-on: ubuntu-24.04
+    environment: weekly-updates
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.base }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: weekly-updates
+          path: ${{ runner.temp }}/updates
+      - name: Apply it; only these files, only the public registries
+        run: |
+          git apply "$RUNNER_TEMP/updates/updates.patch"
+          for f in $(git diff --name-only); do
+            case "$f" in
+              frontend/package.json | frontend/package-lock.json | backend/pyproject.toml | backend/uv.lock | docs/TECH_STACK.md) ;;
+              *) echo "::error::the change touches $f"; exit 1 ;;
+            esac
+          done
+          python3 tools/weekly_updates.py --check-sources
+      - name: Commit, and push to main with the deploy key
+        env:
+          KEY: ${{ secrets.WEEKLY_UPDATES_KEY }}
+          REPO: ${{ github.repository }}
+        run: |
+          { echo "chore(deps): weekly updates (D-205)"; echo; cat "$RUNNER_TEMP/updates/summary.txt"; } > "$RUNNER_TEMP/message"
+          git -c user.name="Weekly updates" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -a -F "$RUNNER_TEMP/message"
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/key"' EXIT
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/key"
+          # GitHub's own host key (api.github.com/meta), so nothing else can pose as github.com.
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$RUNNER_TEMP/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts -o StrictHostKeyChecking=yes"
+          git push "git@github.com:$REPO.git" HEAD:main

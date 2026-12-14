@@ -5,6 +5,13 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The weekly updates (updates.yml, D-205) run every check here on their change before pushing it:
+  # `patch` names the run's artifact with it. Such a run is not a push, so no deploy waits for it.
+  workflow_call:
+    inputs:
+      patch:
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -12,7 +19,7 @@ permissions:
 # A pull request's newer push replaces its running checks; every push to main keeps its own run,
 # because the server deploys a commit only after CI passed on it (D-188).
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ci-${{ inputs.patch && format('updates-{0}', github.run_id) || github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -24,14 +31,24 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: The weekly updates under test (D-205)
+        if: ${{ inputs.patch }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.patch }}
+          path: ${{ runner.temp }}/updates
+      - name: Apply them
+        if: ${{ inputs.patch }}
+        run: git apply "$RUNNER_TEMP/updates/updates.patch" && git diff --stat
       - name: Repository rules (TA-GEN-01/03/06/07, TA-ARCH-01)
         run: python3 tools/check_repo.py
       - name: Requirements checklist matches the tracker (D-076)
         run: python3 tools/requirements_checklist.py --check
       # The scans run even when an earlier step failed: a failure elsewhere must never turn them
       # off without a word (they were skipped for five days, security review 2026-11-22).
+      # Not on the weekly updates' change (lock files only): their push gets this scan after.
       - name: Secret scan (TA-SEC-02)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.patch }}
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -58,6 +75,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: The weekly updates under test (D-205)
+        if: ${{ inputs.patch }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.patch }}
+          path: ${{ runner.temp }}/updates
+      - name: Apply them
+        if: ${{ inputs.patch }}
+        run: git apply "$RUNNER_TEMP/updates/updates.patch" && git diff --stat
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           version: "0.13.9"
@@ -79,6 +105,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: The weekly updates under test (D-205)
+        if: ${{ inputs.patch }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.patch }}
+          path: ${{ runner.temp }}/updates
+      - name: Apply them
+        if: ${{ inputs.patch }}
+        run: git apply "$RUNNER_TEMP/updates/updates.patch" && git diff --stat
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22.23.4"
@@ -143,6 +178,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: The weekly updates under test (D-205)
+        if: ${{ inputs.patch }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.patch }}
+          path: ${{ runner.temp }}/updates
+      - name: Apply them
+        if: ${{ inputs.patch }}
+        run: git apply "$RUNNER_TEMP/updates/updates.patch" && git diff --stat
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           version: "0.13.9"
@@ -206,6 +250,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: The weekly updates under test (D-205)
+        if: ${{ inputs.patch }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.patch }}
+          path: ${{ runner.temp }}/updates
+      - name: Apply them
+        if: ${{ inputs.patch }}
+        run: git apply "$RUNNER_TEMP/updates/updates.patch" && git diff --stat
       - name: Prepare .env from the example
         run: |
           cp .env.example .env
@@ -288,6 +341,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: The weekly updates under test (D-205)
+        if: ${{ inputs.patch }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.patch }}
+          path: ${{ runner.temp }}/updates
+      - name: Apply them
+        if: ${{ inputs.patch }}
+        run: git apply "$RUNNER_TEMP/updates/updates.patch" && git diff --stat
       - name: Settings from the example (dummy keys; nothing outside is contacted)
         run: |
           E=deploy/aws/.env
@@ -312,6 +374,15 @@ jobs:
           uid=$(deploy/aws/compose.sh exec -T web sh -c 'stat -c %u /proc/1')
           echo "the web container's nginx runs as uid $uid"
           [ "$uid" != 0 ]
+      - name: A dump restores into a throwaway database with no network, which is then gone (D-204)
+        run: |
+          A=deploy/aws; W=$(mktemp -d)
+          $A/compose.sh exec -T -e ADMIN_EMAIL=ci-admin@example.org -e ADMIN_PASSWORD="ci-$(openssl rand -hex 16)" \
+            api python -m app.cli create-admin
+          $A/compose.sh run --rm -T pgtools pg_dump --format=custom --no-owner > $W/ci.dump
+          RESTORE_FILE=$W/ci.dump OPS_LOG=$W/operations.log $A/restore_check.sh
+          grep -E 'restore-check: ok: .* [1-9][0-9]* users, .*; migration [0-9a-z_]+' $W/operations.log
+          [ -z "$(docker ps -aq --filter name=ccp-restore-check)" ] || { echo "the throwaway database is still there"; exit 1; }
       - name: Redis takes only its password, and nothing on web's and Caddy's network reaches it (D-192)
         run: |
           A=deploy/aws; CLI="--entrypoint redis-cli redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"

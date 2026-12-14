@@ -145,8 +145,11 @@ SEC-*, AUTH-*, ROLE-*, STOR-*, TEL-012..013, TEL-035, PWA-004, PWA-007, OPS-003.
 
 - Secrets only in environment / cloud secret manager; `.env.example` holds names and safe values (FND-025).
 - Secret scanner and dependency vulnerability scan in CI (SEC-004, SEC-015). Both run even when an
-  earlier step of their job failed. Images, actions and packages are moved
-  by hand on `main`, at least 7 days after their release; Dependabot opens no pull requests (D-203).
+  earlier step of their job failed. Every Tuesday `updates.yml` moves npm and
+  Python packages within their major version, 7 days after release, runs every CI check on the
+  change and pushes it to `main` only if all passed, with a deploy key kept in the
+  `weekly-updates` environment (D-205). Newer majors, images and actions are moved by hand, also 7
+  days after release; Dependabot opens no pull requests (D-203).
 - Pinned dependencies with lockfiles (ARCH-003).
 
 ## 8. Infrastructure

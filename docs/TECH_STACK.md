@@ -1,8 +1,8 @@
 # Technology stack
 
-Status: pinned in Phase 1 (2026-11-09). Releases were resolved only from versions published at least
-two weeks earlier: `exclude-newer = 2026-10-26` in `backend/pyproject.toml`, `npm install --before=2026-10-26`
-(DECISIONS.md D-023). `tools/check_repo.py` (TA-ARCH-01) fails CI when a version below differs from
+Status: pinned in Phase 1 (2026-11-09). Releases are taken only once they are at least 7 days old
+(D-023 began with two weeks): uv's `exclude-newer` in `backend/pyproject.toml`, which the weekly
+updates move forward (D-205). `tools/check_repo.py` (TA-ARCH-01) fails CI when a version below differs from
 the lockfile or image tag it names.
 
 Security fixes are the exception: a package with a published vulnerability (found by `pip-audit`
@@ -64,9 +64,13 @@ actions/checkout v7.0.1, actions/setup-node v7.2.0, astral-sh/setup-uv v10.3.3,
 gitleaks/gitleaks-action v3.0.0. Images are pinned by digest as well as tag. CloudWatch agent
 1.300075.0b2061 (deploy/aws/bootstrap.sh, with its SHA-256 and AWS's signature).
 
-Versions are moved by hand on `main`, at least 7 days after their release; Dependabot
-(`.github/dependabot.yml`) opens no pull requests (D-203). A change that
-bumps a package or image listed in the table above must change that row too, or TA-ARCH-01 fails.
+Every Tuesday `.github/workflows/updates.yml` (D-205) moves each npm and Python package to the
+newest release of its major version (for 0.x, its minor) published at least 7 days ago, runs every
+CI check on that change, and pushes it to `main` only if all passed; this table follows the lock
+files. Newer majors, the images and the GitHub Actions are moved by hand, also 7 days after their
+release; Dependabot (`.github/dependabot.yml`) opens no pull requests (D-203). A change by hand
+that bumps a package or image listed in the table above must change that row too, or TA-ARCH-01
+fails.
 
 ## Chosen, not yet pinned (later phases)
 

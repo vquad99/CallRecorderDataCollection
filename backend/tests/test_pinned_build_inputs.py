@@ -59,9 +59,12 @@ def _steps() -> list[dict[str, Any]]:
 
 @pytest.mark.parametrize("workflow", WORKFLOWS, ids=lambda p: p.name)
 def test_every_action_is_pinned_to_a_commit(workflow: Path) -> None:
-    used = re.findall(r"uses:\s*(\S+)(.*)", workflow.read_text())
-    assert len(used) >= 3
+    text = workflow.read_text()
+    used = re.findall(r"uses:\s*(\S+)(.*)", text)
+    assert len(used) == text.count("uses:")  # the pattern sees every one (uptime.yml has none)
     for action, comment in used:
+        if action.startswith("./.github/workflows/"):  # this repository's own, at the same commit
+            continue
         # owner/repo, or owner/repo/path for an action inside a repository (upload-sarif).
         assert re.fullmatch(r"[\w.-]+/[\w.-]+(/[\w.-]+)*@[0-9a-f]{40}", action), action
         # The release it is, for people and for Dependabot.
@@ -77,6 +80,71 @@ def test_the_weekly_scans_never_run_on_a_push() -> None:
     steps = scans["jobs"]["scan"]["steps"]
     assert all(step.get("with", {}).get("persist-credentials", False) is False for step in steps)
     assert len(re.findall(r"sha256sum -c|@sha256:[0-9a-f]{64}", yaml.safe_dump(steps))) >= 2
+
+
+def test_the_uptime_check_asks_only_for_health_and_never_runs_on_a_push() -> None:
+    """D-204: GitHub asks dubdesk.live's /health/live every 15 minutes and emails the owner when a
+    run fails. Not on a push (never one of the runs a deploy waits for, D-188), no token, and that
+    one request is all it sends (CLAUDE.md rule 10: no scans of the live site)."""
+    uptime = yaml.safe_load((ROOT / ".github" / "workflows" / "uptime.yml").read_text())
+    assert set(uptime[True]) == {"schedule", "workflow_dispatch"}  # YAML reads `on` as True
+    [cron] = [entry["cron"] for entry in uptime[True]["schedule"]]
+    assert len(cron.split()[0].split(",")) == 4  # four times an hour, no more
+    assert uptime["permissions"] == {}
+    [job] = uptime["jobs"].values()
+    assert all("uses" not in step for step in job["steps"])
+    script = "\n".join(step.get("run", "") for step in job["steps"])
+    assert set(re.findall(r"https?://[\w./-]+", script)) == {"https://dubdesk.live/health/live"}
+
+
+def test_the_weekly_updates_push_only_what_passed_every_check() -> None:
+    """D-205: weekly updates on main without a branch. The deploy key that can push to main is only
+    in the last job, which runs no package's code and pushes the very commit every CI job passed on;
+    the job that runs npm and uv holds no secret."""
+    flow = yaml.safe_load((ROOT / ".github" / "workflows" / "updates.yml").read_text())
+    assert set(flow[True]) == {"schedule", "workflow_dispatch"}  # never a push: no deploy waits
+    assert flow["permissions"] == {}
+    jobs = flow["jobs"]
+    assert set(jobs) == {"prepare", "checks", "push"}
+
+    prepare = yaml.safe_dump(jobs["prepare"])
+    assert jobs["prepare"]["permissions"] == {"contents": "read"}
+    assert "secrets." not in prepare
+    assert "weekly_updates.py --days 7" in prepare
+    assert "--check-sources" in prepare
+
+    assert jobs["checks"]["uses"] == "./.github/workflows/ci.yml"
+    assert jobs["checks"]["needs"] == "prepare"
+    assert jobs["checks"]["with"] == {"patch": "weekly-updates"}
+
+    push = jobs["push"]
+    assert push["needs"] == ["prepare", "checks"]
+    assert push["environment"] == "weekly-updates"
+    assert push["permissions"] == {"contents": "read"}
+    steps = yaml.safe_dump(push["steps"])
+    assert push["steps"][0]["with"]["ref"] == "${{ needs.prepare.outputs.base }}"
+    for tool in ("npm ", "npx ", "uv ", "pip ", "make "):
+        assert tool not in steps, tool  # no package's code next to the key
+    assert "--check-sources" in steps
+    assert "StrictHostKeyChecking=yes" in steps
+    assert "AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" in steps
+    others = yaml.safe_dump({k: v for k, v in jobs.items() if k != "push"})
+    assert "WEEKLY_UPDATES_KEY" in steps
+    assert "WEEKLY_UPDATES_KEY" not in others
+
+
+def test_ci_runs_every_job_on_the_weekly_updates_when_called() -> None:
+    """D-205: ci.yml called with `patch` applies it right after each checkout, in all six jobs."""
+    ci = _ci()
+    on: Any = ci[True]  # type: ignore[index]  # YAML reads `on` as True
+    assert on["workflow_call"]["inputs"]["patch"]["default"] == ""
+    for name, job in ci["jobs"].items():
+        steps = job["steps"]
+        names = [step.get("name", step.get("uses", "")) for step in steps]
+        assert names[1:3] == ["The weekly updates under test (D-205)", "Apply them"], name
+        assert all(step["if"] == "${{ inputs.patch }}" for step in steps[1:3]), name
+    scan = next(s for s in _steps() if s.get("name") == "Secret scan (TA-SEC-02)")
+    assert scan["if"] == "${{ !cancelled() && !inputs.patch }}"
 
 
 def test_dependabot_opens_no_pull_requests() -> None:

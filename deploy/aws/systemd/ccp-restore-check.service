@@ -1,0 +1,19 @@
+# The monthly restore test (D-204): the newest database dump in the bucket is restored into a
+# throwaway PostgreSQL container with no network, checked and deleted; the live database is not
+# opened. Output: journalctl -u ccp-restore-check; the result in /var/log/ccp/operations.log
+# (a pass is emailed as the monthly report; "FAILED" is emailed by ccp-alerts).
+[Unit]
+Description=Conversation Collection: monthly backup restore test
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=ccp
+Group=ccp
+SupplementaryGroups=docker
+Environment=OPS_LOG=/var/log/ccp/operations.log
+ExecStart=/bin/bash /opt/ccp/deploy/aws/restore_check.sh
+TimeoutStartSec=1h
+Nice=10

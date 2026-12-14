@@ -1,0 +1,18 @@
+# Emails the server's failures (D-204): new FAILED lines in /var/log/ccp/operations.log (a deploy,
+# the daily backup, the weekly file check, the monthly restore test) and pushes CI stopped, to
+# ALERT_EMAIL through the app. The live server has no CloudWatch agent to watch that log.
+# Output: journalctl -u ccp-alerts.
+[Unit]
+Description=Conversation Collection: email the server's failures
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=ccp
+Group=ccp
+SupplementaryGroups=docker
+Environment=OPS_LOG=/var/log/ccp/operations.log
+ExecStart=/bin/bash /opt/ccp/deploy/aws/alerts.sh
+TimeoutStartSec=5min

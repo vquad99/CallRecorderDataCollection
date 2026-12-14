@@ -529,6 +529,21 @@ any change to the mail settings. Both routes reach one person today. At handover
 the client's named people: `ALERT_EMAIL` in `.env` (then `deploy/aws/deploy.sh`) and
 `alarm_email` in `terraform.tfvars` (then `terraform apply`; the new address clicks AWS's link).
 
+**On the live server as it was built by hand (D-204)** there is no CloudWatch agent and no
+Terraform, so none of the AWS alarms above exist. Two things take their place:
+
+- `ccp-alerts.timer` (every 5 minutes, `deploy/aws/alerts.sh`) emails each new line of
+  `/var/log/ccp/operations.log` that says `FAILED` (a deploy, the daily backup, the weekly file
+  check, the monthly restore test) or that a push was `not deployed: CI failed`, once, to
+  `ALERT_EMAIL` through the app (`python -m app.cli alert-send`). Subject: "The server reported
+  a problem". A send that fails is tried again 5 minutes later (`journalctl -u ccp-alerts`). Its
+  first run starts at the end of the log.
+- `.github/workflows/uptime.yml`: GitHub asks `https://dubdesk.live/health/live` 4 times an hour
+  (three tries a minute apart). A run without a 200 fails, and GitHub emails the failed run to
+  whoever last changed its schedule line. It catches what the server cannot report itself (the
+  server, Docker or the network down). Check the email arrives: Actions > Uptime > Run workflow
+  with "drill". GitHub stops schedules in a public repository after 60 days without a commit.
+
 ### 10.5 Backups and restore
 
 - **RDS automated backups**: every day, kept 7 days; restore to any minute in that time (RDS
@@ -544,6 +559,13 @@ the client's named people: `ALERT_EMAIL` in `.env` (then `deploy/aws/deploy.sh`)
   that every file the database knows is in the bucket with the right size and SHA-256 label, and
   downloads 5 to hash them again. A problem writes `verify-assets: FAILED` (the alarm in 10.4);
   `journalctl -u ccp-verify` lists the files. By hand: `deploy/aws/verify_assets.sh`.
+- **Monthly restore test** (`ccp-restore-check.timer`, the 1st at 21:30 UTC, an hour after that
+  night's backup; D-204): `deploy/aws/restore_check.sh` downloads the newest dump (checked against
+  its SHA-256), restores it into a throwaway PostgreSQL container with no network, checks that its
+  migration is one of the code's and that it has users, then deletes the container and the file.
+  The live database is not opened. A pass is emailed to `ALERT_EMAIL` with the counts; a failure
+  writes `restore-check: FAILED`, which `ccp-alerts` emails. By hand: `deploy/aws/restore_check.sh`.
+  It proves the dumps restore; `backup.sh restore` (replacing the live database) is still untried.
 - **Files**: S3 keeps a deleted or overwritten file for 30 days (versioning); bring one back in
   the S3 console (Show versions). After a restore of the database, recordings stored after the
   backup have files but no rows: `python -m app.cli storage-orphans` lists them.
@@ -554,7 +576,8 @@ Ubuntu installs security updates by itself but does not reboot. Once a month, in
 if `/var/run/reboot-required` exists: `sudo reboot`. Everything starts again by itself (a minute
 or two). RDS takes its minor updates in the Sunday window (02:30 India time). The app's images
 are rebuilt with every deploy, from base images pinned by digest, moved by hand (D-194,
-D-203). The CloudWatch agent is pinned in `deploy/aws/bootstrap.sh`
+D-203). npm and Python packages move every Tuesday night by themselves (D-205): the deploy
+that follows is an ordinary one, after CI passed. The CloudWatch agent is pinned in `deploy/aws/bootstrap.sh`
 (`CWAGENT_VERSION`, `CWAGENT_SHA256`): to move it, download the new version and its `.sig`, check
 the signature with AWS's key (fingerprint `CWAGENT_SIGNER`), put the version and the file's SHA-256
 there, then on the server `sudo apt-get remove -y amazon-cloudwatch-agent && sudo ccp-bootstrap`.
@@ -590,7 +613,9 @@ Everything in AWS: Terraform has never been applied; the first boot, the timers 
 weekly file check), the CloudWatch agent's figures (the disk and memory alarms depend on them),
 the backup-missing alarm and its log filter, RDS's event emails, container logs to CloudWatch,
 the app's role created by the RDS master user, the database copy from Render, the file copy from
-Wasabi, the Origin Certificate behind Cloudflare, the restore, `alert-test` through the real mail.
+Wasabi, the Origin Certificate behind Cloudflare, `backup.sh restore` over the live database,
+`alert-test` through the real mail. (A dump restoring is tested: monthly on the server and in CI,
+D-204.)
 What is tested: the configuration's syntax (`terraform validate`), the scripts' syntax, and on
 every push CI builds and starts this set-up with a stand-in database behind HTTPS, with the API
 and the workers signed in as `ccp_app`.

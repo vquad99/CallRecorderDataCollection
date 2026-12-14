@@ -9,6 +9,7 @@ create-admin: the first Super Admin of a new deployment, from ADMIN_EMAIL and AD
 from __future__ import annotations
 
 import argparse
+import io
 import os
 import sys
 import uuid
@@ -366,6 +367,31 @@ def run_alert_test(settings: Settings) -> int:
     return 0
 
 
+def run_alert_send(settings: Settings, subject: str, source: Any) -> int:
+    """Email the lines read from `source` (stdin) to ALERT_EMAIL (D-204): how the server's own jobs
+    (deploy/aws/alerts.sh, restore_check.sh) tell a person. Nothing to send: 0. 1 when no address
+    is set or a message could not be sent, so the caller tries again later."""
+    from app.core.email import EmailSendError, build_sender
+    from app.modules.operations import service as operations
+
+    lines = [line.rstrip() for line in source.read().splitlines() if line.strip()]
+    if not lines:
+        print("alert-send: nothing to send")
+        return 0
+    to = operations.recipients(settings)
+    if not to:
+        print("alert-send: ALERT_EMAIL is empty: nobody is told. Set it on the API.")
+        return 1
+    try:
+        sender = build_sender(settings)
+    except EmailSendError as exc:
+        print(f"alert-send: email is not set up: {exc}")
+        return 1
+    sent = operations.send_server_report(settings, sender, to, subject, lines)
+    print(f"alert-send: sent to {sent} of {len(to)} address(es)")
+    return 0 if sent == len(to) else 1
+
+
 def _storage_and_db(settings: Settings) -> tuple[Any, Any, Any]:
     from app.core.storage import build_storage
 
@@ -667,6 +693,10 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser(
         "alert-test", help="send one test message to ALERT_EMAIL the way alerts are sent"
     )
+    alert_send = sub.add_parser(
+        "alert-send", help="email the lines read from stdin to ALERT_EMAIL (the server's jobs)"
+    )
+    alert_send.add_argument("--subject", required=True)
     verify = sub.add_parser(
         "verify-assets", help="check every stored file's presence, size and checksum label"
     )
@@ -735,6 +765,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"recover-recordings: {run_recovery(settings)} recording(s) handed to processing")
         elif args.command == "alert-test":
             return run_alert_test(settings)
+        elif args.command == "alert-send":
+            return run_alert_send(
+                settings, args.subject, io.TextIOWrapper(sys.stdin.buffer, "utf-8", "replace")
+            )
         elif args.command == "verify-assets":
             return run_verify_assets(settings, args.deep)
         elif args.command == "storage-check":

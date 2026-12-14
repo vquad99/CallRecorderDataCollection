@@ -454,6 +454,36 @@ def send_test(settings: Settings, sender: EmailSender, to: list[str]) -> int:
     return done
 
 
+# A report from the server's jobs is cut to this much: a summary; the journal has the rest.
+SERVER_REPORT_LINES = 50
+SERVER_REPORT_LINE_CHARS = 300
+
+
+def send_server_report(
+    settings: Settings, sender: EmailSender, to: list[str], subject: str, lines: list[str]
+) -> int:
+    """A report from the server's own jobs (deploys, backups, the file check, the restore test;
+    `python -m app.cli alert-send`, D-204), through the same sender and to the same addresses as
+    the alerts. Returns how many addresses it was sent to."""
+    subject = " ".join(subject.split())[:120] or "Report from the server"
+    kept = [line[:SERVER_REPORT_LINE_CHARS] for line in lines[:SERVER_REPORT_LINES]]
+    if len(lines) > SERVER_REPORT_LINES:
+        kept.append(f"... and {len(lines) - SERVER_REPORT_LINES} more lines")
+    body = "\n".join(
+        [
+            "The server reported:",
+            "",
+            *kept,
+            "",
+            f"System status: {settings.public_app_url.rstrip('/')}/status",
+            "What each line means and what to do: docs/DEPLOYMENT_AWS.md, section 10.",
+        ]
+    )
+    done = _send(sender, to, (f"[Conversation Collection] {subject}", body))
+    logger.info("operation_server_report", extra={"sent": done, "recipients": len(to)})
+    return done
+
+
 def _problems_email(settings: Settings, rows: list[OperationAlert]) -> tuple[str, str]:
     lines = [f"- {r.summary} (since {r.first_seen_at:%Y-%m-%d %H:%M} UTC)" for r in rows]
     subject = (

@@ -499,3 +499,52 @@ def test_alert_test_sends_one_message_the_way_alerts_go(
     monkeypatch.setattr("app.core.email.build_sender", lambda settings: Broken())
     assert cli.main(["alert-test"]) == 1
     assert "sent to 0 of 2 address(es)" in capsys.readouterr().out
+
+
+def test_alert_send_emails_the_server_s_lines_to_alert_email(
+    outbox: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`python -m app.cli alert-send` (D-204): how the server's own jobs (alerts.sh, the restore
+    test) tell a person. Before, their FAILED lines went to a log nobody read on the live server."""
+    import io
+
+    lines = "2026-12-14T03:00:00Z backup: FAILED: ccp-x.dump\n\n2026-12-14T03:05:00Z deploy: FAILED: y\n"
+    nobody = build_settings(email_file_dir=str(outbox))
+    monkeypatch.setattr(cli, "load_settings", lambda: nobody)
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(lines.encode())))
+    assert cli.main(["alert-send", "--subject", "x"]) == 1
+    assert "ALERT_EMAIL is empty" in capsys.readouterr().out
+    assert read_outbox(outbox) == []
+
+    one = build_settings(email_file_dir=str(outbox), alert_email="ops@example.org")
+    monkeypatch.setattr(cli, "load_settings", lambda: one)
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(lines.encode())))
+    assert cli.main(["alert-send", "--subject", "The server reported\n2 problems"]) == 0
+    assert subjects(outbox) == ["[Conversation Collection] The server reported 2 problems"]
+    body = read_outbox(outbox)[0]
+    assert "backup: FAILED: ccp-x.dump" in body
+    assert "deploy: FAILED: y" in body
+    assert "/status" in body
+
+    # Nothing to say: no email, and the caller moves on.
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(b"\n \n")))
+    assert cli.main(["alert-send", "--subject", "x"]) == 0
+    assert len(read_outbox(outbox)) == 1
+
+    # A long report is cut, and says so.
+    many = "".join(f"line {n}\n" for n in range(80)).encode()
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(many)))
+    assert cli.main(["alert-send", "--subject", "many"]) == 0
+    report = next(m for m in read_outbox(outbox) if "line 0" in m)
+    assert "line 49" in report
+    assert "line 50" not in report
+    assert "... and 30 more lines" in report
+
+    class Broken:
+        def send(self, message: Any) -> None:
+            raise EmailSendError("mail server down")
+
+    monkeypatch.setattr("app.core.email.build_sender", lambda settings: Broken())
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(lines.encode())))
+    assert cli.main(["alert-send", "--subject", "x"]) == 1
+    assert "sent to 0 of 1 address(es)" in capsys.readouterr().out

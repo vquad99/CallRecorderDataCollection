@@ -1,0 +1,11 @@
+# On the 1st of each month at 21:30 UTC (03:00 India time on the 2nd): an hour after that night's
+# backup (20:30 UTC), before the working day (D-204).
+[Unit]
+Description=Conversation Collection: monthly backup restore test
+
+[Timer]
+OnCalendar=*-*-01 21:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
