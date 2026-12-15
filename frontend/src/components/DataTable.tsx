@@ -1,6 +1,9 @@
 // Every table sits in this frame: on a narrow screen the table scrolls sideways inside it and the
-// page itself never gets wider than the screen. Use it for every table (lint checks).
-import type { ReactNode } from "react";
+// page itself never gets wider than the screen. Use it for every table (lint checks). While the
+// table is wider than the frame, the frame is a Tab stop, so the keyboard can scroll it too.
+import { useRef, type ReactNode } from "react";
+
+import { useScrollsSideways } from "../hooks/useScrollsSideways";
 
 export function DataTable({
   label,
@@ -20,8 +23,10 @@ export function DataTable({
   bleed?: boolean;
   children: ReactNode;
 }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const scrolling = useScrollsSideways(frame, label ?? "Table");
   return (
-    <div className={bleed ? "table-wrap bleed" : "table-wrap"}>
+    <div ref={frame} className={bleed ? "table-wrap bleed" : "table-wrap"} {...scrolling}>
       <table className={className ? `table ${className}` : "table"} aria-label={label}>
         {caption ? <caption className="muted">{caption}</caption> : null}
         {children}

@@ -4,9 +4,10 @@
 // lists (nested, numbered, items of several lines), tables, rules, code blocks, quotes,
 // screenshots from frontend/public/guide/, and a mermaid flowchart drawn as a row of steps.
 // Anything else stays plain text: a tag in the text shows as the tag's letters.
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
 import { DataTable } from "../../components/DataTable";
+import { useScrollsSideways } from "../../hooks/useScrollsSideways";
 
 export type Inline =
   | { kind: "text"; text: string }
@@ -780,11 +781,7 @@ function BlockView({ block, tight = false }: { block: Block; tight?: boolean }) 
     case "rule":
       return <hr />;
     case "code":
-      return (
-        <pre className="md__code">
-          <code>{block.text}</code>
-        </pre>
-      );
+      return <CodeBlock text={block.text} />;
     case "quote":
       return (
         <blockquote>
@@ -794,6 +791,17 @@ function BlockView({ block, tight = false }: { block: Block; tight?: boolean }) 
     case "flow":
       return <FlowDiagram steps={block.steps} />;
   }
+}
+
+/** An example in a box: a long line scrolls sideways, and then the box is a Tab stop. */
+function CodeBlock({ text }: { text: string }) {
+  const box = useRef<HTMLPreElement>(null);
+  const scrolling = useScrollsSideways(box, "Example");
+  return (
+    <pre ref={box} className="md__code" {...scrolling}>
+      <code>{text}</code>
+    </pre>
+  );
 }
 
 export function MarkdownBlocks({ blocks }: { blocks: readonly Block[] }) {

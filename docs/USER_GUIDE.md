@@ -128,6 +128,10 @@ Collection**), so several open tabs can be told apart.
 **On a phone**, **Menu** opens the side menu over the page. Tap beside it, press Escape or choose
 a page to close it.
 
+**Wide tables.** On a narrow screen a wide table, or a wide example in this guide, scrolls
+sideways inside its frame: swipe it. With a keyboard, press Tab until the frame is outlined in
+blue, then use the left and right arrow keys.
+
 **Printing.** Any page prints without the menus, and long tables print all their rows. The
 **Progress** page prints as a report (section 4).
 

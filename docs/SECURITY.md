@@ -425,6 +425,16 @@ requests outside the API with the user's session; Dependabot cooldown and CI con
 weekly report-only scan workflow was added. Details: `docs/SECURITY_AUDIT.md`,
 `docs/SECURITY_REMEDIATION.md`, `docs/SECURITY_TOOLS.md`, `docs/PRODUCTION_READINESS.md`.
 
+## 9m. Follow-up audit, 2026-12-15 (D-207, D-208)
+
+gitleaks (all history), vibe-security-checker, npm audit, pip-audit, the weekly CI scan, a
+header and file scan of a local copy (vibe-check), and a review of D-203 to D-206: no Critical
+or High. Fixed in D-207: the weekly updates could be made to apply a planted patch (F-11) and
+took new indirect npm packages at once (F-12); the monthly restore test left a copy of the data
+in a Docker volume (F-13) and ran its database as root (F-14). The local scan missed nginx's
+headers only because `vite preview` does not send them; the live site was not scanned (CLAUDE.md
+rule 10). Details: `docs/SECURITY_AUDIT.md` (2026-12-15), `docs/SECURITY_REMEDIATION.md`.
+
 ## 10. Open security questions
 
 - Call-recording consent law and provider terms in India: NOT VERIFIED (DECISIONS.md B-10).

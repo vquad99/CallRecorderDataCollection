@@ -8,7 +8,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 // 2026-11-13 (D-103): fifteen icons no page used any more were dropped (about 2 KB of the first
-// screen). Add an icon here when a page needs it, then run this script.
+// screen). Add an icon here when a page needs it, then run this script. 2026-12-15 (D-208): copy
+// and userMinus, used by no page, dropped too; Icon.test.ts now fails on an icon no page uses.
 const ICONS = {
   chart: "ChartBar",
   projects: "FolderSimple",
@@ -63,7 +64,6 @@ const ICONS = {
   eye: "Eye",
   history: "ClockCounterClockwise",
   link: "Link",
-  copy: "Copy",
   send: "PaperPlaneTilt",
   pause: "PauseCircle",
   resume: "PlayCircle",
@@ -71,7 +71,6 @@ const ICONS = {
   archive: "Archive",
   key: "Key",
   userPlus: "UserPlus",
-  userMinus: "UserMinus",
   filterX: "FunnelSimpleX",
   phoneX: "PhoneX",
   // D-175: the photo of a signed consent form and an address proof, taken on the task page.

@@ -4,7 +4,7 @@
 // Requirements: SEC-007, SEC-013, FND-021
 import { render, screen, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { Markdown, parseFlow, parseMarkdown, slugify } from "./markdown";
 
@@ -174,6 +174,43 @@ describe("tables, rules, code and quotes", () => {
     );
     expect(page.querySelector("pre strong")).toBeNull();
     expect(page.querySelector("blockquote strong")).toHaveTextContent("words");
+  });
+
+  it("makes a table or an example that scrolls sideways a Tab stop, and only then", () => {
+    // UI audit 2026-12-15 (axe scrollable-region-focusable): on a phone the keyboard could not
+    // scroll a wide table or example. jsdom draws nothing and has no ResizeObserver, so the
+    // widths are given, and the observer reports each box once at the start, as a browser does.
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        report: () => void;
+        constructor(report: () => void) {
+          this.report = report;
+        }
+        observe() {
+          this.report();
+        }
+        disconnect() {
+          this.report = () => undefined;
+        }
+      },
+    );
+    try {
+      const text = "| Step | Who |\n|---|---|\n| 1 | Admin |\n\n```\nemail,display_name,roles\n```";
+      show(text);
+      expect(screen.queryByRole("group")).toBeNull(); // they fit: no extra Tab stop
+      vi.spyOn(Element.prototype, "scrollWidth", "get").mockReturnValue(900);
+      vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(320);
+      show(text);
+      const table = screen.getByRole("group", { name: "Table, scrolls sideways" });
+      expect(table).toHaveAttribute("tabindex", "0");
+      expect(table).toContainElement(screen.getAllByRole("table").at(-1) ?? null);
+      const example = screen.getByRole("group", { name: "Example, scrolls sideways" });
+      expect(example.tagName).toBe("PRE");
+      expect(example).toHaveAttribute("tabindex", "0");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

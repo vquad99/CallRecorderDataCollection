@@ -11,7 +11,11 @@ import { gzipSync } from "node:zlib";
 // two-tone in their own colours, file-type icons for every download: about 128.5 KB.
 // 2026-11-22: raised to 135 KB by D-150 (owner: new side menu and section menu, denser layout):
 // the shell's styles grew about 1.2 KB: about 130.0 KB.
-const FIRST_SCREEN_KB = 135;
+// 2026-12-15: raised to 136 KB by D-208 (the owner's UI and accessibility audit, WCAG 2.2 AA):
+// wide tables reachable by keyboard, contrast and focus fixes, about 0.2 KB, partly paid for by
+// two unused icons and a dead selector; about 135.0 KB, which the hashed file names move by a
+// few bytes from one build to the next.
+const FIRST_SCREEN_KB = 136;
 const PAGE_KB = 30; // 2026-11-10: largest page (recorder) about 6 KB
 
 const dir = "dist/assets";

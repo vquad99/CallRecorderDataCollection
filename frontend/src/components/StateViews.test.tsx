@@ -39,6 +39,11 @@ describe("state views", () => {
     render(<EmptyState level="h1" title="Page not found" />);
     expect(screen.getByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
   });
+
+  it("titles a whole page's failure with h1 when asked", () => {
+    render(<ErrorState level="h1" title="Not found" message="This link is not valid any more." />);
+    expect(screen.getByRole("heading", { level: 1, name: "Not found" })).toBeInTheDocument();
+  });
 });
 
 function Thrower(): never {

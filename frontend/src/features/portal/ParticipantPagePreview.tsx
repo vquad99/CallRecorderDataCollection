@@ -20,7 +20,9 @@ export function ParticipantPagePreview() {
         <Link to={`/projects/${projectId}/participants`}>Back to participants</Link>
       </p>
       {state.status === "loading" ? <LoadingState label="Loading the participant's page" /> : null}
-      {state.status === "failed" ? <ErrorState error={state.error} onRetry={reload} /> : null}
+      {state.status === "failed" ? (
+        <ErrorState error={state.error} onRetry={reload} level="h1" />
+      ) : null}
       {state.status === "loaded" ? (
         <ParticipantView view={state.data} token={null} onChange={() => undefined} />
       ) : null}

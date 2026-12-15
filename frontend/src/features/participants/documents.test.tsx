@@ -592,7 +592,7 @@ describe("the photos at the start of a session (D-144, D-175)", () => {
     const forms = await screen.findByRole("region", { name: "Participants" }, { timeout: 5000 });
     expect(within(forms).queryByRole("button", { name: /^Photograph/ })).toBeNull();
     await userEvent.click(
-      within(forms).getByRole("button", { name: "View the signed consent form of P000001" }),
+      within(forms).getByRole("button", { name: /: view the signed consent form of P000001$/ }),
     );
     expect(await within(forms).findByText(/opened in a new tab/)).toBeInTheDocument();
     const card = screen.getByRole("region", { name: "Photos before recording" });

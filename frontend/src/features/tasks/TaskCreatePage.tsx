@@ -3,7 +3,8 @@
 // both asks for it. A project has hundreds of speakers: the lists hold the first ones by code, and
 // "Find participant" finds anyone else by code or name (FEW-04); the people chosen stay chosen
 // while the search changes.
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { useAuth } from "../../auth/AuthContext";
@@ -308,9 +309,15 @@ export function TaskCreatePage() {
   const reversed = Boolean(detail?.speakers_in_id_order && a && b && codeNumber(a) > codeNumber(b));
   const idOf = (p: Participant) =>
     detail ? speakerId(p.participant_code, detail.speaker_id_style) : p.participant_code;
+  // The warning and its button go once swapped: focus moves to participant A, which now holds
+  // the lower speaker ID, so a keyboard user is not left at the top of the page.
+  const firstChoice = useRef<HTMLSelectElement>(null);
   const swap = () => {
-    setA(b);
-    setB(a);
+    flushSync(() => {
+      setA(b);
+      setB(a);
+    });
+    firstChoice.current?.focus();
   };
   // A task needs two people: say so instead of showing two empty lists (the whole project only).
   const tooFew = listed && !searching && listed.total < 2 ? listed.total : null;
@@ -452,6 +459,7 @@ export function TaskCreatePage() {
             </div>
             <div className="form-grid task-form__pair">
               <Select
+                ref={firstChoice}
                 label="Participant A"
                 value={a?.id ?? ""}
                 onChange={(e) => chooseA(e.target.value)}

@@ -211,12 +211,14 @@ code {
 main:focus {
   outline: none;
 }
+/* [tabindex="0"]: a box made a Tab stop because it scrolls sideways (useScrollsSideways). */
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
-summary:focus-visible {
+summary:focus-visible,
+[tabindex="0"]:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
@@ -975,14 +977,16 @@ h1 > .tile {
   --surface-hover: #ede7de;
   --text: #2a2622;
   --text-2: #4a443d;
-  --muted: #7a7268;
+  /* 4.5:1 or more on every background of these pages, the panel's included (UI audit
+     2026-12-15: #7a7268 reached 3.8:1 to 4.5:1); the red 4.7:1 on its pink (was 4.4:1). */
+  --muted: #6e665c;
   --border: #e3ddd3;
   --border-strong: #d2c9bc;
   --primary: #36707f;
   --primary-hover: #2b5d6a;
   --primary-soft: #e2ecec;
   --focus-ring: 0 0 0 3px rgb(54 112 127 / 0.22);
-  --danger: #b2473e;
+  --danger: #a9433b;
   --danger-soft: #f6e2dd;
   --brand-ink: #36707f;
   --accent: #36707f;
@@ -1116,7 +1120,7 @@ h1 > .tile {
 }
 .public__bottom {
   border-top: 1px solid var(--border-strong);
-  color: #727d94;
+  color: var(--muted);
 }
 /* Corner marks, like a technical drawing. */
 .public__panel::before,
@@ -1314,8 +1318,7 @@ h1 > .tile {
 /* The title bar (D-158): a section's first child (an h2 or h3, or a head holding the title and
    its buttons or filter), a fieldset section's legend, a dashboard's .panel__head or chart
    caption. One height everywhere: what sits on it is compact (32 px; 40 px on a phone). */
-.card
-  > :is(h2, h3, .card__head, .rules-card__head, .side-card__head, .calls-list__head):first-child,
+.card > :is(h2, h3, .card__head, .rules-card__head, .side-card__head):first-child,
 fieldset.card > legend,
 .panel__head,
 .panel > .chart:first-child > .chart__head {
@@ -1327,8 +1330,7 @@ fieldset.card > legend,
   border-radius: 8px 8px 0 0;
   background: #fafbfd;
 }
-.card
-  > :is(h2, h3, .card__head, .rules-card__head, .side-card__head, .calls-list__head):first-child {
+.card > :is(h2, h3, .card__head, .rules-card__head, .side-card__head):first-child {
   margin: calc(-1 * var(--card-py)) calc(-1 * var(--card-px)) var(--card-py);
 }
 .card > :is(h2, h3):first-child {
@@ -1344,7 +1346,7 @@ fieldset.card > legend,
 /* On the bar the title is the same size as any other, a filter's label sits beside its box, and
    buttons, boxes and players are compact. */
 :is(
-    .card > :is(.card__head, .rules-card__head, .side-card__head, .calls-list__head):first-child,
+    .card > :is(.card__head, .rules-card__head, .side-card__head):first-child,
     .panel__head,
     .panel > .chart:first-child > .chart__head
   )
@@ -1355,7 +1357,7 @@ fieldset.card > legend,
   font-weight: 600;
 }
 :is(
-    .card > :is(.card__head, .rules-card__head, .side-card__head, .calls-list__head):first-child,
+    .card > :is(.card__head, .rules-card__head, .side-card__head):first-child,
     .panel__head,
     .panel > .chart:first-child > .chart__head
   )
@@ -1366,7 +1368,7 @@ fieldset.card > legend,
   margin: 0;
 }
 :is(
-    .card > :is(.card__head, .rules-card__head, .side-card__head, .calls-list__head):first-child,
+    .card > :is(.card__head, .rules-card__head, .side-card__head):first-child,
     .panel__head,
     .panel > .chart:first-child > .chart__head
   )
@@ -1377,7 +1379,7 @@ fieldset.card > legend,
   padding-bottom: 4px;
 }
 :is(
-    .card > :is(.card__head, .rules-card__head, .side-card__head, .calls-list__head):first-child,
+    .card > :is(.card__head, .rules-card__head, .side-card__head):first-child,
     .panel__head,
     .panel > .chart:first-child > .chart__head
   )
@@ -1386,7 +1388,7 @@ fieldset.card > legend,
   font-size: 0.8125rem;
 }
 :is(
-    .card > :is(.card__head, .rules-card__head, .side-card__head, .calls-list__head):first-child,
+    .card > :is(.card__head, .rules-card__head, .side-card__head):first-child,
     .panel__head,
     .panel > .chart:first-child > .chart__head
   )
@@ -1394,18 +1396,14 @@ fieldset.card > legend,
   height: var(--bar-ctl);
 }
 /* In a section whose parts are spaced by a gap, the gap is part of the space under the bar. */
-.card.stack
-  > :is(h2, h3, .card__head, .rules-card__head, .side-card__head, .calls-list__head):first-child {
+.card.stack > :is(h2, h3, .card__head, .rules-card__head, .side-card__head):first-child {
   margin-bottom: calc(var(--card-py) - var(--space-4));
 }
-.card.stack--tight
-  > :is(h2, h3, .card__head, .rules-card__head, .side-card__head, .calls-list__head):first-child {
+.card.stack--tight > :is(h2, h3, .card__head, .rules-card__head, .side-card__head):first-child {
   margin-bottom: calc(var(--card-py) - var(--space-2));
 }
 /* A table right under the title bar starts at the bar's line. */
-.card
-  > :is(h2, h3, .card__head, .rules-card__head, .side-card__head, .calls-list__head):first-child
-  + .table-wrap {
+.card > :is(h2, h3, .card__head, .rules-card__head, .side-card__head):first-child + .table-wrap {
   margin-top: calc(-1 * var(--card-py));
   border-top: 0;
 }
@@ -1463,9 +1461,7 @@ fieldset.card > legend,
 :is(.stack, .panel) > .subhead {
   margin-block: 0;
 }
-.card
-  > :is(h2, h3, .card__head, .rules-card__head, .side-card__head, .calls-list__head):first-child
-  + .subhead,
+.card > :is(h2, h3, .card__head, .rules-card__head, .side-card__head):first-child + .subhead,
 .panel__head + .subhead {
   margin-top: 0;
   padding-top: 0;
@@ -1674,11 +1670,13 @@ fieldset.card > legend + * {
 div.field > .field__hint {
   order: 1;
 }
+/* The border is all that shows where to type (a white field on a white section): 3:1 at least
+   (WCAG 1.4.11; UI audit 2026-12-15: --border-strong was 1.6:1). */
 .field__input {
   width: 100%;
   min-height: 36px;
   padding: 7px 12px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--muted);
   border-radius: var(--radius-sm);
   background-color: #fff;
   color: var(--text);
@@ -1690,7 +1688,7 @@ div.field > .field__hint {
     box-shadow 0.15s var(--ease);
 }
 .field__input:hover {
-  border-color: var(--muted);
+  border-color: var(--text-2);
 }
 .field__input:focus,
 .field__input:focus-visible {
@@ -2261,6 +2259,13 @@ button.tabs__link {
   align-self: flex-start;
   margin-bottom: -8px;
   font-size: 0.8125rem;
+}
+/* Links on the grey page background, outside any card (UI audit 2026-12-15): there --primary
+   reaches 4.3:1, under the 4.5:1 WCAG asks of small text; the darker blue reaches 6.7:1.
+   Pointing at one still underlines it. */
+.back-link,
+.state a {
+  color: var(--primary-hover);
 }
 .dialog {
   width: min(520px, calc(100vw - 2 * var(--gutter)));

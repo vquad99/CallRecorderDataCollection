@@ -53,6 +53,7 @@ export function ErrorState({
   error,
   onRetry,
   action,
+  level = "h2",
 }: {
   title?: string;
   message?: string;
@@ -62,7 +63,11 @@ export function ErrorState({
   onRetry?: () => void;
   /** Another way on, beside Try again (a link). */
   action?: ReactNode;
+  /** h1 when the state is the whole page (a participant's page that cannot open), so the page
+   * has its title (UI audit 2026-12-15, axe page-has-heading-one). */
+  level?: "h1" | "h2";
 }) {
+  const Title = level;
   const reference = requestId ?? error?.requestId ?? null;
   const retry = onRetry ? (
     <Button variant="secondary" icon="refresh" onClick={onRetry}>
@@ -71,9 +76,9 @@ export function ErrorState({
   ) : null;
   return (
     <div className="state state--error" role="alert">
-      <h2 className="state__title">
+      <Title className="state__title">
         {title ?? (error ? errorTitle(error) : "Something went wrong")}
-      </h2>
+      </Title>
       <p>{message ?? error?.message ?? ""}</p>
       {reference ? <p className="state__meta">Reference: {reference}</p> : null}
       {action ? (

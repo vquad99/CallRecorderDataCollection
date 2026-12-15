@@ -691,8 +691,10 @@
   color: var(--text-2);
   font-size: 0.8125rem;
 }
+/* On the grey page background: the darker blue reaches 6.7:1 (--primary 4.3:1, under WCAG's
+   4.5:1; UI audit 2026-12-15). */
 .dash-notes > summary {
-  color: var(--primary);
+  color: var(--primary-hover);
   font-weight: 500;
   cursor: pointer;
 }

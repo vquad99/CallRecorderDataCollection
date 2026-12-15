@@ -178,6 +178,11 @@
   font-size: 0.8125rem;
   line-height: 1.5;
 }
+/* A long name in code, such as the export's file name pattern, breaks at the line's end on a
+   narrow phone instead of widening the page (360 px; UI audit 2026-12-15). */
+.guide-md :not(pre) > code {
+  overflow-wrap: break-word;
+}
 .guide-md pre code {
   padding: 0;
   border: 0;

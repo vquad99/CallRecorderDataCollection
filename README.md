@@ -106,6 +106,15 @@ The AWS files have their own notes: [deploy/aws/README.md](deploy/aws/README.md)
 
 How to run the browser journeys: [frontend/journeys/README.md](frontend/journeys/README.md).
 
+### Design and accessibility
+
+| Document | For |
+|---|---|
+| [DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) | Colours, type, spacing, focus, icons and parts, with the contrast each colour reaches |
+| [UI_UX_AUDIT.md](docs/UI_UX_AUDIT.md) | Problems found on the screens, by page, and what was changed |
+| [ACCESSIBILITY_AUDIT.md](docs/ACCESSIBILITY_AUDIT.md) | The WCAG 2.2 AA check: how to run it, results by criterion, what was not checked |
+| [VISUAL_QA.md](docs/VISUAL_QA.md) | The browser checks at each screen width and what they showed |
+
 ### Requirements and progress
 
 | Document | For |
@@ -121,4 +130,5 @@ How to run the browser journeys: [frontend/journeys/README.md](frontend/journeys
 | Document | For |
 |---|---|
 | [SECURITY.md](docs/SECURITY.md) | Security design, every security review and its fixes, open questions |
+| [SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md) | Each audit with scanners, newest first: what ran, what it found ([fixes](docs/SECURITY_REMEDIATION.md), [tools](docs/SECURITY_TOOLS.md)) |
 | [DECISIONS.md](docs/DECISIONS.md) | Every decision (D-numbers), open questions (B-numbers) and the provider documentation log |

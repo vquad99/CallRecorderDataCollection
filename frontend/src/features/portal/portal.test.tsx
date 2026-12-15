@@ -129,6 +129,8 @@ describe("participant page", () => {
     renderAt("/portal");
     expect(await screen.findByRole("alert")).toHaveTextContent("This link is incomplete");
     expect(calls.some((c) => c.path.includes("/portal/"))).toBe(false);
+    // The page that cannot open still has its title (UI audit 2026-12-15).
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Not found");
   });
 
   it("shows the participant their own details and minutes, read-only (D-100)", async () => {
@@ -157,5 +159,18 @@ describe("participant page", () => {
     expect(screen.queryByRole("button", { name: "I agree" })).not.toBeInTheDocument();
     expect(screen.queryByText(/This private link works until/)).not.toBeInTheDocument();
     expect(calls.some((c) => c.path === "/api/v1/projects/p1/participants/a1/page")).toBe(true);
+  });
+
+  it("titles the Super Admin's preview with h1 when the page cannot open", async () => {
+    fakeApi(
+      signedInAs(["projects.view"], {
+        "GET /api/v1/projects/p1/participants/a1/page": () => [
+          404,
+          { error: { code: "NOT_FOUND", message: "Participant not found" } },
+        ],
+      }),
+    );
+    renderAt("/projects/p1/participants/a1/page");
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Not found");
   });
 });

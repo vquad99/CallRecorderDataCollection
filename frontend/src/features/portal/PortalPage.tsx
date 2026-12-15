@@ -269,7 +269,9 @@ export function PortalPage() {
       </header>
       <main id="main" className="portal__main">
         {state.status === "loading" ? <LoadingState label="Loading your page" /> : null}
-        {state.status === "failed" ? <ErrorState error={state.error} onRetry={reload} /> : null}
+        {state.status === "failed" ? (
+          <ErrorState error={state.error} onRetry={reload} level="h1" />
+        ) : null}
         {state.status === "loaded" ? (
           <div className="stack">
             <ParticipantView view={state.data} token={token} onChange={replace} />

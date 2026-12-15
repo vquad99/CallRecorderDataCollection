@@ -313,7 +313,9 @@ function FormCell({
               ? `${doc.file_name} · ${uploadedText(doc)}`
               : `${doc.file_name} · QC: ${fault}`
           }
-          aria-label={`View the signed consent form of ${party.participant_code}`}
+          // The name starts with the words shown, the file's name (WCAG 2.5.3), so speech
+          // input can say it (UI audit 2026-12-15).
+          aria-label={`${doc.file_name}: view the signed consent form of ${party.participant_code}`}
           disabled={busy !== null}
           onClick={() => onView(doc)}
         >

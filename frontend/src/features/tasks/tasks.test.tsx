@@ -901,6 +901,20 @@ describe("new task: Speaker 1 has the lower speaker ID (D-206)", () => {
     });
   });
 
+  it("swaps from the keyboard and leaves focus on participant A, not on the page", async () => {
+    setUp(true);
+    await chooseReversed();
+    // From participant B, Tab reaches the warning's button; Enter swaps. The button then goes:
+    // focus moves to participant A, which now holds the lower speaker ID (UI audit 2026-12-15).
+    screen.getByLabelText("Participant B").focus();
+    await userEvent.tab();
+    expect(screen.getByRole("button", { name: "Swap A and B" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(screen.queryByRole("button", { name: "Swap A and B" })).toBeNull();
+    expect(screen.getByLabelText("Participant A")).toHaveFocus();
+    expect(screen.getByLabelText("Participant A")).toHaveValue("P000102");
+  });
+
   it("takes either order where the project does not ask it", async () => {
     setUp(false);
     await chooseReversed();

@@ -208,7 +208,8 @@ people see is not done until both follow it:
 | `ARCHITECTURE.md`, `TECH_STACK.md` | How the system is built; pinned versions |
 | `DATABASE.md`, `API_CONTRACT.md` | Tables and API endpoints |
 | `AUDIO_SPECIFICATION.md` | Audio formats and quality rules |
-| `SECURITY.md` | Security design and review |
+| `SECURITY.md`, `SECURITY_AUDIT.md`, `SECURITY_REMEDIATION.md`, `SECURITY_TOOLS.md` | Security design and reviews; each audit with scanners, its fixes and its tools |
+| `DESIGN_SYSTEM.md`, `UI_UX_AUDIT.md`, `ACCESSIBILITY_AUDIT.md`, `VISUAL_QA.md` | The screens' design rules; their UI, accessibility (WCAG 2.2 AA) and browser checks |
 | `TEST_PLAN.md`, `evidence/` | Tests and their results |
 | `DEPLOYMENT.md` | Environments and deployment details |
 | `DEPLOYMENT_AWS.md` | The move to AWS and daily running there (D-132) |

@@ -120,8 +120,9 @@ describe("a consent form to fix (D-146)", () => {
       "title",
       expect.stringMatching(/^New form needed · since /),
     );
+    // Its name starts with the file name it shows (WCAG 2.5.3, UI audit 2026-12-15).
     const form = within(row("Consent form")).getByRole("button", {
-      name: "View the signed consent form of P000001",
+      name: "asha-consent.pdf: view the signed consent form of P000001",
     });
     expect(form).toHaveAttribute("title", "asha-consent.pdf · QC: Not signed on page 2");
 

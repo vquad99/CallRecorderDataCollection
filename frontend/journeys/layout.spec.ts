@@ -47,6 +47,9 @@ test("every main page fits a phone and fills a wide screen", async ({ browser })
   const first = (Array.isArray(answer) ? answer : answer.items)[0];
   const paths = [...PAGES, ...(first ? PROJECT_TABS.map((t) => `/projects/${first.id}${t}`) : [])];
   for (const [name, size] of [
+    // 360 px: the narrowest common Android phone (UI audit 2026-12-15 found the guide 2 px too
+    // wide there; 390 px had not shown it).
+    ["small phone", { width: 360, height: 800 }],
     ["phone", { width: 390, height: 844 }],
     ["wide", { width: 1920, height: 1080 }],
   ] as const) {
