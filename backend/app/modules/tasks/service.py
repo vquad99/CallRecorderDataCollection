@@ -616,6 +616,7 @@ def create_task(
     approval = project.moderator_participants_need_approval
     a = _project_participant(db, project.id, data.participant_a_id, mine, approval=approval)
     b = _project_participant(db, project.id, data.participant_b_id, mine, approval=approval)
+    pairing.check_order(project, a, b)
     require_agreed(db, project.id, [a, b], status_code=422)
     # Speaker details, conversations per speaker, each pair once (D-143): counted under a lock
     # held until this task is saved, so two at once cannot both take the last place.

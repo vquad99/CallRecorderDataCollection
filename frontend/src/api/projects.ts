@@ -120,6 +120,9 @@ export interface ProjectRules {
   max_conversations_per_speaker: number | null;
   /** The same two speakers never share a second task (D-143). */
   unique_pairs: boolean;
+  /** A new task's participant A (Speaker 1) has the lower speaker ID (D-206); on at the start
+   * (the client's rule). */
+  speakers_in_id_order: boolean;
   /** Each person added needs bank details or a UPI ID, to be paid (D-176); on at the start. */
   payment_details_required: boolean;
   /** A person a moderator adds waits for an admin's approval before a task (D-177); off at the
@@ -140,6 +143,9 @@ export interface ProjectRules {
   /** The share of QC passes (0 to 100) picked at random for the SQC check; the others are
    * approved at the pass (D-178). */
   sqc_percent: number;
+  /** A QC decision waits until the person deciding has had the recording open for its length
+   * (D-206); on at the start (the client's rule). */
+  qc_takes_recording_length: boolean;
   /** What the QC Executive answers Yes or No for each recording (D-146); the first client's list
    * at the start. */
   qc_checklist: ChecklistItem[];

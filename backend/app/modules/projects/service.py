@@ -179,6 +179,12 @@ class ProjectInput:
     # each pair of speakers only once. They apply to tasks made from now on.
     max_conversations_per_speaker: int | None = 3
     unique_pairs: bool = True
+    # A new task's participant A (Speaker 1) has the lower speaker ID (D-206, tasks/pairing.py).
+    # None makes a new project ask it and keeps a project's own; tasks made before stay.
+    speakers_in_id_order: bool | None = None
+    # A QC decision waits until the person deciding has had the recording open for its length
+    # (D-206, audio_qc/service.py). None makes a new project ask it and keeps a project's own.
+    qc_takes_recording_length: bool | None = None
     # Hours a task may stay with one moderator before it is taken back (D-168). None keeps the
     # project's own (a new project gets DEFAULT_TASK_HOLD_HOURS); 0 = never.
     task_hold_hours: int | None = None
@@ -266,6 +272,8 @@ _KEPT_WHEN_LEFT_OUT: dict[str, Callable[[Any], object]] = {
     "task_hold_hours": lambda hours: hours or None,
     "payment_details_required": bool,
     "moderator_participants_need_approval": bool,
+    "speakers_in_id_order": bool,
+    "qc_takes_recording_length": bool,
     "sqc_percent": int,
     "consent_form_pages": int,
     "address_proof_pages": int,
@@ -390,6 +398,8 @@ def _snapshot(p: Project) -> dict[str, object]:
         "sqc_percent": p.sqc_percent,
         "max_conversations_per_speaker": p.max_conversations_per_speaker,
         "unique_pairs": p.unique_pairs,
+        "speakers_in_id_order": p.speakers_in_id_order,
+        "qc_takes_recording_length": p.qc_takes_recording_length,
         "task_hold_hours": p.task_hold_hours,
         "consent_mode": p.consent_mode,
         "payment_details_required": p.payment_details_required,
@@ -477,6 +487,10 @@ def create_project(
         # admins untick it on the Rules tab.
         "moderator_participants_need_approval": True,
         "sqc_percent": DEFAULT_SQC_PERCENT,
+        # D-206, the client's rules: Speaker 1 has the lower speaker ID, and QC takes at least the
+        # recording's length. A project's admins may untick either on the Rules tab.
+        "speakers_in_id_order": True,
+        "qc_takes_recording_length": True,
         "consent_form_pages": DEFAULT_CONSENT_FORM_PAGES,
         "address_proof_pages": DEFAULT_ADDRESS_PROOF_PAGES,
         "address_proof_pages_required": DEFAULT_ADDRESS_PROOF_PAGES_REQUIRED,

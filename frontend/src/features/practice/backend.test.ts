@@ -270,14 +270,24 @@ describe("practising as a moderator", () => {
     expect(added.body.participant_code).toBe("P000111");
     const list = items(await ask("GET", people));
     const other = list.find((p) => p.participant_code === "P000107");
-    const made = await ask("POST", "/api/v1/tasks", {
-      project_id: PROJECT_ID,
-      recording_mode: "FACE_TO_FACE",
-      participant_a_id: added.body.id,
-      participant_b_id: other?.id,
-      priority: "NORMAL",
-      due_at: null,
+    const task = (a: unknown, b: unknown) =>
+      ask("POST", "/api/v1/tasks", {
+        project_id: PROJECT_ID,
+        recording_mode: "FACE_TO_FACE",
+        participant_a_id: a,
+        participant_b_id: b,
+        priority: "NORMAL",
+        due_at: null,
+      });
+    // D-206: Speaker 1 (participant A) has the lower speaker ID.
+    const reversed = await task(added.body.id, other?.id);
+    expect(reversed.status).toBe(422);
+    expect(reversed.body.error).toMatchObject({
+      code: "SPEAKER_ORDER",
+      message:
+        "Speaker 1 must have the lower speaker ID. Swap them: P000107 (speaker ID 107) as participant A (Speaker 1), P000111 (speaker ID 111) as participant B (Speaker 2).",
     });
+    const made = await task(other?.id, added.body.id);
     expect(made.status).toBe(201);
     expect(made.body.status).toBe("ASSIGNED");
     expect(items(await ask("GET", "/api/v1/tasks"))).toHaveLength(5);
@@ -286,13 +296,34 @@ describe("practising as a moderator", () => {
 
 describe("practising as a QC Executive", () => {
   it("passes only with every answer given, and rejects only with a reason", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     const { ask } = practise("QC_EXECUTIVE");
     const list = items(await ask("GET", "/api/v1/tasks"));
     expect(list.map((t) => t.status)).toEqual(["AUDIO_QC", "AUDIO_QC"]);
     const id = byCode(list, "T000190");
     const view = (await ask("GET", `/api/v1/tasks/${id}/audio-qc`)).body;
     expect(view.can_decide).toBe(true);
-    expect((await ask("GET", `/api/v1/tasks/${id}/audio-qc/checklist`)).body.can_answer).toBe(true);
+    const opened = (await ask("GET", `/api/v1/tasks/${id}/audio-qc/checklist`)).body;
+    expect(opened.can_answer).toBe(true);
+    // D-206: QC waits the length of what Listen plays, from the first opening.
+    expect(opened.min_time).toEqual({ length_seconds: 24, wait_seconds: 24 });
+    vi.setSystemTime(Date.now() + 20_000);
+    const soon = await ask("POST", `/api/v1/tasks/${id}/audio-qc/decision`, {
+      outcome: "PASS",
+      comment: "",
+      answers: goodAnswers(),
+    });
+    expect(soon.status).toBe(409);
+    expect(soon.body.error).toMatchObject({
+      code: "QC_TOO_SOON",
+      message:
+        "QC takes at least as long as the recording (24 s). You can send your decision in 4 s.",
+    });
+    vi.setSystemTime(Date.now() + 4_000);
+    expect((await ask("GET", `/api/v1/tasks/${id}/audio-qc/checklist`)).body.min_time).toEqual({
+      length_seconds: 24,
+      wait_seconds: 0,
+    });
 
     const bare = await ask("POST", `/api/v1/tasks/${id}/audio-qc/decision`, {
       outcome: "PASS",
@@ -325,8 +356,22 @@ describe("practising as a QC Executive", () => {
   });
 
   it("sends a task back for a consent form with what is wrong", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     const { ask } = practise("QC_EXECUTIVE");
     const id = byCode(items(await ask("GET", "/api/v1/tasks")), "T000191");
+    // D-206: never opened, the time has not started.
+    const unopened = await ask("POST", `/api/v1/tasks/${id}/audio-qc/decision`, {
+      outcome: "FAIL",
+      reason_code: "OTHER",
+      comment: "x",
+    });
+    expect(unopened.body.error).toMatchObject({
+      code: "QC_TOO_SOON",
+      message:
+        "QC takes at least as long as the recording (24 s). Open the task's QC checklist first: the time counts from then.",
+    });
+    await ask("GET", `/api/v1/tasks/${id}/audio-qc/checklist`);
+    vi.setSystemTime(Date.now() + 24_000);
     const answers = { ...goodAnswers(), consent: { A: "yes" as const, B: "no" as const } };
     const silent = await ask("POST", `/api/v1/tasks/${id}/audio-qc/decision`, {
       outcome: "SEND_BACK_CONSENT",

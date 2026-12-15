@@ -146,6 +146,7 @@ def import_csv(
             b = _participant(db, project, row.get("participant_b", ""), "B")
             if a.id == b.id:
                 raise _bad("Participant A and B must be different people")
+            pairing.check_order(project, a, b)
             service.require_agreed(db, project.id, [a, b], status_code=422)
             pairing.check(counted, a, b)
             mode = _mode(project, row.get("mode", ""))

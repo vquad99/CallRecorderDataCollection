@@ -30,6 +30,10 @@ export const PROJECT = {
   sqc_percent: 10,
   max_conversations_per_speaker: 3,
   unique_pairs: true,
+  // D-206: off here, so tests choose the speakers either way round and QC decides at once;
+  // tasks.test.tsx and audioqc.test.tsx turn them on.
+  speakers_in_id_order: false,
+  qc_takes_recording_length: false,
   task_hold_hours: null,
   consent_mode: "ONLINE",
   // D-200: an address proof of 2 pages, page 2 optional, as a new project starts.
@@ -451,6 +455,7 @@ export const QC_CHECKLIST = {
   consent_check: false,
   consent_question: "Consent form checked: signed, the right person, this project",
   can_answer: true,
+  min_time: null,
   draft: null,
   latest: null,
 };

@@ -182,8 +182,10 @@ class ProjectDetail(ProjectSummary):
     consent_policy_version: str
     consent_text: str
     sqc_percent: int
+    qc_takes_recording_length: bool
     max_conversations_per_speaker: int | None
     unique_pairs: bool
+    speakers_in_id_order: bool
     task_hold_hours: int | None
     consent_mode: ConsentMode
     consent_form_pages: int
@@ -234,8 +236,10 @@ def detail(p: Project) -> ProjectDetail:
         consent_policy_version=p.consent_policy_version,
         consent_text=p.consent_text,
         sqc_percent=p.sqc_percent,
+        qc_takes_recording_length=p.qc_takes_recording_length,
         max_conversations_per_speaker=p.max_conversations_per_speaker,
         unique_pairs=p.unique_pairs,
+        speakers_in_id_order=p.speakers_in_id_order,
         task_hold_hours=p.task_hold_hours,
         consent_mode=p.consent_mode,
         consent_form_pages=p.consent_form_pages,
@@ -321,6 +325,12 @@ class ProjectBody(BaseModel):
     # Task rules (D-143): null = no limit on conversations per speaker.
     max_conversations_per_speaker: int | None = Field(default=3, ge=1, le=1000)
     unique_pairs: bool = True
+    # A new task's participant A (Speaker 1) has the lower speaker ID (D-206). Left out: a new
+    # project asks it, and a change keeps the project's own.
+    speakers_in_id_order: bool | None = None
+    # A QC decision waits until the person deciding has had the recording open for its length
+    # (D-206). Left out: a new project asks it, and a change keeps the project's own.
+    qc_takes_recording_length: bool | None = None
     # A task not recorded after this many hours with one moderator is taken back (D-168): 0 =
     # never. Left out: a new project gets 48, and a change keeps the project's own.
     task_hold_hours: int | None = Field(default=None, ge=0, le=MAX_TASK_HOLD_HOURS)

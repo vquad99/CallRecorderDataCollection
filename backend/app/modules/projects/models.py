@@ -197,6 +197,16 @@ class Project(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # project (empty = no limit), and each pair of speakers only once.
     max_conversations_per_speaker: Mapped[int | None] = mapped_column(Integer, server_default="3")
     unique_pairs: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    # A new task's participant A (Speaker 1) has the lower speaker ID: 102 and 105 go as Speaker 1
+    # 102 and Speaker 2 105 (D-206, tasks/pairing.check_order). Tasks made before stay as they are.
+    speakers_in_id_order: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true")
+    )
+    # A QC decision waits until the person deciding has had the recording open for at least its
+    # length (D-206, audio_qc/service.py, audio_qc_starts).
+    qc_takes_recording_length: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true")
+    )
     # Each person added needs bank details or a UPI ID, to be paid (D-176, participants/payment.py).
     payment_details_required: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("true")

@@ -4,7 +4,9 @@
 - both are within the project's speaker ages (D-145);
 - each speaker has at most `projects.max_conversations_per_speaker` conversations in the project
   (empty = no limit);
-- with `projects.unique_pairs`, the same two people (either way round) never share a second task.
+- with `projects.unique_pairs`, the same two people (either way round) never share a second task;
+- with `projects.speakers_in_id_order`, participant A (Speaker 1) has the lower speaker ID (D-206,
+  `check_order`): the person refused is told to swap the two.
 
 A conversation counts while its task is not CANCELLED or REJECTED: a cancelled or rejected task
 frees its place. A deleted task is gone (D-115) and counts for nothing. The rules apply to new
@@ -27,6 +29,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError
 from app.modules.participants import speakers
 from app.modules.participants.models import Participant
+from app.modules.projects import delivery
 from app.modules.projects.models import Project
 from app.modules.tasks.models import Task
 
@@ -122,3 +125,27 @@ def check(t: Tally, a: Participant, b: Participant) -> None:
             status_code=409,
             details=[{"participants": [a.participant_code, b.participant_code], "task": used}],
         )
+
+
+def check_order(project: Project, a: Participant, b: Participant) -> None:
+    """422 SPEAKER_ORDER where the project asks it (D-206) and participant A (Speaker 1) has the
+    higher speaker ID: the two are to be swapped, so Speaker 1 has the lower one (102 and 105:
+    Speaker 1 102, Speaker 2 105). Speaker IDs follow the participant codes' numbers, whatever
+    the project's ID style."""
+    if not project.speakers_in_id_order:
+        return
+    if delivery.code_number(a.participant_code) < delivery.code_number(b.participant_code):
+        return
+
+    def named(p: Participant) -> str:
+        shown = delivery.speaker_id(p.participant_code, project.speaker_id_style)
+        code = p.participant_code
+        return code if shown == code else f"{code} (speaker ID {shown})"
+
+    raise AppError(
+        "Speaker 1 must have the lower speaker ID. Swap them: "
+        f"{named(b)} as participant A (Speaker 1), {named(a)} as participant B (Speaker 2).",
+        code="SPEAKER_ORDER",
+        status_code=422,
+        details=[{"participants": [a.participant_code, b.participant_code]}],
+    )

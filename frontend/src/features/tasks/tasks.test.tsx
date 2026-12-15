@@ -824,6 +824,92 @@ describe("new task: the project's pairing rules (D-143)", () => {
   });
 });
 
+describe("new task: Speaker 1 has the lower speaker ID (D-206)", () => {
+  const project = (inOrder: boolean) => ({
+    id: "p1",
+    code: "PRJ0001",
+    name: "Konkani",
+    status: "ACTIVE",
+    allows_telephony: false,
+    allows_face_to_face: true,
+    languages: [],
+    max_conversations_per_speaker: null,
+    unique_pairs: false,
+    speakers_in_id_order: inOrder,
+    speaker_id_style: "NUMBER",
+    speaker_min_age: 20,
+    speaker_max_age: 60,
+    required_speaker_details: [],
+  });
+  const person = (code: string) => ({
+    id: code,
+    participant_code: code,
+    display_label: null,
+    has_phone: true,
+    consent_status: "GIVEN",
+    speaker_details_complete: true,
+    pairing: { conversations: 0, paired_with: [] },
+  });
+  const people = [person("P000102"), person("P000105")];
+  const setUp = (inOrder: boolean) =>
+    fakeApi(
+      signedInAs(["tasks.view", "tasks.assign", "projects.view"], {
+        "GET /api/v1/projects": () => [
+          200,
+          { items: [project(inOrder)], total: 1, page: 1, page_size: 100 },
+        ],
+        "GET /api/v1/projects/p1": () => [200, project(inOrder)],
+        "GET /api/v1/projects/p1/participants": () => [
+          200,
+          { items: people, total: people.length, page: 1, page_size: 100 },
+        ],
+        "GET /api/v1/projects/p1/members": () => [200, []],
+        "POST /api/v1/tasks": () => [422, { error: { code: "X", message: "Stopped here." } }],
+      }),
+    );
+  const chooseReversed = async () => {
+    renderAt("/tasks/new");
+    await userEvent.selectOptions(await screen.findByLabelText("Project (active projects)"), "p1");
+    await userEvent.selectOptions(await screen.findByLabelText("Participant A"), "P000105");
+    await userEvent.selectOptions(screen.getByLabelText("Participant B"), "P000102");
+  };
+
+  it("warns when A has the higher ID, swaps them on a click, and creates only then", async () => {
+    const { calls } = setUp(true);
+    await chooseReversed();
+    // Add many tasks says the same, its sentences apart.
+    expect(
+      screen.getByText(
+        /counting the rows above\. Participant A \(Speaker 1\) has the lower speaker ID: a line the other way round is refused\. Mode, priority/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Speaker 1 must have the lower speaker ID. Participant A has speaker ID 105 and " +
+        "participant B has 102: swap them, so that 102 is Speaker 1 and 105 is Speaker 2.",
+    );
+    expect(screen.getByRole("button", { name: "Create task" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Swap A and B" }));
+    expect(screen.getByLabelText("Participant A")).toHaveValue("P000102");
+    expect(screen.getByLabelText("Participant B")).toHaveValue("P000105");
+    expect(screen.queryByText(/Speaker 1 must have the lower speaker ID/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Create task" }));
+    await screen.findByText("Stopped here.");
+    const posted = calls.filter((c) => c.method === "POST" && c.path === "/api/v1/tasks");
+    expect(posted[0]?.body).toMatchObject({
+      participant_a_id: "P000102",
+      participant_b_id: "P000105",
+    });
+  });
+
+  it("takes either order where the project does not ask it", async () => {
+    setUp(false);
+    await chooseReversed();
+    expect(screen.getByText(/counting the rows above\. Mode, priority/)).toBeInTheDocument();
+    expect(screen.queryByText(/Speaker 1 must have the lower speaker ID/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Create task" })).toBeEnabled();
+  });
+});
+
 describe("task page in plain words (UI review 2026-11-17)", () => {
   it("shows the history in words, not status codes", async () => {
     fakeApi(

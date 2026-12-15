@@ -377,6 +377,10 @@ browser tab asks too.
     It starts at 3. Leave it empty for no limit. Cancelled and rejected tasks do not count.
   - **Each pair of speakers only once**: ticked at the start. Two people who already share a task
     cannot be put on another one together. Untick it to allow it.
+  - **Speaker 1 has the lower speaker ID**: ticked at the start. A new task needs **Participant A**
+    (Speaker 1) to have the lower speaker ID: for 102 and 105, Speaker 1 is 102 and Speaker 2 is
+    105. **New task** says to swap them if not (section 6). Untick it to allow either order. Tasks
+    made before stay as they are.
   - **Take a task back after (hours)**: a task given to a moderator and not recorded after this
     many hours becomes unassigned again by itself, so it can be given to someone else. A new
     project starts at 48. Leave it empty for never (a project made before this rule is empty
@@ -406,8 +410,9 @@ browser tab asks too.
   - **Signed paper form (photographed at the session)**: nothing is emailed. The person signs a
     paper consent form; when the session starts, the moderator takes a photo of it and of their
     address proof on the task page (section 7, step 3). The photographed form is their consent.
-    **Pages in the signed consent form** (2 at the start, the client's form; 1 to 10): the camera
-    asks for a photo of each page, and the pages are saved as one PDF. Forms already saved stay
+    **Pages in the signed consent form** (2 at the start; 1 to 10): the camera asks for a photo
+    of each page, and the pages are saved as one PDF. Choose **1** for a one-page form: the camera
+    takes one photo. Forms already saved stay
     as they are. Click **Save rules** after a change.
   A project made before this was fixed may have been switched from Upload to Online: its uploaded
   forms stay on file but no longer count, and those people agree online.
@@ -422,6 +427,10 @@ browser tab asks too.
   or reject it; the others are **Approved** at once. 0: a QC pass approves every recording.
   Tasks already waiting stay. Add at least one SQC to the project's **Team**, or picked tasks
   wait with nobody to check them.
+  **QC takes at least the recording's length**: ticked at the start. The QC Executive can
+  **Pass**, **Reject** or **Send back for consent** only after the recording's length has passed
+  since they first opened the task: a 10-minute recording, 10 minutes (section 8). Untick it to
+  let QC decide at once.
 - **QC checklist**: the questions the QC Executive answers **Yes** or **No** for every
   recording (section 8). It starts with the default 28 questions (the first client's): 13 about
   the conversation (for example "The conversation is between exactly two speakers"), where **No**
@@ -868,6 +877,13 @@ greyed out in the list, with the reason after their name:
 - **waiting for an admin's approval**: a moderator added them in a project where an admin
   approves such people. An admin clicks **Approve** on their row on the Participants page.
 
+**Speaker 1 has the lower speaker ID** (where the project's **Rules** ask it, as they do at the
+start): **Participant A** is Speaker 1 and must have the lower speaker ID. If you choose them the
+other way round, a yellow box says, for example, **Speaker 1 must have the lower speaker ID.
+Participant A has speaker ID 105 and participant B has 102: swap them, so that 102 is Speaker 1
+and 105 is Speaker 2.**, and **Create task** stays grey. Click **Swap A and B**, then **Create
+task**.
+
 The server checks the same rules when you click **Create task** and says why if it refuses.
 
 **Add many tasks** (on the same page, after choosing the project): paste or choose a CSV file, one
@@ -880,7 +896,9 @@ participant_a,participant_b,mode,priority,due_date,moderator
 Write participants by their code (`P000001`); both must have agreed to the consent form, or
 the row says who has not. The pairing rules apply to each row too, counting the rows above it: a
 row says when someone lacks speaker details, is outside the speaker ages, has reached the most conversations, or is
-already paired with the other person (in the project or higher up in the file). `mode` is `face_to_face` or `telephony` (a phone
+already paired with the other person (in the project or higher up in the file). Where the project
+asks **Speaker 1 has the lower speaker ID**, write the lower ID under `participant_a`: a line the
+other way round is refused with **Speaker 1 must have the lower speaker ID. Swap them: ...**. `mode` is `face_to_face` or `telephony` (a phone
 call); empty means the project's type (face-to-face in a project made before one type per project
 that allows both), and the other type is refused on its row ("This project records phone calls
 only"), `priority` is `low`, `normal`, `high` or `urgent` (empty means
@@ -1218,7 +1236,10 @@ in the project's metadata export) carries the same history in its **call** secti
    shows the same under each recording's length: "Effective speech 6 min 12 s · 3 pauses over
    3 s".
 3. Click **Listen** to hear the recording. The **Device details** card shows what the moderator
-   filled for each speaker (device, earphones, loudspeaker), read only.
+   filled for each speaker (device, earphones, loudspeaker), read only. Where the project's
+   **Rules** ask **QC takes at least the recording's length** (ticked at the start), the time
+   starts when you first open the task: you can decide only after the recording's length has
+   passed (step 6).
 4. Under **QC checklist**, click **Yes** or **No** for every question. **The conversation** is a
    table with one row per question. **Each speaker** is a table with one row per question and a
    column for **Participant A** and one for **Participant B** (code and name), so each question
@@ -1236,14 +1257,20 @@ in the project's metadata export) carries the same history in its **call** secti
      platform recorded it: there is nothing to check.
 6. **Your decision** stays at the bottom of the screen while you work down the questions. Its
    line says what your answers allow, and why **Pass** is grey when it is (for example **3
-   questions and 2 consent forms still to answer.**). Click:
+   questions and 2 consent forms still to answer.**). Until the recording's length has passed
+   since you first opened the task, a second line counts down, for example **QC takes at least as
+   long as the recording (10.2 min): you can decide in 7:07.**, and all three buttons are grey.
+   Opening the task again does not restart the time. A task sent back for its consent form comes
+   back with the same recording and no new wait; a new recording, or a task given to you from
+   another QC Executive, starts the time again for you. Click:
    - **Pass** → the task becomes **Approved**, or **SQC check** when it is picked at random
      for the SQC (the project's share). The card says so, for example **Pass approves the task,
      or sends it to the SQC check (10% of passes, picked at random).** Pass works only when
      every required question is answered, no answer fails and (Upload projects) both consent
      forms are **Yes**. Both people must also have consent as it counts now: after a project
      was switched to **Online**, a signed form no longer counts and Pass waits until they agree.
-   - **Reject** → **Rejected** (final). Possible at any time; your answers so far are kept.
+   - **Reject** → **Rejected** (final). Possible at any time once the countdown has ended; your
+     answers so far are kept.
    - **Send back for consent** (Upload projects) → **Consent form to fix**: the recording is
      fine but a form is not. It works when every required question is answered, none fails and
      at least one consent form is **No**. It asks **What is wrong with the form**; the moderator
@@ -1501,6 +1528,8 @@ The link works for 30 days. If it stops working, the project team sends a new on
 | "This browser cannot record here" | Use the latest Chrome or Edge on a computer. |
 | "This browser cannot record at 16000 Hz" | Use the latest Chrome or Edge. |
 | New task: **Create task** stays grey | Choose both participants. If the lists are empty, the project needs at least two participants: use **Add participants to the project**. |
+| New task: "Speaker 1 must have the lower speaker ID" | Click **Swap A and B**. Participant A (Speaker 1) must have the lower speaker ID (section 6). |
+| QC: the buttons are grey and the line says "you can decide in 7:07" | Keep listening: QC takes at least as long as the recording, counted from when you first opened the task (section 8). |
 | New task: a participant is not in the list | Only people who agreed to the consent form can be chosen. If their email was lost, click **Email consent form again** on the Participants page. In an Upload project, upload their signed consent form with **Documents**. |
 | An upload says "Only PDF, JPEG or PNG files can be uploaded" or "larger than 10 MB" | Scan the page again as a PDF or a photo (JPEG or PNG), at a lower resolution if it is large. |
 | An upload says "This file holds more than a scanned page" or "This file is damaged or incomplete" | The file has something besides the page in it (a script, another file) or was cut off. Scan the page again, or save it again as a plain PDF or photo. |

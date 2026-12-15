@@ -72,6 +72,9 @@ const project = {
   sqc_percent: 10,
   max_conversations_per_speaker: 3,
   unique_pairs: true,
+  // D-206: the client's rules, as a new project starts.
+  speakers_in_id_order: true,
+  qc_takes_recording_length: true,
   consent_mode: "ONLINE",
   consent_form_pages: 2,
   // D-200: an address proof of 2 pages, page 2 optional, as a new project starts.
@@ -175,6 +178,8 @@ describe("project detail", () => {
         address_proof_pages_required: 1,
         payment_details_required: true, // D-176
         moderator_participants_need_approval: false, // D-177
+        speakers_in_id_order: true, // D-206
+        qc_takes_recording_length: true,
         speaker_min_age: 20,
         speaker_max_age: 60,
         required_speaker_details: project.required_speaker_details,
@@ -242,6 +247,10 @@ describe("project detail", () => {
     const once = screen.getByRole("checkbox", { name: "Each pair of speakers only once" });
     expect(limit).toHaveValue(3);
     expect(once).toBeChecked();
+    // D-206: Speaker 1 has the lower speaker ID, on at the start.
+    const order = screen.getByRole("checkbox", { name: "Speaker 1 has the lower speaker ID" });
+    expect(order).toBeChecked();
+    await userEvent.click(order);
     // D-168: empty (never) on a project made before the rule; set here to 48 hours.
     const hold = screen.getByRole("spinbutton", { name: "Take a task back after (hours)" });
     expect(hold).toHaveValue(null);
@@ -282,6 +291,7 @@ describe("project detail", () => {
       ),
       max_conversations_per_speaker: 5,
       unique_pairs: false,
+      speakers_in_id_order: false,
       task_hold_hours: 48,
       payment_details_required: false,
       moderator_participants_need_approval: true,
@@ -322,6 +332,12 @@ describe("project detail", () => {
     await userEvent.clear(share);
     await userEvent.type(share, "25");
     expect(share).toHaveValue(25);
+    // D-206: QC takes at least the recording's length, on at the start.
+    const length = screen.getByRole("checkbox", {
+      name: "QC takes at least the recording's length",
+    });
+    expect(length).toBeChecked();
+    await userEvent.click(length);
     await userEvent.click(screen.getByRole("button", { name: "Save rules" }));
     await waitFor(() => expect(patches()).toHaveLength(3));
     expect(patches()[2]?.body).toMatchObject({
@@ -329,6 +345,7 @@ describe("project detail", () => {
       max_conversations_per_speaker: null,
       consent_mode: "ONLINE", // as it is: it never changes (D-173)
       sqc_percent: 25,
+      qc_takes_recording_length: false,
     });
   });
 
@@ -925,6 +942,8 @@ describe("project detail", () => {
       "max_conversations_per_speaker",
       "unique_pairs",
       "sqc_percent",
+      "speakers_in_id_order",
+      "qc_takes_recording_length",
     ])
       expect(sent).not.toHaveProperty(rule);
     expect(screen.getByRole("heading", { name: "Projects" })).toBeInTheDocument();

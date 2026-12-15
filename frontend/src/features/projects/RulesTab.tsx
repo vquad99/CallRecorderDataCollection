@@ -395,6 +395,13 @@ function SpeakerRules({ draft, change }: SectionProps) {
         checked={draft.unique_pairs}
         onChange={(on) => change({ unique_pairs: on })}
       />
+      {/* D-206, the client's rule. */}
+      <Tick
+        label="Speaker 1 has the lower speaker ID"
+        hint="When ticked, a new task needs participant A (Speaker 1) to have the lower speaker ID: for 102 and 105, Speaker 1 is 102 and Speaker 2 is 105. New task says to swap them if not. Tasks made before stay as they are."
+        checked={draft.speakers_in_id_order}
+        onChange={(on) => change({ speakers_in_id_order: on })}
+      />
       {/* D-168: a task left with one moderator too long goes back to be given to someone else. */}
       <div className="form-grid">
         <TextField
@@ -527,25 +534,35 @@ function ConsentRules({ draft, change }: SectionProps) {
   );
 }
 
-/** After a QC pass, a random share waits for the SQC; the others are approved (D-178). */
+/** After a QC pass, a random share waits for the SQC; the others are approved (D-178). QC decides
+ * no sooner than the recording's length after opening it, where the project asks it (D-206). */
 function ApprovalRules({ draft, change }: SectionProps) {
   return (
-    <div className="form-grid">
-      <TextField
-        label="Recordings checked by SQC (%)"
-        type="number"
-        min={0}
-        max={100}
-        step={1}
-        hint="After QC passes a recording, this share of them, picked at random, waits for an SQC to approve or reject it; the others are approved at once. 0: QC pass approves every recording. Tasks already waiting stay."
-        value={draft.sqc_percent}
-        onChange={(e) =>
-          change({
-            sqc_percent: Math.min(100, Math.max(0, Math.trunc(Number(e.target.value) || 0))),
-          })
-        }
+    <>
+      <div className="form-grid">
+        <TextField
+          label="Recordings checked by SQC (%)"
+          type="number"
+          min={0}
+          max={100}
+          step={1}
+          hint="After QC passes a recording, this share of them, picked at random, waits for an SQC to approve or reject it; the others are approved at once. 0: QC pass approves every recording. Tasks already waiting stay."
+          value={draft.sqc_percent}
+          onChange={(e) =>
+            change({
+              sqc_percent: Math.min(100, Math.max(0, Math.trunc(Number(e.target.value) || 0))),
+            })
+          }
+        />
+      </div>
+      {/* D-206, the client's rule. */}
+      <Tick
+        label="QC takes at least the recording's length"
+        hint="When ticked, the QC Executive can Pass, Reject or Send back only after the recording's length has passed since they first opened the task: a 10-minute recording, 10 minutes. The task page counts down."
+        checked={draft.qc_takes_recording_length}
+        onChange={(on) => change({ qc_takes_recording_length: on })}
       />
-    </div>
+    </>
   );
 }
 
@@ -1394,6 +1411,7 @@ const SECTIONS: Record<string, SectionEntry> = {
       "required_speaker_details",
       "max_conversations_per_speaker",
       "unique_pairs",
+      "speakers_in_id_order",
       "task_hold_hours",
       "payment_details_required",
       "moderator_participants_need_approval",
@@ -1407,7 +1425,11 @@ const SECTIONS: Record<string, SectionEntry> = {
     fields: ["consent_form_pages", "address_proof_pages", "address_proof_pages_required"],
     wrong: (d) => d.address_proof_pages_required > d.address_proof_pages,
   },
-  approval: { Section: ApprovalRules, fields: ["sqc_percent"], wrong: () => false },
+  approval: {
+    Section: ApprovalRules,
+    fields: ["sqc_percent", "qc_takes_recording_length"],
+    wrong: () => false,
+  },
   "qc-checklist": {
     Section: QcChecklistRules,
     fields: ["qc_checklist"],

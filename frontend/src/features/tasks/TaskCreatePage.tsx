@@ -29,6 +29,7 @@ import { useDebounced } from "../../hooks/useDebounced";
 import { useResource } from "../../hooks/useResource";
 import { DataTable } from "../../components/DataTable";
 import { consentCounts, MODE_LABELS, PRIORITY_LABELS } from "../../lib/labels";
+import { speakerId } from "../projects/delivery";
 import { onlyMode } from "../projects/recordingType";
 import "./tasks.css";
 
@@ -37,6 +38,9 @@ const PEOPLE_PAGE = 25;
 
 /** "1 task" or "3 tasks". */
 const tasksWord = (n: number) => `${n} task${n === 1 ? "" : "s"}`;
+
+/** P000105 is 105: speaker IDs follow the participant codes' numbers (D-206). */
+const codeNumber = (p: Participant) => Number(p.participant_code.slice(1));
 
 /** The list with the person chosen in it, first when the search no longer finds them. */
 const withChosen = (list: Participant[], chosen: Participant | null) =>
@@ -58,7 +62,15 @@ function downloadSample() {
 }
 
 /** Many tasks at once from a CSV of participant codes (D-083): check the rows, then add. */
-function BulkTasks({ projectId, photos }: { projectId: string; photos: boolean }) {
+function BulkTasks({
+  projectId,
+  photos,
+  speakersInOrder,
+}: {
+  projectId: string;
+  photos: boolean;
+  speakersInOrder: boolean;
+}) {
   const [csv, setCsv] = useState("");
   const [result, setResult] = useState<TaskImportResult | null>(null);
   const { busy: working, error, run } = useAction();
@@ -78,6 +90,9 @@ function BulkTasks({ projectId, photos }: { projectId: string; photos: boolean }
         {photos ? "" : "have agreed to the consent form, "}
         have the speaker details the project needs and be within its speaker ages, and the
         project&apos;s limits on conversations per speaker and pairs apply, counting the rows above.
+        {speakersInOrder
+          ? " Participant A (Speaker 1) has the lower speaker ID: a line the other way round is refused."
+          : ""}{" "}
         Mode, priority, due date (YYYY-MM-DD) and moderator (their email) may be empty; an empty
         mode is the project&apos;s recording type, and with a moderator the task is assigned at
         once. Check the rows first; only rows without a problem are added.
@@ -288,6 +303,15 @@ export function TaskCreatePage() {
     // B stays only while it may still be paired with the new A.
     if (b && (id === b.id || blocked(b, id))) setB(null);
   };
+  // D-206: where the project asks it, participant A (Speaker 1) has the lower speaker ID. The two
+  // chosen the other way round are to be swapped; the server checks again.
+  const reversed = Boolean(detail?.speakers_in_id_order && a && b && codeNumber(a) > codeNumber(b));
+  const idOf = (p: Participant) =>
+    detail ? speakerId(p.participant_code, detail.speaker_id_style) : p.participant_code;
+  const swap = () => {
+    setA(b);
+    setB(a);
+  };
   // A task needs two people: say so instead of showing two empty lists (the whole project only).
   const tooFew = listed && !searching && listed.total < 2 ? listed.total : null;
   // Someone listed has not agreed: they are left out of the lists, and the notice says why.
@@ -440,6 +464,18 @@ export function TaskCreatePage() {
                 options={[{ value: "", label: "Choose participant B" }, ...optionsB]}
               />
             </div>
+            {reversed && a && b ? (
+              <div className="notice notice--warning task-form__order" role="alert">
+                <p>
+                  Speaker 1 must have the lower speaker ID. Participant A has speaker ID {idOf(a)}{" "}
+                  and participant B has {idOf(b)}: swap them, so that {idOf(b)} is Speaker 1 and{" "}
+                  {idOf(a)} is Speaker 2.
+                </p>
+                <Button variant="secondary" icon="refresh" onClick={swap}>
+                  Swap A and B
+                </Button>
+              </div>
+            ) : null}
             {someBlocked ? (
               <p className="field__hint task-form__rules">
                 Greyed-out people cannot be chosen now; the reason is after their name. A task needs
@@ -502,7 +538,7 @@ export function TaskCreatePage() {
           type="submit"
           icon="plus"
           busy={busy !== null}
-          disabled={!projectId || !chosenMode || !a || !b || refused}
+          disabled={!projectId || !chosenMode || !a || !b || refused || reversed}
         >
           Create task
         </Button>
@@ -512,6 +548,7 @@ export function TaskCreatePage() {
           key={projectId}
           projectId={projectId}
           photos={detail?.consent_mode === "UPLOAD"}
+          speakersInOrder={detail?.speakers_in_id_order ?? false}
         />
       ) : null}
     </section>

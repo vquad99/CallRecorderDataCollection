@@ -73,6 +73,7 @@ S = sensitive column (personal data or secret reference), protection noted in SE
 | asset_processing_steps | asset_id, seq, tool, tool_version, parameters, input_asset_id, output_sha256 | unique (asset_id, seq) | cascade |
 | audio_qc_results, audio_qc_checks | see "Audio quality check" below (built, D-079) | index recording_id, task_id, project_id | restrict; checks cascade |
 | audio_qc_drafts | see "QC checklist and the consent fix" below (D-146) | unique task_id | task cascade |
+| audio_qc_starts | see "Speaker order and QC time" below (D-206) | unique (recording_id, reviewer_id); index task_id | task and recording cascade; reviewer restrict |
 | audit_logs | actor_id, action, entity_type, entity_id, project_id, before_summary, after_summary, ip (S), user_agent, request_id, occurred_at | append-only: a trigger refuses UPDATE and DELETE, and the app's own role (D-160, when used) has no UPDATE, DELETE or TRUNCATE grant; index (entity_type, entity_id), (occurred_at) | never deleted inside retention |
 | export_jobs | see "Export bundles" below (D-105) | see below | see below |
 | operation_alerts | see "Operation alerts" below (D-109) | unique code | see below |
@@ -412,3 +413,12 @@ form. Every project, existing ones too, got 2. Forms already on file stay as the
 `projects.address_proof_pages_required` (smallint, default 1, check 1 to `address_proof_pages`):
 the pages of an address proof and how many must be there; the camera offers to skip the rest.
 Every project, existing ones too, got 2 and 1. Address proofs already on file stay as they are.
+
+## Speaker order and QC time (migration 0052, D-206)
+
+`projects.speakers_in_id_order` and `projects.qc_takes_recording_length` (boolean, default true):
+a new task's participant A has the lower speaker ID; a QC decision waits the recording's length.
+Every project, existing ones too, got both on. `audio_qc_starts` (`task_id`, `recording_id`,
+`reviewer_id`, `started_at`; unique per recording and reviewer; cascades with its task and
+recording): when each person deciding a task's QC first opened each recording's checklist. Going
+back to 0051 drops the table and both columns.

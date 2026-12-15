@@ -4,15 +4,27 @@ One result per check run: the automatic check right after a recording is ready (
 each QC Executive decision (with reviewer). The automatic result lists every check it made in
 audio_qc_checks, with what was measured and the limit it was held to. A decision keeps the QC
 checklist's answers with it (D-146, `checklist`); a QC Executive's answers not yet sent wait in
-audio_qc_drafts, one per task.
+audio_qc_drafts, one per task. audio_qc_starts holds when each person deciding first opened each
+recording (D-206).
 """
 
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, CheckConstraint, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -77,6 +89,26 @@ class AudioQcCheck(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     measured: Mapped[str] = mapped_column(String(200), nullable=False, server_default="")
     expected: Mapped[str] = mapped_column(String(200), nullable=False, server_default="")
     message: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+
+
+class AudioQcStart(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """When the person deciding a task's QC first opened a recording of it (D-206): where the
+    project asks it, their decision waits until the recording's length has passed since then. One
+    per recording and person; the same recording sent back for its consent form and returned keeps
+    it."""
+
+    __tablename__ = "audio_qc_starts"
+    __table_args__ = (UniqueConstraint("recording_id", "reviewer_id"),)
+    task_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    recording_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("recordings.id", ondelete="CASCADE"), nullable=False
+    )
+    reviewer_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class AudioQcDraft(UUIDPrimaryKeyMixin, TimestampMixin, Base):

@@ -5,7 +5,14 @@
 // as they do for real. Nothing here is real: names, numbers and recordings are made up, and it is
 // all gone when the page is closed or loaded again.
 import type { Me } from "../../api/auth";
-import type { AudioQcView, Answers, ChecklistView, QcCheck, QcResult } from "../../api/audioQc";
+import type {
+  AudioQcView,
+  Answers,
+  ChecklistView,
+  MinTime,
+  QcCheck,
+  QcResult,
+} from "../../api/audioQc";
 import type { RecordedAnswers } from "../../api/audioQc";
 import type { DeviceDetails, DeviceValues } from "../../api/devices";
 import type { Project } from "../../api/projects";
@@ -145,7 +152,13 @@ interface Task {
   consentFix: { comment: string; by: string; at: string; sides: Side[] } | null;
   /** The SQC decided it (they still see it in their list). */
   sqcBy: string | null;
+  /** When its QC Executive first opened its checklist (D-206), in ms. */
+  qcOpenedAt?: number;
 }
+
+/** D-206 in practice: QC waits the length of what Listen plays, the sample conversation
+ * (public/practice/sample-conversation.wav, 24 s), not the sample recording's own length. */
+export const PRACTICE_LISTEN_SECONDS = 24;
 
 // ------------------------------------------------------------------ the sample project
 
@@ -192,6 +205,7 @@ export const PROJECT: Project = {
   ],
   max_conversations_per_speaker: 3,
   unique_pairs: true,
+  speakers_in_id_order: true,
   payment_details_required: false,
   moderator_participants_need_approval: false,
   task_hold_hours: null,
@@ -200,6 +214,7 @@ export const PROJECT: Project = {
   address_proof_pages: 2,
   address_proof_pages_required: 1,
   sqc_percent: 10,
+  qc_takes_recording_length: true,
   qc_checklist: [...CLIENT_QC_CHECKLIST],
   device_fields: [
     "device_make",
@@ -1111,14 +1126,29 @@ export class World {
     };
   }
 
+  /** D-206: the length to listen to and the seconds still to wait (0: now), from the first
+   * opening; not opened yet, the whole length. */
+  minTime(task: Task): MinTime | null {
+    if (!PROJECT.qc_takes_recording_length) return null;
+    const passed = (Date.now() - (task.qcOpenedAt ?? Date.now())) / 1000;
+    return {
+      length_seconds: PRACTICE_LISTEN_SECONDS,
+      wait_seconds: Math.max(0, Math.ceil(PRACTICE_LISTEN_SECONDS - passed)),
+    };
+  }
+
   checklist(task: Task): ChecklistView {
     const deciding =
       this.role === "QC_EXECUTIVE" && task.status === "AUDIO_QC" && task.qc?.id === this.me?.id;
+    // D-206 (audio_qc/listening.py): the first opening while the project asks it starts the time.
+    if (deciding && PROJECT.qc_takes_recording_length && task.qcOpenedAt === undefined)
+      task.qcOpenedAt = Date.now();
     return {
       items: PROJECT.qc_checklist,
       consent_check: true,
       consent_question: "Consent form checked: signed, the right person, this project",
       can_answer: deciding,
+      min_time: deciding ? this.minTime(task) : null,
       draft:
         deciding && task.answers.draft && task.answers.draftAt
           ? {

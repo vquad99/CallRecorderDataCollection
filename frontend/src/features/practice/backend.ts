@@ -55,6 +55,13 @@ class Refusal extends Error {
     super(message);
   }
 }
+/** "10 min 12 s", "45 s", "2 min", as the server says a length (audio_qc/listening.say). */
+const lengthWords = (seconds: number) => {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return m && s ? `${m} min ${s} s` : m ? `${m} min` : `${s} s`;
+};
+
 const refuse = (status: number, code: string, message: string): never => {
   throw new Refusal(status, code, message);
 };
@@ -383,6 +390,13 @@ export class PracticeBackend {
       const a = this.person(text(body.participant_a_id));
       const b = this.person(text(body.participant_b_id));
       if (a.id === b.id) refuse(422, "SAME_PARTICIPANT", "Choose two different participants.");
+      // D-206 (tasks/pairing.check_order): Speaker 1 has the lower speaker ID.
+      if (PROJECT.speakers_in_id_order && Number(a.code.slice(1)) > Number(b.code.slice(1)))
+        refuse(
+          422,
+          "SPEAKER_ORDER",
+          `Speaker 1 must have the lower speaker ID. Swap them: ${b.code} (speaker ID ${b.speakerId}) as participant A (Speaker 1), ${a.code} (speaker ID ${a.speakerId}) as participant B (Speaker 2).`,
+        );
       const mode = body.recording_mode === "TELEPHONY" ? "TELEPHONY" : "FACE_TO_FACE";
       const priority = ["LOW", "NORMAL", "HIGH", "URGENT"].includes(text(body.priority))
         ? (text(body.priority) as Task["priority"])
@@ -830,6 +844,18 @@ export class PracticeBackend {
     if (task.status !== "AUDIO_QC")
       refuse(409, "TASK_NOT_IN_QC", "This task is not waiting for an audio check");
     if (!w.audioQc(task).can_decide) refuse(403, "FORBIDDEN", "You do not decide this task's QC");
+    // D-206 (audio_qc/listening.require_listened).
+    const wait = w.minTime(task);
+    if (wait && wait.wait_seconds > 0)
+      refuse(
+        409,
+        "QC_TOO_SOON",
+        `QC takes at least as long as the recording (${lengthWords(wait.length_seconds)}). ${
+          task.qcOpenedAt === undefined
+            ? "Open the task's QC checklist first: the time counts from then."
+            : `You can send your decision in ${lengthWords(wait.wait_seconds)}.`
+        }`,
+      );
     const outcome = text(body.outcome);
     if (!["PASS", "FAIL", "SEND_BACK_CONSENT"].includes(outcome))
       refuse(422, "VALIDATION_ERROR", "Choose PASS, FAIL or SEND_BACK_CONSENT");

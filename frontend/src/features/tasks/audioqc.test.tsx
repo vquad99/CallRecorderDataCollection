@@ -578,6 +578,38 @@ describe("the QC checklist (D-146)", () => {
   });
 });
 
+describe("QC takes at least the recording's length (D-206)", () => {
+  it("counts down, keeps every decision closed until then, then opens them", async () => {
+    open(view({ can_decide: true, results: [{ ...AUTO, outcome: "PASS", checks: [] }] }), {
+      "GET /api/v1/tasks/t1/audio-qc/checklist": () => [
+        200,
+        { ...QC_CHECKLIST, min_time: { length_seconds: 3, wait_seconds: 2 } },
+      ],
+    });
+    renderAt("/tasks/t1");
+    await answerAll();
+    const pass = screen.getByRole("button", { name: "Pass" });
+    const reject = screen.getByRole("button", { name: "Reject" });
+    expect(screen.getByRole("timer")).toHaveTextContent(
+      /^QC takes at least as long as the recording \(3 s\): you can decide in 0:0[12]\.$/,
+    );
+    expect(pass).toBeDisabled();
+    expect(reject).toBeDisabled();
+    expect(pass).toHaveAccessibleDescription(/you can decide in 0:0/);
+    await waitFor(() => expect(pass).toBeEnabled(), { timeout: 4000 });
+    expect(reject).toBeEnabled();
+    expect(screen.queryByRole("timer")).toBeNull();
+  });
+
+  it("shows no wait where the project does not ask it", async () => {
+    open(view({ can_decide: true, results: [{ ...AUTO, outcome: "PASS", checks: [] }] }));
+    renderAt("/tasks/t1");
+    await answerAll();
+    expect(screen.getByRole("button", { name: "Pass" })).toBeEnabled();
+    expect(screen.queryByRole("timer")).toBeNull();
+  });
+});
+
 describe("after Send to QC (FEW-06)", () => {
   it("names the QC Executive the platform assigned, without opening the page again", async () => {
     let status = "RECORDED";

@@ -777,6 +777,14 @@ a.fact-code:hover {
   max-width: 640px;
   margin: -4px 0 var(--space-3);
 }
+/* D-206: Speaker 1 has the higher ID; the swap button under the words. */
+.task-form__order {
+  max-width: 640px;
+  margin: 0 0 var(--space-3);
+}
+.task-form__order p {
+  margin: 0 0 var(--space-2);
+}
 /* The CSV's first line wraps on a phone instead of running off the screen. */
 .bulk-tasks__head {
   overflow-wrap: anywhere;

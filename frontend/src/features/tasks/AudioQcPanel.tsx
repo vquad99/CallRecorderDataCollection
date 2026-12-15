@@ -5,7 +5,7 @@
 // count of what is answered and failing, and the decision bar stays in view while the QC
 // Executive works down the questions, saying why Pass waits. D-158: the checklist, its decision
 // and the decisions made are a section of their own after the audio check.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import * as qc from "../../api/audioQc";
 import { listMembers } from "../../api/projects";
@@ -20,7 +20,7 @@ import { ErrorState, LoadingState } from "../../components/StateViews";
 import { StatusBadge, type Tone } from "../../components/StatusBadge";
 import { useAction } from "../../hooks/useAction";
 import { useResource } from "../../hooks/useResource";
-import { when } from "../../lib/format";
+import { clock, duration, when } from "../../lib/format";
 import { labelFor, REASON_LABELS, reasonChoices } from "../../lib/labels";
 import { Player } from "./Listen";
 import {
@@ -215,6 +215,20 @@ function hint(j: Judgement, consentCheck: boolean): string {
   return "Every answer lets the recording pass.";
 }
 
+/** D-206: the seconds the person deciding still waits, counted down from the server's answer
+ * (which counts from their first opening of the recording); 0 when they may decide. */
+function useWait(minTime: qc.MinTime | null): number {
+  const [deadline] = useState(() => Date.now() + (minTime?.wait_seconds ?? 0) * 1000);
+  const [now, setNow] = useState(() => Date.now());
+  const waiting = now < deadline;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [waiting]);
+  return Math.max(0, Math.ceil((deadline - now) / 1000));
+}
+
 /** Pass approves the task, or sends it to the SQC check when the project's random share picks it
  * (D-178); Reject asks why and ends the task; Send back for consent (projects that
  * take signed forms) returns it to the moderator for a new form (D-146). The checklist's answers
@@ -243,6 +257,10 @@ function Decision({
   const canPass =
     clean && (!consentCheck || (j.consentUnchecked.length === 0 && j.consentWrong.length === 0));
   const canSendBack = consentCheck && clean && j.consentWrong.length > 0;
+  // D-206: no decision before the recording's length has passed since this person opened it.
+  const wait = useWait(checklist.min_time);
+  const waiting = wait > 0;
+  const length = checklist.min_time?.length_seconds ?? 0;
   const change = (next: qc.Answers) => {
     setAnswers(next);
     draft.save(next);
@@ -290,13 +308,19 @@ function Decision({
           <p id="qc-decide-hint" className={`qc__hint ${tone}`}>
             {hint(j, consentCheck)}
           </p>
+          {waiting ? (
+            <p id="qc-decide-wait" className="qc__hint" role="timer">
+              QC takes at least as long as the recording ({duration(length)}): you can decide in{" "}
+              {clock(wait)}.
+            </p>
+          ) : null}
         </div>
         <div className="actions qc-decide__buttons">
           <Button
             icon="verified"
             busy={busy !== null}
-            disabled={!canPass}
-            aria-describedby={canPass ? undefined : "qc-decide-hint"}
+            disabled={!canPass || waiting}
+            aria-describedby={waiting ? "qc-decide-wait" : canPass ? undefined : "qc-decide-hint"}
             onClick={pass}
           >
             Pass
@@ -305,14 +329,22 @@ function Decision({
             <Button
               variant="secondary"
               icon="fileText"
-              disabled={busy !== null || !canSendBack}
-              aria-describedby={canSendBack ? undefined : "qc-decide-hint"}
+              disabled={busy !== null || !canSendBack || waiting}
+              aria-describedby={
+                waiting ? "qc-decide-wait" : canSendBack ? undefined : "qc-decide-hint"
+              }
               onClick={sendBack}
             >
               Send back for consent
             </Button>
           ) : null}
-          <Button variant="danger" icon="failed" disabled={busy !== null} onClick={reject}>
+          <Button
+            variant="danger"
+            icon="failed"
+            disabled={busy !== null || waiting}
+            aria-describedby={waiting ? "qc-decide-wait" : undefined}
+            onClick={reject}
+          >
             Reject
           </Button>
         </div>

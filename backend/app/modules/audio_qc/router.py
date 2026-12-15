@@ -137,6 +137,12 @@ class RecordedAnswers(BaseModel):
     failing: list[Failing]
 
 
+class MinTimeOut(BaseModel):
+    # D-206: the recording's length, and how long the caller still waits before deciding (0: now).
+    length_seconds: int
+    wait_seconds: int
+
+
 class ChecklistOut(BaseModel):
     # The project's QC checklist now.
     items: list[ItemOut]
@@ -145,6 +151,9 @@ class ChecklistOut(BaseModel):
     consent_question: str
     # The caller decides this task's QC and it waits for the decision.
     can_answer: bool
+    # Where the project asks QC to take at least the recording's length (D-206), for the person
+    # who answers: the length and their wait, counted from their first opening; else null.
+    min_time: MinTimeOut | None = None
     # Answers not yet sent, for the person who decides (null for everyone else).
     draft: DraftOut | None
     # The newest decision's answers, for everyone who sees the task.

@@ -33,7 +33,7 @@ from app.core.config import Settings
 from app.core.errors import AppError, forbidden, not_found
 from app.core.permissions import Perm, Role
 from app.core.storage import ObjectStorage
-from app.modules.audio_qc import checklist
+from app.modules.audio_qc import checklist, listening
 from app.modules.audio_qc.models import AudioQcCheck, AudioQcDraft, AudioQcResult
 from app.modules.audio_qc.rules import (
     Check,
@@ -505,6 +505,8 @@ def decide(
     automatic = _automatic_of(db, rec.id) if rec is not None else None
     if rec is None or automatic is None:
         raise AppError("Run the automatic check first", code="NO_AUTOMATIC_CHECK", status_code=409)
+    # D-206: not before the recording's length has passed since this person opened it.
+    listening.require_listened(db, project, rec.id, automatic.duration_ms, principal.user_id)
     comment = comment.strip()
     items = checklist.items_of(project.qc_checklist)
     given = checklist.Answers.read(answers).only(items, consent_check=uploads)
@@ -619,6 +621,8 @@ def checklist_view(db: Session, principal: Principal, task_id: uuid.UUID) -> dic
     items = checklist.items_of(project.qc_checklist)
     uploads = consent.takes_uploads(project)
     deciding = may_decide(db, principal, task)
+    answering = deciding and task.status == "AUDIO_QC"
+    min_time = _min_time(db, principal, task, project) if answering else None
     draft = _draft_of(db, task.id) if deciding else None
     latest = _latest_checked(db, task.id)
     names = display_names(
@@ -651,9 +655,37 @@ def checklist_view(db: Session, principal: Principal, task_id: uuid.UUID) -> dic
         "items": [i.as_dict() for i in items],
         "consent_check": uploads,
         "consent_question": checklist.CONSENT_QUESTION,
-        "can_answer": deciding and task.status == "AUDIO_QC",
+        "can_answer": answering,
+        "min_time": min_time,
         "draft": saved,
         "latest": recorded,
+    }
+
+
+def _min_time(
+    db: Session, principal: Principal, task: Task, project: Project
+) -> dict[str, int] | None:
+    """D-206: the person deciding opens the current recording's checklist; from the first time,
+    their decision waits the recording's length. Their wait now, or None where the project does
+    not ask it (or the recording has no automatic check or length yet). Only openings while the
+    project asks it count, and someone viewing as the QC Executive (D-100) starts nothing: they
+    see the wait as it stands."""
+    if not project.qc_takes_recording_length:
+        return None
+    rec = _latest_ready_recording(db, task)
+    automatic = _automatic_of(db, rec.id) if rec is not None else None
+    length = automatic.duration_ms if automatic is not None else None
+    if rec is None or not length:
+        return None
+    if not principal.read_only:
+        listening.note_opened(db, task.id, rec.id, principal.user_id)
+        db.commit()
+    left = listening.wait_ms(db, project, rec.id, length, principal.user_id)
+    if left is None:
+        return None
+    return {
+        "length_seconds": listening.seconds(length),
+        "wait_seconds": listening.seconds(left),
     }
 
 

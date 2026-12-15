@@ -46,7 +46,7 @@ _TOKEN = re.compile(r"\{([^{}]*)\}")
 _SAFE = re.compile(r"^[A-Za-z0-9_-]*$")
 
 
-def _number(code: str) -> int:
+def code_number(code: str) -> int:
     """The number of a participant or task code: P000123 -> 123."""
     return int(code[1:])
 
@@ -55,14 +55,14 @@ def speaker_id(participant_code: str, style: str) -> str:
     """A speaker's ID in the delivery: "123" (NUMBER) or "P000123" (CODE)."""
     if style == "CODE":
         return participant_code
-    return f"{_number(participant_code):0{NUMBER_DIGITS}d}"
+    return f"{code_number(participant_code):0{NUMBER_DIGITS}d}"
 
 
 def conversation_id(task_code: str, style: str) -> str:
     """A conversation's ID in the delivery: "CON045" (CON_NUMBER) or "T000045" (CODE)."""
     if style == "CODE":
         return task_code
-    return f"CON{_number(task_code):0{NUMBER_DIGITS}d}"
+    return f"CON{code_number(task_code):0{NUMBER_DIGITS}d}"
 
 
 def _invalid(message: str) -> AppError:

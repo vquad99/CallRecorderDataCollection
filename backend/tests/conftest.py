@@ -271,6 +271,8 @@ def make_project(
     payment_details_required: bool = False,
     sqc_percent: int = 0,
     consent_form_pages: int = 1,
+    speakers_in_id_order: bool = False,
+    qc_takes_recording_length: bool = False,
 ) -> Any:
     """A project. Its pairing rules (D-143) are off unless asked for: many tests make several
     tasks with the same two people; tests/test_pairing_rules.py turns them on. It asks no device
@@ -280,7 +282,10 @@ def make_project(
     project made through the API needs them, as a real one does). A QC pass approves the task
     (sqc_percent 0) unless a share for the SQC check is given (D-178), so no test depends on
     the random pick. Its signed consent form has one page, so a single photo is the whole form,
-    unless more are given (D-196; a project made through the API has two, the client's)."""
+    unless more are given (D-196; a project made through the API has two, the client's). Its tasks
+    may put the speakers either way round, and QC decides at once, unless asked (D-206:
+    tests/test_speaker_order.py and tests/test_qc_min_time.py ask; a project made through the API
+    has both, the client's)."""
     from app.modules.projects.models import Project
 
     project = Project(
@@ -295,6 +300,8 @@ def make_project(
         payment_details_required=payment_details_required,
         sqc_percent=sqc_percent,
         consent_form_pages=consent_form_pages,
+        speakers_in_id_order=speakers_in_id_order,
+        qc_takes_recording_length=qc_takes_recording_length,
     )
     db.add(project)
     db.commit()

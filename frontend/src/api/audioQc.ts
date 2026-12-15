@@ -44,6 +44,12 @@ export interface DraftAnswers {
   saved_by_name: string | null;
 }
 
+/** D-206: the recording's length, and the seconds still to wait before deciding. */
+export interface MinTime {
+  length_seconds: number;
+  wait_seconds: number;
+}
+
 /** The QC checklist of a task (D-146). */
 export interface ChecklistView {
   /** The project's checklist now. */
@@ -53,6 +59,10 @@ export interface ChecklistView {
   consent_question: string;
   /** The caller decides this task's QC and it waits for the decision. */
   can_answer: boolean;
+  /** QC takes at least the recording's length (D-206), for the person answering where the
+   * project asks it: the length, and how long they still wait (0: now), counted from their first
+   * opening. Null otherwise. */
+  min_time: MinTime | null;
   /** Answers not yet sent, for the person who decides. */
   draft: DraftAnswers | null;
   /** The newest decision's answers. */
