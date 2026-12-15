@@ -133,6 +133,28 @@ def test_the_weekly_updates_push_only_what_passed_every_check() -> None:
     assert "WEEKLY_UPDATES_KEY" not in others
 
 
+def test_the_weekly_push_applies_only_the_patch_prepare_made() -> None:
+    """D-207: package code runs in `checks` and could replace the run's artifact. The push job
+    applies the patch only if its fingerprint is the one `prepare` gave as a job output (which no
+    later job can change), refuses any other changed, new or ignored file, and runs Python with
+    -I, so no file next to the tool can stand in for a module."""
+    flow = yaml.safe_load((ROOT / ".github" / "workflows" / "updates.yml").read_text())
+    prepare, push = flow["jobs"]["prepare"], flow["jobs"]["push"]
+    assert prepare["outputs"]["digest"] == "${{ steps.patch.outputs.digest }}"
+    [patch] = [s for s in prepare["steps"] if s.get("id") == "patch"]
+    assert "sha256sum updates.patch summary.txt" in patch["run"]
+    [apply] = [s for s in push["steps"] if "git apply" in s.get("run", "")]
+    assert apply["env"] == {"DIGEST": "${{ needs.prepare.outputs.digest }}"}
+    script = apply["run"]
+    assert script.index('[ "$got" != "$DIGEST" ]') < script.index("git apply")
+    assert "git status --porcelain --untracked-files=all --ignored" in script
+    runs = "\n".join(
+        s.get("run", "") for job in flow["jobs"].values() for s in job.get("steps", [])
+    )
+    assert re.findall(r"\bpython3? (?!-I )\S+", runs) == []
+    assert runs.count("python3 -I tools/weekly_updates.py") == 3
+
+
 def test_ci_runs_every_job_on_the_weekly_updates_when_called() -> None:
     """D-205: ci.yml called with `patch` applies it right after each checkout, in all six jobs."""
     ci = _ci()

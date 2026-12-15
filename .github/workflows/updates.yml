@@ -5,9 +5,12 @@
 # 2. `checks`: every CI check (ci.yml, all six jobs) on that change.
 # 3. `push`: only when every check passed, the change is committed on the very commit it was tested
 #    on and pushed to main with a deploy key (WEEKLY_UPDATES_KEY, in the `weekly-updates`
-#    environment, which only main may use). This job runs no package's code. Its push starts CI
-#    again, and the server deploys it only after that passed too (D-188). If main moved meanwhile,
-#    the push is refused and the next week tries again.
+#    environment, which only main may use). This job runs no package's code. It applies only the
+#    patch whose fingerprint `prepare` gave as its output, and refuses any other file or a new one:
+#    package code run in `checks` could replace the run's artifact (D-207). Python runs with -I,
+#    so no file next to the tool can stand in for a module. Its push starts CI again, and the
+#    server deploys it only after that passed too (D-188). If main moved meanwhile, the push is
+#    refused and the next week tries again.
 # A run that fails is emailed by GitHub to whoever last changed the schedule line (the owner).
 # Run by hand with "push" off to see what would move.
 name: Weekly updates
@@ -39,6 +42,7 @@ jobs:
     outputs:
       changed: ${{ steps.updates.outputs.changed }}
       base: ${{ steps.base.outputs.sha }}
+      digest: ${{ steps.patch.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,16 +60,19 @@ jobs:
       - name: Move packages released at least 7 days ago, within their major version
         id: updates
         run: |
-          python3 tools/weekly_updates.py --days 7 --summary "$RUNNER_TEMP/summary.md" >> "$GITHUB_OUTPUT"
+          python3 -I tools/weekly_updates.py --days 7 --summary "$RUNNER_TEMP/summary.md" >> "$GITHUB_OUTPUT"
           cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
       - name: The lock files point only at the public registries
-        run: python3 tools/weekly_updates.py --check-sources
-      - name: The change, as a patch
+        run: python3 -I tools/weekly_updates.py --check-sources
+      - name: The change, as a patch, and its fingerprint
+        id: patch
         if: steps.updates.outputs.changed == 'true'
         run: |
           git diff --stat
           git diff --binary > "$RUNNER_TEMP/updates.patch"
           cp "$RUNNER_TEMP/summary.md" "$RUNNER_TEMP/summary.txt"
+          # A job's output cannot be changed by a later job; the artifact can (D-207).
+          echo "digest=$(cd "$RUNNER_TEMP" && sha256sum updates.patch summary.txt | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - if: steps.updates.outputs.changed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -102,16 +109,26 @@ jobs:
         with:
           name: weekly-updates
           path: ${{ runner.temp }}/updates
-      - name: Apply it; only these files, only the public registries
+      - name: Apply it if it is the patch prepare made; only these files, only the public registries
+        env:
+          DIGEST: ${{ needs.prepare.outputs.digest }}
         run: |
+          got="$(cd "$RUNNER_TEMP/updates" && sha256sum updates.patch summary.txt | sha256sum | cut -d' ' -f1)"
+          if [ -z "$DIGEST" ] || [ "$got" != "$DIGEST" ]; then
+            echo "::error::the downloaded patch is not the one prepare made"
+            exit 1
+          fi
           git apply "$RUNNER_TEMP/updates/updates.patch"
-          for f in $(git diff --name-only); do
-            case "$f" in
-              frontend/package.json | frontend/package-lock.json | backend/pyproject.toml | backend/uv.lock | docs/TECH_STACK.md) ;;
-              *) echo "::error::the change touches $f"; exit 1 ;;
-            esac
-          done
-          python3 tools/weekly_updates.py --check-sources
+          # Only these five files may change; nothing may be added, not even an ignored file (a
+          # planted module or git hook would run in the next steps, next to the key).
+          extra="$(git status --porcelain --untracked-files=all --ignored -- . \
+            ':!frontend/package.json' ':!frontend/package-lock.json' ':!backend/pyproject.toml' \
+            ':!backend/uv.lock' ':!docs/TECH_STACK.md')"
+          if [ -n "$extra" ]; then
+            echo "::error::the change touches other files: $extra"
+            exit 1
+          fi
+          python3 -I tools/weekly_updates.py --check-sources
       - name: Commit, and push to main with the deploy key
         env:
           KEY: ${{ secrets.WEEKLY_UPDATES_KEY }}

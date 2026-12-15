@@ -67,7 +67,8 @@ gitleaks/gitleaks-action v3.0.0. Images are pinned by digest as well as tag. Clo
 Every Tuesday `.github/workflows/updates.yml` (D-205) moves each npm and Python package to the
 newest release of its major version (for 0.x, its minor) published at least 7 days ago, runs every
 CI check on that change, and pushes it to `main` only if all passed; this table follows the lock
-files. Newer majors, the images and the GitHub Actions are moved by hand, also 7 days after their
+files. npm takes the packages that a moved one newly needs from the releases of the same day too
+(`--before`, D-207); uv's date covers every package already. Newer majors, the images and the GitHub Actions are moved by hand, also 7 days after their
 release; Dependabot (`.github/dependabot.yml`) opens no pull requests (D-203). A change by hand
 that bumps a package or image listed in the table above must change that row too, or TA-ARCH-01
 fails.

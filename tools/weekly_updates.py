@@ -7,7 +7,9 @@ Moves each npm package named in frontend/package.json, and each Python package i
 backend/uv.lock, to the newest release of the same major version (for 0.x, the same minor) that
 was published at least DAYS days ago: a hijacked release is usually found and pulled within days
 (Trivy, March 2026). A newer major version is only listed; it needs a person. npm rewrites its
-lock file without running any package's code (--package-lock-only --ignore-scripts); uv moves
+lock file without running any package's code (--package-lock-only --ignore-scripts), and from
+releases published by the same day only (--before), so a package that a moved one newly needs
+waits its 7 days too (D-207); uv moves
 exactly the chosen versions (uv lock -P name==version), after `exclude-newer` in
 backend/pyproject.toml moves to the same day (D-023's date, moved by hand before; an override in
 `exclude-newer-package` that this date has passed is dropped). docs/TECH_STACK.md's table
@@ -281,6 +283,8 @@ def update_npm(
             "--ignore-scripts",
             "--no-audit",
             "--no-fund",
+            # Indirect packages too: without it npm takes their newest release, of any age.
+            f"--before={cutoff:%Y-%m-%dT%H:%M:%SZ}",
         ],
         FRONTEND,
     ):

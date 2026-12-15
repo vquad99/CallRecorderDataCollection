@@ -48,6 +48,7 @@ esac
 DOCKER = r"""#!/bin/sh
 echo "docker $*" >> "$CALLS"
 case "$1" in
+  ps) [ -z "${LEFTOVER:-}" ] || echo "$LEFTOVER" ;;
   run) echo container-id ;;
   exec)
     case "$*" in
@@ -208,7 +209,10 @@ def test_the_restore_test_restores_the_newest_dump_apart_and_reports(tmp_path: P
     started = re.search(r"docker run -d --name (ccp-restore-check-\d+) --network none ", calls)
     assert started, calls
     assert "postgres:16.15-alpine@sha256:aa" in calls  # the image the dumps are made with
-    assert f"docker rm -f {started.group(1)}" in calls
+    # As the image's postgres user, without Linux powers (rule 9, D-207).
+    assert "--user postgres --cap-drop ALL --security-opt no-new-privileges" in calls
+    # The container goes with its volume, which holds the restored copy of the data (D-207).
+    assert f"docker rm -fv {started.group(1)}" in calls
     # The live database is never asked: no command goes to the db service.
     assert " db " not in calls
     [(args, body)] = box.emails()
@@ -243,7 +247,19 @@ def test_a_restore_that_fails_is_logged_for_the_email_and_cleaned_up(
     assert "a person's row" not in log
     assert box.emails() == []  # ccp-alerts emails the FAILED line
     if "docker run" in box.calls_text():
-        assert "docker rm -f ccp-restore-check-" in box.calls_text()
+        assert "docker rm -fv ccp-restore-check-" in box.calls_text()
+
+
+@needs_bash
+def test_a_throwaway_database_left_by_a_killed_run_goes_first(tmp_path: Path) -> None:
+    """D-207: a run killed outright (no EXIT trap) leaves its container and the copy of the data
+    in it; the next run removes both before it starts its own."""
+    box = Box(tmp_path)
+    done = box.run("restore_check.sh", LEFTOVER="0a1b2c3d4e5f")
+    assert done.returncode == 0, done.stdout + done.stderr
+    calls = box.calls_text()
+    assert "docker rm -fv 0a1b2c3d4e5f" in calls
+    assert calls.index("docker rm -fv 0a1b2c3d4e5f") < calls.index("docker run")
 
 
 def test_every_timer_is_installed_and_switched_on() -> None:

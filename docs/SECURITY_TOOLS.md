@@ -18,6 +18,8 @@ looked at before use, and each download is checked before it runs.
 | Browser behaviour | Playwright journeys (Chromium; Edge locally) | — |
 
 **Weekly package updates** (`updates.yml`, D-205): not a scanner, but it keeps packages current.
+Its push job applies only the patch whose SHA-256 the first job gave as its output, so package
+code run during the checks cannot swap it (D-207).
 It needed one new permission, recorded here: a deploy key with **write** access to this
 repository (GitHub > Settings > Deploy keys, "weekly updates (D-205)"), whose private half is the
 secret `WEEKLY_UPDATES_KEY` of the `weekly-updates` environment (only `main` may use it). Only the

@@ -1,8 +1,36 @@
-# Security remediation, 2026-12-11 (D-202)
+# Security remediation
 
 What was changed for each finding of `docs/SECURITY_AUDIT.md`, how it was verified, and what is
-still open. The owner approved the fixes on 2026-12-11. No database schema, live data or sign-in
-flow changed.
+still open.
+
+## 2026-12-15 (D-207): the weekly updates and the restore test
+
+Found by an independent review of D-203 to D-205 during the audit of 2026-12-15. No database
+schema, live data, sign-in flow or page changed.
+
+| ID | Severity | Finding | Change | Test (fails on the old code) |
+|---|---|---|---|---|
+| F-11 | Medium | Package code run during the weekly `checks` could, with the run's token, replace the `weekly-updates` artifact; the push job applied it and ran a Python tool from the repository, so a planted module or git hook could reach the deploy key that pushes to `main` | `prepare` gives the patch's SHA-256 as a job output; the push job checks it before `git apply`, refuses any other changed, new or ignored file, and runs Python with `-I` (`.github/workflows/updates.yml`) | `test_pinned_build_inputs.py::test_the_weekly_push_applies_only_the_patch_prepare_made` |
+| F-12 | Medium | npm took the newest release, of any age, of a package that a moved one newly needs: the 7-day rule held only for packages named in `package.json` | `npm install --package-lock-only --before=<cutoff>` (`tools/weekly_updates.py`) | `test_weekly_updates.py::test_npm_takes_the_packages_a_move_newly_needs_by_the_same_date` |
+| F-13 | Medium | The monthly restore test removed its container but not the volume the postgres image declares: a whole restored copy of the live data stayed on the server's disk after each run, past every deletion and the dumps' 30 days; a run killed outright also left the container | `docker rm -fv`; leftover `ccp-restore-check-*` containers are removed at the start (`deploy/aws/restore_check.sh`); CI checks that no volume is left (`ci.yml`, AWS stack job) | `test_aws_alerts_and_restore.py` (rm -fv; `test_a_throwaway_database_left_by_a_killed_run_goes_first`) |
+| F-14 | Low | The throwaway database ran as root with Docker's default Linux powers (CLAUDE.md rule 9) | `--user postgres --cap-drop ALL --security-opt no-new-privileges --pids-limit 256` | `test_aws_alerts_and_restore.py::test_the_restore_test_restores_the_newest_dump_apart_and_reports` |
+
+Verification: the four tests above and the rest of `test_weekly_updates.py`,
+`test_pinned_build_inputs.py` and `test_aws_alerts_and_restore.py` pass locally (44); the new ones
+fail on the old code (8 failures). The restore as the `postgres` user, and that no volume is left,
+are proven by CI's AWS stack job, which runs the real script with Docker. The workflow change runs
+first at the weekly run; a run that fails pushes nothing and GitHub emails the owner.
+
+Rollback: revert the commit and push. Nothing to undo on the server.
+
+Owner check, once: the restore test removes its volume from now on. If it was run by hand on the
+server before D-207, its volume may still hold a copy of the data: `docker volume ls -qf
+dangling=true` lists volumes no container uses; remove the restore test's with `docker volume rm
+<name>` (it holds a `PG_VERSION` file; do not remove volumes you do not know).
+
+## 2026-12-11 (D-202)
+
+The owner approved the fixes on 2026-12-11. No database schema, live data or sign-in flow changed.
 
 ## Fixed
 

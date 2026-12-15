@@ -561,8 +561,10 @@ Terraform, so none of the AWS alarms above exist. Two things take their place:
   `journalctl -u ccp-verify` lists the files. By hand: `deploy/aws/verify_assets.sh`.
 - **Monthly restore test** (`ccp-restore-check.timer`, the 1st at 21:30 UTC, an hour after that
   night's backup; D-204): `deploy/aws/restore_check.sh` downloads the newest dump (checked against
-  its SHA-256), restores it into a throwaway PostgreSQL container with no network, checks that its
-  migration is one of the code's and that it has users, then deletes the container and the file.
+  its SHA-256), restores it into a throwaway PostgreSQL container with no network (as the image's
+  `postgres` user, without Linux powers), checks that its migration is one of the code's and that
+  it has users, then deletes the container with its volume, which holds the restored copy, and
+  the file; a container left by a run that was killed goes at the next start (D-207).
   The live database is not opened. A pass is emailed to `ALERT_EMAIL` with the counts; a failure
   writes `restore-check: FAILED`, which `ccp-alerts` emails. By hand: `deploy/aws/restore_check.sh`.
   It proves the dumps restore; `backup.sh restore` (replacing the live database) is still untried.

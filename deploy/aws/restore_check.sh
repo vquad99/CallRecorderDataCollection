@@ -28,11 +28,15 @@ fi
 
 box="ccp-restore-check-$$"
 work="$(mktemp -d)"
+# The throwaway database holds a whole copy of the live data, in the volume the image declares:
+# it goes with the container (-v), never left on the disk. One left by a run that was killed
+# outright (no EXIT trap) goes at the next start (D-207).
 cleanup() {
-  docker rm -f "$box" > /dev/null 2>&1 || true
+  docker rm -fv "$box" > /dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap cleanup EXIT
+docker ps -aq --filter name=ccp-restore-check- | xargs -r docker rm -fv > /dev/null 2>&1 || true
 
 if [ -n "${RESTORE_FILE:-}" ]; then
   key="$RESTORE_FILE"
@@ -49,7 +53,9 @@ fi
 # The image the backups are made with (pgtools), so pg_restore reads what pg_dump wrote.
 image="$(compose --profile tools config --images | grep -m 1 '^postgres:' || true)"
 [ -n "$image" ] || fail "no postgres image in the compose files"
-docker run -d --name "$box" --network none --memory 768m --cpus 1 \
+# As the image's postgres user, with no Linux powers (CLAUDE.md rule 9): the image allows --user.
+docker run -d --name "$box" --network none --memory 768m --cpus 1 --pids-limit 256 \
+  --user postgres --cap-drop ALL --security-opt no-new-privileges \
   -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=restore_check "$image" > /dev/null \
   || fail "the throwaway database did not start"
 # Over TCP: during its first start the image runs a temporary server on the socket only.

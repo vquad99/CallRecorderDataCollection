@@ -163,6 +163,32 @@ def test_a_package_from_anywhere_else_is_caught(
     assert any(p.startswith("uv.lock: git from") for p in problems)
 
 
+def test_npm_takes_the_packages_a_move_newly_needs_by_the_same_date(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D-207: npm writes the lock file from releases published by the cutoff only (--before):
+    otherwise a package that a moved one newly needs comes in at its newest release, of any age."""
+    front = tmp_path / "frontend"
+    front.mkdir()
+    (front / "package.json").write_text('{\n  "dependencies": {\n    "vite": "8.3.5"\n  }\n}\n')
+    lock = {"packages": {"": {}, "node_modules/vite": {"version": "8.3.5"}}}
+    (front / "package-lock.json").write_text(json.dumps(lock))
+    monkeypatch.setattr(wu, "FRONTEND", front)
+    ran: list[list[str]] = []
+
+    def run(cmd: list[str], cwd: Path) -> bool:
+        ran.append(cmd)
+        return True
+
+    monkeypatch.setattr(wu, "_run", run)
+    summary = wu.Summary(CUTOFF)
+    wu.update_npm(CUTOFF, lambda name: {"8.3.5": OLD - timedelta(days=30), "8.4.1": OLD}, summary)
+    [cmd] = ran
+    assert "--before=2026-12-07T00:00:00Z" in cmd
+    assert {"--package-lock-only", "--ignore-scripts"} <= set(cmd)
+    assert summary.moved == [("npm", "vite", "8.3.5", "8.4.1", OLD)]
+
+
 def test_the_summary_lists_what_moved_and_what_needs_a_person() -> None:
     summary = wu.Summary(CUTOFF)
     summary.moved.append(("npm", "vite", "8.3.5", "8.4.1", OLD))
