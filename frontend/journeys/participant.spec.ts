@@ -118,12 +118,13 @@ test("a participant answers the consent form on their personal page", async ({
       "GET",
       `/api/v1/tasks/${setup.taskId}`,
     );
-    // Assigned at once: a participant's page lists sessions from Assigned on.
+    // Assigned at once: a participant's page lists sessions from Assigned on. Chitra was added
+    // last, so her speaker ID is the higher: she is Speaker 2 (D-206).
     const task = await api<{ task_code: string }>(page, "POST", "/api/v1/tasks", {
       project_id: setup.projectId,
       recording_mode: "FACE_TO_FACE",
-      participant_a_id: chitra,
-      participant_b_id: first.participant_b.id,
+      participant_a_id: first.participant_b.id,
+      participant_b_id: chitra,
       moderator_id: first.moderator_id,
     });
     await visitor.reload();

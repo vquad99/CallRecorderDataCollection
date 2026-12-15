@@ -88,9 +88,11 @@ test("a moderator calls, confirms both people, closes the call and sends the rec
     await agree(admin, project.id, made.id);
     return made;
   };
+  // Added in this order so that each task's Speaker 1, the person called first, has the lower
+  // speaker ID (D-206): Asha, then Refused, each with Bina.
   const asha = await person("Asha", phone("123"));
-  const bina = await person("Bina", phone("456"));
   const refused = await person("Refused", phone("8888")); // the stand-in refuses this number
+  const bina = await person("Bina", phone("456"));
   const task = async (a: Participant) => {
     const t = await api<{ id: string; task_code: string }>(admin, "POST", "/api/v1/tasks", {
       project_id: project.id,
