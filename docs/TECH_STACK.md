@@ -40,7 +40,7 @@ filelock 4.3.3, used only by the `pip-audit` step).
 | UI library | react | 19.3.1 | package-lock.json |
 | UI rendering | react-dom | 19.3.1 | package-lock.json |
 | Routing | react-router | 8.5.3 | package-lock.json |
-| Build tool | vite | 8.3.5 | package-lock.json |
+| Build tool | vite | 8.3.8 | package-lock.json |
 | Language | typescript | 6.0.3 | package-lock.json |
 | Unit tests | vitest | 5.0.5 | package-lock.json |
 | Test DOM | jsdom | 30.1.3 | package-lock.json |
