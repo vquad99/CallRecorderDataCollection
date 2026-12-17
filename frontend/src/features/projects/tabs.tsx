@@ -277,7 +277,7 @@ export function TeamTab() {
               </tr>
             </thead>
             <tbody>
-              {members.state.data.map((m) => (
+              {members.state.data.map((m, _i, list) => (
                 <tr key={m.user_id}>
                   <td className="team-person">
                     <Person name={m.display_name} email={m.email} />
@@ -298,9 +298,21 @@ export function TeamTab() {
                             disabled={busy !== null}
                             onChange={(e) => {
                               const allowed = e.target.checked;
+                              // The tick shows at once and the list stays in place: it said No
+                              // until the server answered, then the whole list was read again
+                              // (owner, 2026-12-17). A refusal puts it back, with the reason.
+                              members.replace(
+                                list.map((x) =>
+                                  x.user_id === m.user_id ? { ...x, [right]: allowed } : x,
+                                ),
+                              );
                               void run(async () => {
-                                await api.changeMember(project.id, m.user_id, right, allowed);
-                                members.reload();
+                                try {
+                                  await api.changeMember(project.id, m.user_id, right, allowed);
+                                } catch (err) {
+                                  members.replace(list);
+                                  throw err;
+                                }
                                 return allowed
                                   ? `${m.display_name} may ${words}.`
                                   : `${m.display_name} may no longer ${words}.`;

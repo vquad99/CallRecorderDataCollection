@@ -873,13 +873,58 @@ describe("project detail", () => {
     await userEvent.click(tick);
     expect(await screen.findByText("Mona Moderator may add participants.")).toBeInTheDocument();
     expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ may_add_participants: true });
-    // The list is read again: the tick shows what the server now holds.
     expect(
-      await screen.findByRole("checkbox", {
-        name: "Let Mona Moderator add participants",
-        checked: true,
-      }),
+      screen.getByRole("checkbox", { name: "Let Mona Moderator add participants", checked: true }),
     ).toBeInTheDocument();
+  });
+
+  it("shows a moderator's new right at once, and puts it back if the server refuses", async () => {
+    // Owner, 2026-12-17: ticking Creates tasks still said No while the change was saved, and
+    // then the whole list was loaded again.
+    const mona = {
+      user_id: "m1",
+      email: "mona@example.org",
+      display_name: "Mona Moderator",
+      roles: ["MODERATOR"],
+      status: "ACTIVE",
+      added_at: "2026-11-09T00:00:00Z",
+      may_add_participants: false,
+      may_create_tasks: false,
+    };
+    let answer: (reply: [number, unknown]) => void = () => undefined;
+    const { calls } = fakeApi(
+      signedInAs([...MANAGER, "projects.members"], {
+        "GET /api/v1/projects/p1": () => [200, project],
+        "GET /api/v1/projects/p1/members": () => [200, [mona]],
+        "PATCH /api/v1/projects/p1/members/m1": () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      }),
+    );
+    renderAt("/projects/p1/team");
+    const members = await screen.findByRole("table", { name: "Members" });
+    const tick = within(members).getByRole("checkbox", { name: "Let Mona Moderator create tasks" });
+    const label = tick.closest("label");
+    expect(label).toHaveTextContent("No");
+
+    await userEvent.click(tick);
+    // While the server saves it: ticked and Yes, in the same list.
+    expect(tick).toBeChecked();
+    expect(label).toHaveTextContent("Yes");
+    expect(screen.getByRole("table", { name: "Members" })).toBe(members);
+    answer([204, null]);
+    expect(await screen.findByText("Mona Moderator may create tasks.")).toBeInTheDocument();
+    expect(tick).toBeChecked();
+    expect(calls.filter((c) => c.path === "/api/v1/projects/p1/members")).toHaveLength(1);
+
+    // A refusal puts the tick back and says why.
+    await userEvent.click(tick);
+    expect(tick).not.toBeChecked();
+    answer([422, { error: { code: "NOT_A_MODERATOR", message: "Not allowed", request_id: "t" } }]);
+    expect(await screen.findByText("Not allowed")).toBeInTheDocument();
+    expect(tick).toBeChecked();
+    expect(label).toHaveTextContent("Yes");
   });
 
   it("goes back to the project list with a note after creating a project", async () => {

@@ -332,7 +332,9 @@ The project's menu:
   **Adds participants**: tick a moderator to let them add participants of their own in this
   project. **Creates tasks**: tick a moderator to let them make tasks from their own people.
   Nobody is ticked at the start, so no moderator adds people or makes tasks until you allow
-  them. Unticking stops new additions or tasks; their people and tasks stay theirs.
+  them. Unticking stops new additions or tasks; their people and tasks stay theirs. A tick is
+  saved at once and shows **Yes** straight away; if it cannot be saved, it goes back and the
+  page says why.
 - **Participants**: the project's participants (section 5).
 - **Tasks**: every task of this project, with the same search, status and recording type filters
   as the Tasks page. **New task** here starts with this project already chosen.
