@@ -83,6 +83,8 @@ class PairingOut(BaseModel):
 
     conversations: int
     paired_with: list[uuid.UUID]
+    # Speaking time in the project, in seconds, where the project limits it (D-213); else null.
+    speaking_seconds: int | None = None
 
 
 class PaymentOut(BaseModel):
@@ -326,6 +328,9 @@ def list_participants(
             out.pairing = PairingOut(
                 conversations=counted.conversations.get(out.id, 0),
                 paired_with=counted.partners(out.id),
+                speaking_seconds=None
+                if counted.minutes is None
+                else counted.spoken_ms.get(out.id, 0) // 1000,
             )
     return ParticipantPage(
         items=shown,

@@ -94,6 +94,10 @@ class Project(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             name="max_conversations_range",
         ),
         CheckConstraint(
+            "max_speaking_minutes_per_speaker IS NULL OR max_speaking_minutes_per_speaker >= 1",
+            name="max_speaking_minutes_range",
+        ),
+        CheckConstraint(
             f"task_hold_hours IS NULL OR task_hold_hours BETWEEN 1 AND {MAX_TASK_HOLD_HOURS}",
             name="task_hold_hours_range",
         ),
@@ -196,6 +200,9 @@ class Project(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # Task rules (D-143, tasks/pairing.py): at most this many conversations per speaker in the
     # project (empty = no limit), and each pair of speakers only once.
     max_conversations_per_speaker: Mapped[int | None] = mapped_column(Integer, server_default="3")
+    # At most this many minutes of speaking time per speaker in the project (D-213): half the
+    # length of each of their counted tasks' current recording. Empty = no limit.
+    max_speaking_minutes_per_speaker: Mapped[int | None] = mapped_column(Integer)
     unique_pairs: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     # A new task's participant A (Speaker 1) has the lower speaker ID: 102 and 105 go as Speaker 1
     # 102 and Speaker 2 105 (D-206, tasks/pairing.check_order). Tasks made before stay as they are.

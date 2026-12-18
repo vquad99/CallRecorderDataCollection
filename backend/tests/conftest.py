@@ -266,6 +266,7 @@ def make_project(
     status: str = "ACTIVE",
     *,
     max_conversations_per_speaker: int | None = None,
+    max_speaking_minutes_per_speaker: int | None = None,
     unique_pairs: bool = False,
     device_fields: tuple[str, ...] = (),
     payment_details_required: bool = False,
@@ -295,6 +296,7 @@ def make_project(
         allows_telephony=True,
         allows_face_to_face=True,
         max_conversations_per_speaker=max_conversations_per_speaker,
+        max_speaking_minutes_per_speaker=max_speaking_minutes_per_speaker,
         unique_pairs=unique_pairs,
         device_fields=list(device_fields),
         payment_details_required=payment_details_required,
@@ -420,6 +422,75 @@ def set_status(db: Any, task_id: Any, status: str, held_from: str | None = None)
 
     db.execute(_update(Task).where(Task.id == task_id).values(status=status, held_from=held_from))
     db.commit()
+
+
+def recorded_task(
+    db: Any,
+    project_id: Any,
+    a_id: Any,
+    b_id: Any,
+    minutes: float,
+    status: str = "APPROVED",
+    mode: str = "FACE_TO_FACE",
+) -> Any:
+    """Test-only: a task of A and B in `status` with one finished recording `minutes` long (its
+    delivery file), as speaking time counts it (D-213). Returns the task's id."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy import select as _select
+
+    from app.modules.auth.models import User
+    from app.modules.recordings.models import AudioAsset, Recording
+    from app.modules.tasks.models import Task
+
+    by = db.scalars(_select(User.id).limit(1)).one()
+    task = Task(
+        task_code=f"T{9_000_000 + uuid.uuid4().int % 1_000_000}",
+        project_id=project_id,
+        recording_mode=mode,
+        status=status,
+        participant_a_id=a_id,
+        participant_b_id=b_id,
+    )
+    db.add(task)
+    db.flush()
+    rec = Recording(
+        task_id=task.id,
+        mode=mode,
+        state="READY",
+        created_by=by,
+        native_sample_rate=16000,
+        channel_count=1,
+        channel_handling="mono",
+        started_at=datetime.now(UTC),
+    )
+    db.add(rec)
+    db.flush()
+    ms = round(minutes * 60_000)
+    db.add(
+        AudioAsset(
+            recording_id=rec.id,
+            project_id=project_id,
+            kind="FTF_DERIVED_PCM" if mode == "FACE_TO_FACE" else "TELEPHONY_DERIVED_PCM",
+            version=1,
+            storage_key=f"test/{task.id}.wav",
+            file_extension="wav",
+            container="wav",
+            codec="pcm_s16le",
+            sample_format="int",
+            sample_rate=16000,
+            bit_depth=16,
+            channels=1,
+            duration_ms=ms,
+            size_bytes=ms * 32,
+            sha256=uuid.uuid4().hex * 2,
+            clip_count=0,
+            clip_pct=0.0,
+            silence_pct=0.0,
+        )
+    )
+    db.commit()
+    return task.id
 
 
 def drop_email(db: Any, participant_id: Any) -> None:

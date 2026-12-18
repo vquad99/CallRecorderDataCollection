@@ -29,6 +29,8 @@ export const PROJECT = {
   consent_text: "",
   sqc_percent: 10,
   max_conversations_per_speaker: 3,
+  // D-213: off here; tasks.test.tsx turns it on.
+  max_speaking_minutes_per_speaker: null,
   unique_pairs: true,
   // D-206: off here, so tests choose the speakers either way round and QC decides at once;
   // tasks.test.tsx and audioqc.test.tsx turn them on.

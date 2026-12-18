@@ -61,7 +61,7 @@ from app.modules.projects import targets
 from app.modules.projects.models import Project
 from app.modules.projects.service import get_manageable
 from app.modules.tasks.models import Task
-from app.modules.tasks.pairing import NOT_COUNTED
+from app.modules.tasks.pairing import NOT_COUNTED, spoken_ms
 
 NOT_STARTED = ("DRAFT", "ASSIGNED")
 IN_PROGRESS = ("IN_PROGRESS", "RECORDED", "ON_HOLD", "CONSENT_FIX")
@@ -124,6 +124,9 @@ class Speakers(BaseModel):
     registered: int
     limit: int | None
     at_limit: int | None
+    # Minutes of speaking time per speaker, and the registered speakers who have them (D-213).
+    time_limit: int | None = None
+    at_time_limit: int | None = None
 
 
 class Need(BaseModel):
@@ -712,6 +715,22 @@ def progress(db: Session, principal: Principal, project_id: uuid.UUID) -> Progre
         select(registered, at_limit_q, used_q, pairs_q)
     ).one()
     registered_n = int(registered_n or 0)
+    time_limit = project.max_speaking_minutes_per_speaker
+    at_time_limit = None
+    if time_limit is not None:
+        spoken = spoken_ms(db, project.id)
+        full = {pid for pid, ms in spoken.items() if ms >= time_limit * 60_000}
+        at_time_limit = (
+            len(
+                set(
+                    db.scalars(
+                        registered_ids.where(ParticipantProjectLink.participant_id.in_(full))
+                    )
+                )
+            )
+            if full
+            else 0
+        )
 
     one_mode = project.only_mode
     modes = None
@@ -781,6 +800,8 @@ def progress(db: Session, principal: Principal, project_id: uuid.UUID) -> Progre
             registered=registered_n,
             limit=limit,
             at_limit=None if at_limit is None else int(at_limit),
+            time_limit=time_limit,
+            at_time_limit=at_time_limit,
         ),
         age_bands=_age_share(people, list(project.target_age_bands), with_approved),
         gender=_gender_share(people, dict(project.target_gender), with_approved),
@@ -929,6 +950,14 @@ def _key_figures(p: Progress) -> SummaryTable:
         limit = _many(people.limit, "conversation")
         rows.append(
             {"label": f"Registered speakers at the limit of {limit}", "count": people.at_limit}
+        )
+    if people.time_limit is not None:
+        rows.append(
+            {
+                "label": "Registered speakers at the speaking-time limit of "
+                f"{_many(people.time_limit, 'minute')}",
+                "count": people.at_time_limit,
+            }
         )
     rows += [
         {"label": "Approved conversations not measured yet", "count": done.not_measured},

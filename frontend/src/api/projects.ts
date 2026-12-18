@@ -116,8 +116,13 @@ export interface ProjectRules {
   /** The speaker details a person needs before a task (names from lib/speakers SPEAKER_FIELDS);
    * all of them at the start. */
   required_speaker_details: string[];
-  /** At most this many conversations per speaker in the project; null = no limit (D-143). */
+  /** At most this many conversations per speaker in the project; null = no limit (D-143); none
+   * at the start since D-213. */
   max_conversations_per_speaker: number | null;
+  /** At most this many minutes of speaking time per speaker in the project: each conversation
+   * counts half its recording's length for each of its two speakers; null = no limit; 30 at the
+   * start (D-213, the client's rule). */
+  max_speaking_minutes_per_speaker: number | null;
   /** The same two speakers never share a second task (D-143). */
   unique_pairs: boolean;
   /** A new task's participant A (Speaker 1) has the lower speaker ID (D-206); on at the start
@@ -271,8 +276,13 @@ export const createProject = (body: ProjectSettings & Partial<ProjectRules> & { 
 export const updateProject = (id: string, body: ProjectFields & { expected_updated_at?: string }) =>
   apiRequest<Project>(base(id), {
     method: "PATCH",
-    // The server keeps a rule that is left out: "never" is sent as 0 (D-168).
-    body: { ...body, task_hold_hours: body.task_hold_hours ?? 0 },
+    // The server keeps a rule that is left out: "never" and "no limit" are sent as 0 (D-168,
+    // D-213).
+    body: {
+      ...body,
+      task_hold_hours: body.task_hold_hours ?? 0,
+      max_speaking_minutes_per_speaker: body.max_speaking_minutes_per_speaker ?? 0,
+    },
   });
 
 /** A value as text with every object's keys in order, so two copies compare equal whatever order

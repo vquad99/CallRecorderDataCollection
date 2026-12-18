@@ -130,6 +130,9 @@ export interface ProjectProgress {
     registered: number;
     limit: number | null;
     at_limit: number | null;
+    /** Minutes of speaking time per speaker, and the registered speakers at it (D-213). */
+    time_limit?: number | null;
+    at_time_limit?: number | null;
   };
   age_bands: Share;
   gender: Share;

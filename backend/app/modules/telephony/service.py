@@ -43,6 +43,7 @@ from app.modules.auth.models import User
 from app.modules.auth.security import FieldCipher
 from app.modules.participants import consent
 from app.modules.participants.models import Participant
+from app.modules.tasks import pairing
 from app.modules.tasks import service as tasks
 from app.modules.tasks.models import Task
 from app.modules.telephony.models import (
@@ -228,6 +229,7 @@ def start_call(
     if missing:
         raise tasks.consent_missing_error(missing)
     tasks.require_address_proof(db, task)
+    pairing.check_time(db, task)  # D-213
     a = db.get_one(Participant, task.participant_a_id)
     phone = _phone(cipher, a, "A")
     # A participant's phone is not rung over and over (refused and cancelled calls count too).

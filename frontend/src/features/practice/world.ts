@@ -203,7 +203,9 @@ export const PROJECT: Project = {
     "recording_district",
     "recording_pincode",
   ],
-  max_conversations_per_speaker: 3,
+  // The client's rules since 2026-12-18 (D-213): minutes of speaking time, not conversations.
+  max_conversations_per_speaker: null,
+  max_speaking_minutes_per_speaker: 30,
   unique_pairs: true,
   speakers_in_id_order: true,
   payment_details_required: false,
@@ -715,15 +717,27 @@ export class World {
     ];
   }
 
-  /** Conversations each person is part of, and with whom (the pairing the task form shows). */
-  pairing(person: Person): { conversations: number; paired_with: string[] } {
+  /** Conversations each person is part of, with whom, and their speaking time: half of each
+   * conversation's current recording (D-213; the pairing the task form shows). */
+  pairing(person: Person): {
+    conversations: number;
+    paired_with: string[];
+    speaking_seconds: number | null;
+  } {
     const mineTasks = [...this.tasks.values()].filter(
       (t) =>
         (t.a === person.id || t.b === person.id) && !["CANCELLED", "REJECTED"].includes(t.status),
     );
+    const spokenMs = mineTasks.reduce((sum, t) => {
+      const current = t.recordings.filter((r) => r.state === "READY").at(-1);
+      const file = current?.assets.find((a) => a.kind.endsWith("_DERIVED_PCM"));
+      return sum + (file?.duration_ms ?? 0);
+    }, 0);
     return {
       conversations: mineTasks.length,
       paired_with: mineTasks.map((t) => this.people.get(t.a === person.id ? t.b : t.a)?.code ?? ""),
+      speaking_seconds:
+        PROJECT.max_speaking_minutes_per_speaker === null ? null : Math.floor(spokenMs / 2000),
     };
   }
 

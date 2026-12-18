@@ -97,7 +97,9 @@ def test_a_new_project_starts_with_the_usual_rules_and_keeps_its_own(
     assert (new["speaker_min_age"], new["speaker_max_age"]) == (20, 60)
     assert new["required_speaker_details"] == list(speakers.FIELDS)
     assert (new["sqc_percent"], new["consent_mode"]) == (10, "ONLINE")
-    assert (new["max_conversations_per_speaker"], new["unique_pairs"]) == (3, True)
+    # D-213, the client's rule: 30 minutes of speaking time per speaker, no conversation limit.
+    assert (new["max_conversations_per_speaker"], new["unique_pairs"]) == (None, True)
+    assert new["max_speaking_minutes_per_speaker"] == 30
 
     pid = world["rules"].id
     changed = saved(
@@ -156,7 +158,8 @@ def test_a_new_project_may_have_no_limit_and_no_targets(world: dict[str, Any], d
     after = json.loads(entry.after_summary or "")
     assert {k: after[k] for k in nulls} == nulls
     usual = root.post("/api/v1/projects", json={"name": "Usual", **one_type}).json()
-    assert [usual[k] for k in nulls] == [3, 500, 600]
+    # No conversation limit since D-213 (the client counts minutes now: 30 per speaker).
+    assert [usual[k] for k in nulls] == [None, 500, 600]
 
 
 @pytest.mark.parametrize(

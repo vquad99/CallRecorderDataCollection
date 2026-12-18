@@ -71,6 +71,7 @@ const project = {
   consent_text: "",
   sqc_percent: 10,
   max_conversations_per_speaker: 3,
+  max_speaking_minutes_per_speaker: 30, // D-213
   unique_pairs: true,
   // D-206: the client's rules, as a new project starts.
   speakers_in_id_order: true,
@@ -170,6 +171,7 @@ describe("project detail", () => {
         consent_text: "",
         sqc_percent: 25,
         max_conversations_per_speaker: 3,
+        max_speaking_minutes_per_speaker: 30, // D-213
         unique_pairs: true,
         task_hold_hours: 0, // D-168: never (empty) goes as 0; the server keeps a rule left out
         consent_mode: "ONLINE",
@@ -192,6 +194,33 @@ describe("project detail", () => {
         expected_updated_at: "2026-11-20T10:00:00Z",
       }),
     );
+  });
+
+  it("sets the speaking time per speaker; empty is sent as 0, no limit (D-213)", async () => {
+    const { calls } = fakeApi(
+      signedInAs(["projects.view", "projects.manage"], projectApi(project)),
+    );
+    renderAt("/projects/p1/rules/speakers");
+    const minutes = await screen.findByRole("spinbutton", {
+      name: "Speaking time per speaker (minutes, at most)",
+    });
+    expect(minutes).toHaveValue(30);
+    expect(minutes).toHaveAccessibleDescription(
+      "Each conversation counts half its recording's length for each of its two speakers: 10, " +
+        "20 and 30 minutes with three others make 30. Someone who has it gets no new task, and " +
+        "their tasks are not recorded. Cancelled and rejected tasks do not count. Leave empty " +
+        "for no limit.",
+    );
+    await userEvent.clear(minutes);
+    await userEvent.type(minutes, "45");
+    await userEvent.click(screen.getByRole("button", { name: "Save rules" }));
+    expect(await screen.findByText("Rules saved.")).toBeInTheDocument();
+    const patches = () => calls.filter((c) => c.method === "PATCH");
+    expect(patches()[0]?.body).toMatchObject({ max_speaking_minutes_per_speaker: 45 });
+    await userEvent.clear(minutes);
+    await userEvent.click(screen.getByRole("button", { name: "Save rules" }));
+    await waitFor(() => expect(patches()).toHaveLength(2));
+    expect(patches()[1]?.body).toMatchObject({ max_speaking_minutes_per_speaker: 0 });
   });
 
   it("loads the rules one section at a time and saves each with the rest as it is (D-145, D-150)", async () => {

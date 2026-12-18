@@ -33,8 +33,13 @@ export interface Participant extends Partial<SpeakerDetails> {
   /** Every speaker detail is given: a task needs it (D-143). */
   speaker_details_complete?: boolean;
   /** In the list, for people who make tasks: conversations that count toward the project's
-   * per-speaker limit, and who they are already paired with (D-143). */
-  pairing?: { conversations: number; paired_with: string[] } | null;
+   * per-speaker limit, and who they are already paired with (D-143); their speaking time in
+   * seconds where the project limits it, else null (D-213). */
+  pairing?: {
+    conversations: number;
+    paired_with: string[];
+    speaking_seconds?: number | null;
+  } | null;
   display_label: string | null;
   /** The number, or a masked one ("••••••3210") for people who may not see it in full. */
   phone: string | null;

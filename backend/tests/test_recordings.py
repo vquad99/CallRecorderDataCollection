@@ -32,6 +32,7 @@ from tests.conftest import (
     make_participant,
     make_project,
     make_user,
+    recorded_task,
 )
 
 pytestmark = pytest.mark.db
@@ -379,6 +380,27 @@ def test_discard_removes_uploaded_chunks(world: dict[str, Any], s3: Any) -> None
         == "DISCARDED"
     )
     assert s3.list_objects_v2(Bucket=BUCKET).get("KeyCount", 0) == 0
+
+
+def test_no_recording_for_a_speaker_with_the_most_speaking_time(world: dict[str, Any]) -> None:
+    """D-213: the task was made before; its recording is refused once a speaker has the project's
+    most speaking time in other conversations."""
+    db = world["db"]
+    project = world["project"]
+    task = db.get(Task, uuid.UUID(world["task"]["id"]))
+    project.max_speaking_minutes_per_speaker = 30
+    db.commit()
+    recorded_task(db, project.id, task.participant_a_id, task.participant_b_id, 60)
+    refused = world["mod"].post(f"/api/v1/tasks/{task.id}/recordings", json=START)
+    assert refused.status_code == 409, refused.text
+    error = refused.json()["error"]
+    assert error["code"] == "SPEAKER_TIME_REACHED"
+    assert error["message"].endswith(
+        "This task cannot be recorded: cancel it, or pair someone else."
+    )
+    project.max_speaking_minutes_per_speaker = 31
+    db.commit()
+    assert world["mod"].post(f"/api/v1/tasks/{task.id}/recordings", json=START).status_code == 201
 
 
 def test_who_may_record(world: dict[str, Any]) -> None:

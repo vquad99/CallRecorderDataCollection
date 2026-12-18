@@ -184,6 +184,7 @@ class ProjectDetail(ProjectSummary):
     sqc_percent: int
     qc_takes_recording_length: bool
     max_conversations_per_speaker: int | None
+    max_speaking_minutes_per_speaker: int | None
     unique_pairs: bool
     speakers_in_id_order: bool
     task_hold_hours: int | None
@@ -238,6 +239,7 @@ def detail(p: Project) -> ProjectDetail:
         sqc_percent=p.sqc_percent,
         qc_takes_recording_length=p.qc_takes_recording_length,
         max_conversations_per_speaker=p.max_conversations_per_speaker,
+        max_speaking_minutes_per_speaker=p.max_speaking_minutes_per_speaker,
         unique_pairs=p.unique_pairs,
         speakers_in_id_order=p.speakers_in_id_order,
         task_hold_hours=p.task_hold_hours,
@@ -322,8 +324,12 @@ class ProjectBody(BaseModel):
     # The share of QC passes (0 to 100) picked at random for the SQC check (D-178). Left out: a
     # new project gets 10, and a change keeps the project's own.
     sqc_percent: int | None = Field(default=None, ge=0, le=100)
-    # Task rules (D-143): null = no limit on conversations per speaker.
-    max_conversations_per_speaker: int | None = Field(default=3, ge=1, le=1000)
+    # Task rules (D-143): null = no limit on conversations per speaker (none for a new project
+    # since D-213: the client counts minutes now).
+    max_conversations_per_speaker: int | None = Field(default=None, ge=1, le=1000)
+    # Minutes of speaking time per speaker (D-213): 0 = no limit, stored as empty. Left out: a new
+    # project gets 30, and a change keeps the project's own.
+    max_speaking_minutes_per_speaker: int | None = Field(default=None, ge=0, le=6000)
     unique_pairs: bool = True
     # A new task's participant A (Speaker 1) has the lower speaker ID (D-206). Left out: a new
     # project asks it, and a change keeps the project's own.

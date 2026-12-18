@@ -44,8 +44,8 @@ from app.modules.recordings.models import (
     Recording,
     RecordingChunk,
 )
+from app.modules.tasks import pairing, workflow
 from app.modules.tasks import service as tasks
-from app.modules.tasks import workflow
 from app.modules.tasks.models import Task, TaskStatusHistory
 
 logger = logging.getLogger("app.recordings")
@@ -99,6 +99,7 @@ def start(
         )
     tasks.require_consent(db, task)
     tasks.require_address_proof(db, task)
+    pairing.check_time(db, task)  # D-213
     open_one = open_recording(db, task.id)
     if open_one is not None:
         raise _recording_open(open_one.id)

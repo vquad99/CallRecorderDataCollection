@@ -767,6 +767,66 @@ describe("new task: the project's pairing rules (D-143)", () => {
     expect(posted[0]?.body).toMatchObject({ recording_mode: "FACE_TO_FACE" });
   });
 
+  it("greys out who has the project's speaking time already (D-213)", async () => {
+    const proj = {
+      id: "p1",
+      code: "PRJ0001",
+      name: "Konkani",
+      status: "ACTIVE",
+      allows_telephony: false,
+      allows_face_to_face: true,
+      languages: [],
+      max_conversations_per_speaker: null,
+      max_speaking_minutes_per_speaker: 30,
+      unique_pairs: false,
+      speaker_min_age: 20,
+      speaker_max_age: 60,
+      required_speaker_details: ["age", "gender"],
+    };
+    const person = (code: string, seconds: number) => ({
+      id: code,
+      participant_code: code,
+      display_label: `Name ${code}`,
+      has_phone: true,
+      consent_status: "GIVEN",
+      speaker_details_complete: true,
+      age: 30,
+      pairing: { conversations: 3, paired_with: [], speaking_seconds: seconds },
+    });
+    // The client's example: 10, 20 and 30 minutes with three others make 30 for P000001.
+    const people = [person("P000001", 1800), person("P000002", 1799), person("P000003", 0)];
+    fakeApi(
+      signedInAs(["tasks.view", "tasks.assign", "projects.view"], {
+        "GET /api/v1/projects": () => [200, { items: [proj], total: 1, page: 1, page_size: 100 }],
+        "GET /api/v1/projects/p1": () => [200, proj],
+        "GET /api/v1/projects/p1/participants": () => [
+          200,
+          { items: people, total: people.length, page: 1, page_size: 100 },
+        ],
+        "GET /api/v1/projects/p1/members": () => [200, []],
+      }),
+    );
+    renderAt("/tasks/new");
+    await userEvent.selectOptions(await screen.findByLabelText("Project (active projects)"), "p1");
+    await screen.findByText("(the project's type)");
+    const options = within(screen.getByLabelText("Participant A"))
+      .getAllByRole("option")
+      .slice(1)
+      .map((o) => [o.textContent, (o as HTMLOptionElement).disabled]);
+    expect(options).toEqual([
+      ["P000001 Name P000001 – 30:00 spoken already", true],
+      ["P000002 Name P000002", false],
+      ["P000003 Name P000003", false],
+    ]);
+    expect(
+      screen.getByText(
+        "Greyed-out people cannot be chosen now; the reason is after their name. A task needs " +
+          "the speaker details the project asks for, speakers aged 20 to 60, at most 30 minutes " +
+          "of speaking time per speaker.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("clears B when the new A has already been paired with them", async () => {
     const proj = {
       id: "p1",

@@ -218,6 +218,8 @@ def test_the_progress_tab_adds_up(world: dict[str, Any]) -> None:
         "registered": 6,
         "limit": 2,
         "at_limit": 4,  # A (T1, T3), B (T1, T4), C (T2, T5), F (T4, T5); rejected and cancelled
+        "time_limit": None,  # no speaking-time limit in this project (D-213)
+        "at_time_limit": None,
     }
 
     # Shares of the 5 speakers: label -> (count, percent, target percent, variance).

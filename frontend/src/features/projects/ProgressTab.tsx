@@ -605,11 +605,7 @@ function Body({ data, asOf }: { data: ProjectProgress; asOf: string }) {
         <Figure
           label="Registered"
           value={String(people.registered)}
-          note={
-            people.limit === null || people.at_limit === null
-              ? "in the project; no limit per speaker"
-              : `in the project; ${people.at_limit} at the limit of ${count(people.limit, "conversation")}`
-          }
+          note={registeredNote(people)}
         />
         <Figure
           label="Effective speech"
@@ -704,6 +700,22 @@ function Body({ data, asOf }: { data: ProjectProgress; asOf: string }) {
       </details>
     </div>
   );
+}
+
+/** The Registered figure's note: how many reached the project's limits per speaker, of
+ * conversations (D-143) and of speaking time (D-213). */
+function registeredNote(people: ProjectProgress["speakers"]): string {
+  const reached = [
+    people.limit === null || people.at_limit === null
+      ? ""
+      : `${people.at_limit} at the limit of ${count(people.limit, "conversation")}`,
+    people.time_limit == null || people.at_time_limit == null
+      ? ""
+      : `${people.at_time_limit} at the speaking-time limit of ${count(people.time_limit, "minute")}`,
+  ].filter(Boolean);
+  return reached.length
+    ? `in the project; ${reached.join("; ")}`
+    : "in the project; no limit per speaker";
 }
 
 export function ProgressTab() {

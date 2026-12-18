@@ -61,6 +61,18 @@ describe("the Progress tab", () => {
     expect(await screen.findByRole("region", { name: "Still needed" })).toBeInTheDocument();
   });
 
+  it("says how many speakers have the speaking-time limit (D-213)", async () => {
+    progress({
+      ...PROGRESS,
+      speakers: { ...PROGRESS.speakers, time_limit: 30, at_time_limit: 3 },
+    });
+    renderAt("/projects/p1/progress");
+    await screen.findByRole("region", { name: "Completed" });
+    expect(figure("Registered")).toHaveTextContent(
+      "in the project; 4 at the limit of 2 conversations; 3 at the speaking-time limit of 30 minutes",
+    );
+  });
+
   it("shows no Progress tab to others and answers No access at its address", async () => {
     progress(PROGRESS, ["projects.view"]);
     renderAt("/projects/p1/progress");

@@ -65,6 +65,8 @@ DEFAULT_AUDIO = {
     "FACE_TO_FACE": {"sample_rate": 16000, "bit_depth": 16, "channels": 1},
 }
 DEFAULT_MAX_SILENCE_PCT = Decimal("25")
+# A new project's speaking time per speaker, in minutes (the client, 2026-12-18, D-213).
+DEFAULT_SPEAKING_MINUTES = 30
 # No clipping (owner, D-185): one clipped sample fails the automatic check; an admin may set
 # another limit on the project's Audio rules page.
 DEFAULT_MAX_CLIPPING_PCT = Decimal("0")
@@ -177,7 +179,10 @@ class ProjectInput:
     sqc_percent: int | None = None
     # Task rules (D-143): at most this many conversations per speaker (None = no limit), and
     # each pair of speakers only once. They apply to tasks made from now on.
-    max_conversations_per_speaker: int | None = 3
+    max_conversations_per_speaker: int | None = None
+    # At most this many minutes of speaking time per speaker (D-213, tasks/pairing.py): 0 = no
+    # limit; None makes a new project DEFAULT_SPEAKING_MINUTES and keeps a project's own.
+    max_speaking_minutes_per_speaker: int | None = None
     unique_pairs: bool = True
     # A new task's participant A (Speaker 1) has the lower speaker ID (D-206, tasks/pairing.py).
     # None makes a new project ask it and keeps a project's own; tasks made before stay.
@@ -270,6 +275,8 @@ _KEPT_WHEN_LEFT_OUT: dict[str, Callable[[Any], object]] = {
     "consent_mode": _one_of(CONSENT_MODES),
     # 0 is "never", stored as empty (D-168).
     "task_hold_hours": lambda hours: hours or None,
+    # 0 is "no limit", stored as empty (D-213).
+    "max_speaking_minutes_per_speaker": lambda minutes: minutes or None,
     "payment_details_required": bool,
     "moderator_participants_need_approval": bool,
     "speakers_in_id_order": bool,
@@ -397,6 +404,7 @@ def _snapshot(p: Project) -> dict[str, object]:
         "consent_text": p.consent_text,
         "sqc_percent": p.sqc_percent,
         "max_conversations_per_speaker": p.max_conversations_per_speaker,
+        "max_speaking_minutes_per_speaker": p.max_speaking_minutes_per_speaker,
         "unique_pairs": p.unique_pairs,
         "speakers_in_id_order": p.speakers_in_id_order,
         "qc_takes_recording_length": p.qc_takes_recording_length,
@@ -491,6 +499,8 @@ def create_project(
         # recording's length. A project's admins may untick either on the Rules tab.
         "speakers_in_id_order": True,
         "qc_takes_recording_length": True,
+        # D-213, the client's rule: at most 30 minutes of speaking time per speaker.
+        "max_speaking_minutes_per_speaker": DEFAULT_SPEAKING_MINUTES,
         "consent_form_pages": DEFAULT_CONSENT_FORM_PAGES,
         "address_proof_pages": DEFAULT_ADDRESS_PROOF_PAGES,
         "address_proof_pages_required": DEFAULT_ADDRESS_PROOF_PAGES_REQUIRED,

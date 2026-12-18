@@ -380,7 +380,14 @@ browser tab asks too.
     their age is changed in it, and when a task is made. Someone already in the project keeps
     their age; if it is outside, they cannot be put on a task here.
   - **Conversations per speaker (at most)**: how many tasks one person may be on in this project.
-    It starts at 3. Leave it empty for no limit. Cancelled and rejected tasks do not count.
+    Empty (no limit) at the start. Cancelled and rejected tasks do not count.
+  - **Speaking time per speaker (minutes, at most)**: 30 at the start. Each conversation counts
+    half its recording's length for each of its two speakers: someone who talked 10, 20 and 30
+    minutes with three others has 30 minutes. Someone who has it gets no new task, and a task of
+    theirs made before is not recorded (**Start recording** and **Start call** say so: cancel the
+    task, or pair someone else). Cancelled and rejected tasks do not count. Leave it empty for no
+    limit. The number of speakers the project needs (for example 260) is **Speakers** under
+    **Targets**.
   - **Each pair of speakers only once**: ticked at the start. Two people who already share a task
     cannot be put on another one together. Untick it to allow it.
   - **Speaker 1 has the lower speaker ID**: ticked at the start. A new task needs **Participant A**
@@ -546,7 +553,8 @@ The page is plain tables under headings, from the top:
   length, as the project's **Completed minutes count** says, against **Hours completed**),
   **Approved conversations** (against the target), **Speakers** (people with at least one
   approved conversation, against the target), **Registered** (people in the project, and how many
-  reached the **Conversations per speaker** limit) and **Effective speech** (how much of the
+  reached the **Conversations per speaker** limit or the **Speaking time per speaker** limit) and
+  **Effective speech** (how much of the
   recorded audio is speech).
 - **Still needed**: what kind of participants to recruit, and how many conversations to make, to
   reach the targets. A sentence first, for example "To reach the targets: 495 more speakers and
@@ -877,6 +885,9 @@ greyed out in the list, with the reason after their name:
 - **outside the ages 20 to 60**: their age is outside the project's speaker ages.
 - **3 conversations already**: they reached **Conversations per speaker (at most)**. Cancelled and
   rejected tasks do not count.
+- **30:00 spoken already**: they have the project's **Speaking time per speaker** (each
+  conversation counts half its recording's length for each speaker). Cancelled and rejected tasks
+  do not count.
 - **already paired with the chosen A** (in the **Participant B** list): these two already share a
   task and the project has **Each pair of speakers only once**. Choosing another A clears a B who
   cannot be paired with them.

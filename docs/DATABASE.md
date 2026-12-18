@@ -217,6 +217,9 @@ The native district is the existing `district`. State names are checked by the a
 `projects.max_conversations_per_speaker` (integer, default 3, null = no limit, check at least 1)
 and `projects.unique_pairs` (boolean, default true): the task rules in `tasks/pairing.py`. Nothing
 new is stored per task; the counts come from the tasks that are not CANCELLED or REJECTED.
+`projects.max_speaking_minutes_per_speaker` (integer, null = no limit, check at least 1; migration
+0053, D-213; the application gives a new project 30): speaking time is computed from the current
+recordings' final files, half each, nothing stored.
 
 ## Consent by upload and participant documents (migration 0034, D-144)
 

@@ -167,8 +167,9 @@ def set_rules(world: dict[str, Any], **rules: Any) -> Any:
 
 
 def test_the_project_options(world: dict[str, Any], db: Any) -> None:
-    """New projects start with 3 conversations per speaker and each pair once; the options are
-    saved, audited with the project, and an empty limit means no limit."""
+    """New projects start with no limit on conversations per speaker (D-213: the client counts
+    minutes now) and each pair once; the options are saved, audited with the project, and an
+    empty limit means no limit."""
     from app.modules.audit.models import AuditLog
 
     root = world["root"]
@@ -176,7 +177,7 @@ def test_the_project_options(world: dict[str, Any], db: Any) -> None:
         "/api/v1/projects",
         json={"name": "New", "allows_telephony": False, "allows_face_to_face": True},
     ).json()
-    assert (new["max_conversations_per_speaker"], new["unique_pairs"]) == (3, True)
+    assert (new["max_conversations_per_speaker"], new["unique_pairs"]) == (None, True)
     saved = set_rules(world, max_conversations_per_speaker=5, unique_pairs=False)
     assert (saved["max_conversations_per_speaker"], saved["unique_pairs"]) == (5, False)
     assert (
@@ -262,12 +263,22 @@ def test_the_list_tells_the_task_form_who_can_be_paired(world: dict[str, Any]) -
         p["display_label"]: p
         for p in world["pa"].get(f"/api/v1/projects/{pid}/participants").json()["items"]
     }
+    # No speaking-time limit in this project, so no speaking time (D-213).
     assert listed["A"]["pairing"] == {
         "conversations": 2,
         "paired_with": sorted([world["B"]["id"], world["C"]["id"]]),
+        "speaking_seconds": None,
     }
-    assert listed["B"]["pairing"] == {"conversations": 1, "paired_with": [world["A"]["id"]]}
-    assert listed["D"]["pairing"] == {"conversations": 0, "paired_with": []}
+    assert listed["B"]["pairing"] == {
+        "conversations": 1,
+        "paired_with": [world["A"]["id"]],
+        "speaking_seconds": None,
+    }
+    assert listed["D"]["pairing"] == {
+        "conversations": 0,
+        "paired_with": [],
+        "speaking_seconds": None,
+    }
     assert (listed["X"]["speaker_details_complete"], listed["A"]["speaker_details_complete"]) == (
         False,
         True,

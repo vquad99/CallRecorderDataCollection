@@ -388,6 +388,23 @@ function SpeakerRules({ draft, change }: SectionProps) {
             })
           }
         />
+        {/* D-213, the client's rule: 30 minutes at the start. */}
+        <TextField
+          label="Speaking time per speaker (minutes, at most)"
+          type="number"
+          min={1}
+          max={6000}
+          step={1}
+          hint="Each conversation counts half its recording's length for each of its two speakers: 10, 20 and 30 minutes with three others make 30. Someone who has it gets no new task, and their tasks are not recorded. Cancelled and rejected tasks do not count. Leave empty for no limit."
+          value={draft.max_speaking_minutes_per_speaker ?? ""}
+          onChange={(e) =>
+            change({
+              max_speaking_minutes_per_speaker: e.target.value
+                ? Math.min(6000, Math.max(1, Math.trunc(Number(e.target.value))))
+                : null,
+            })
+          }
+        />
       </div>
       <Tick
         label="Each pair of speakers only once"
@@ -1410,6 +1427,7 @@ const SECTIONS: Record<string, SectionEntry> = {
       "speaker_max_age",
       "required_speaker_details",
       "max_conversations_per_speaker",
+      "max_speaking_minutes_per_speaker",
       "unique_pairs",
       "speakers_in_id_order",
       "task_hold_hours",

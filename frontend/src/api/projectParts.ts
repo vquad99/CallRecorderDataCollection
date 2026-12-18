@@ -42,6 +42,7 @@ export const projectRules = (p: Project): ProjectRules => ({
   speaker_max_age: p.speaker_max_age,
   required_speaker_details: p.required_speaker_details,
   max_conversations_per_speaker: p.max_conversations_per_speaker,
+  max_speaking_minutes_per_speaker: p.max_speaking_minutes_per_speaker,
   unique_pairs: p.unique_pairs,
   speakers_in_id_order: p.speakers_in_id_order,
   payment_details_required: p.payment_details_required,

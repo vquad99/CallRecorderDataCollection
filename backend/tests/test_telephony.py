@@ -58,6 +58,7 @@ from tests.conftest import (
     make_participant,
     make_project,
     make_user,
+    recorded_task,
 )
 
 pytestmark = pytest.mark.db
@@ -271,6 +272,23 @@ def world(
             }
         for c in clients:
             c.close()
+
+
+def test_no_call_for_a_speaker_with_the_most_speaking_time(world: dict[str, Any]) -> None:
+    """D-213: nobody is rung for a task whose speaker already has the project's most speaking
+    time in other conversations."""
+    give_seat(world)
+    tid = world["new_task"]()
+    db = world["db"]
+    project = db.get(Project, uuid.UUID(world["project_id"]))
+    project.max_speaking_minutes_per_speaker = 30
+    db.commit()
+    a, b = uuid.UUID(world["a"]["id"]), uuid.UUID(world["b"]["id"])
+    recorded_task(db, project.id, a, b, 61, mode="TELEPHONY")
+    refused = world["mod"].post(f"/api/v1/tasks/{tid}/calls")
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["error"]["code"] == "SPEAKER_TIME_REACHED"
+    assert world["provider"].dials == []  # nobody was rung
 
 
 def give_seat(w: dict[str, Any]) -> None:

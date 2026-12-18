@@ -29,6 +29,7 @@ import { useAction } from "../../hooks/useAction";
 import { useDebounced } from "../../hooks/useDebounced";
 import { useResource } from "../../hooks/useResource";
 import { DataTable } from "../../components/DataTable";
+import { clock } from "../../lib/format";
 import { consentCounts, MODE_LABELS, PRIORITY_LABELS } from "../../lib/labels";
 import { speakerId } from "../projects/delivery";
 import { onlyMode } from "../projects/recordingType";
@@ -265,6 +266,8 @@ export function TaskCreatePage() {
   // chosen first; B's list also leaves out who already had a conversation with that A. The server
   // checks again when the task is made.
   const limit = detail?.max_conversations_per_speaker ?? null;
+  // D-213: minutes of speaking time per speaker (half of each conversation's recording).
+  const minutes = detail?.max_speaking_minutes_per_speaker ?? null;
   // The project's speaker ages (D-145), for people whose age this user sees.
   const ages = detail ? { min: detail.speaker_min_age, max: detail.speaker_max_age } : null;
   // A phone call needs both numbers (the server refuses it otherwise); face to face, nobody asks.
@@ -279,6 +282,8 @@ export function TaskCreatePage() {
       return `outside the ages ${ages.min} to ${ages.max}`;
     if (limit !== null && used >= limit)
       return `${used} ${used === 1 ? "conversation" : "conversations"} already`;
+    const spoken = p.pairing?.speaking_seconds ?? 0;
+    if (minutes !== null && spoken >= minutes * 60) return `${clock(spoken)} spoken already`;
     if (detail?.unique_pairs && chosenA && p.pairing?.paired_with.includes(chosenA))
       return "already paired with the chosen A";
     return "";
@@ -491,6 +496,9 @@ export function TaskCreatePage() {
                 {phoneCalls ? ", a phone number for each speaker" : ""}
                 {ages ? `, speakers aged ${ages.min} to ${ages.max}` : ""}
                 {limit === null ? "" : `, at most ${limit} conversations per speaker`}
+                {minutes === null
+                  ? ""
+                  : `, at most ${minutes} minutes of speaking time per speaker`}
                 {detail?.unique_pairs ? ", and each pair of speakers only once" : ""}.
               </p>
             ) : null}
