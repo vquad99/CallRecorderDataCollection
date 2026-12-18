@@ -2,7 +2,8 @@
 // and saves them together; "Same as last time" fills a person's last details only when clicked;
 // from QC on they are read only; only the details the project asks are shown, none when it asks
 // none; Send to QC waits for them and goes once they are saved. D-152: one matrix, a row per
-// detail and a column per speaker.
+// detail and a column per speaker. D-211: face to face, one device records both, so B's column
+// shows A's details, read only; a phone call keeps boxes for each.
 // Requirements: TASK-002, TASK-004, FTF-014, PROJ-011
 import { readFileSync } from "node:fs";
 
@@ -31,6 +32,8 @@ const SAMSUNG = {
   wired_earphones: true,
   loudspeaker_on: false,
 };
+// A phone call: each speaker on their own phone, so a column of boxes for each (D-211).
+const CALL = { ...DEVICE_DETAILS, call_type: "Telephonic" };
 const [PARTY_A, PARTY_B] = DEVICE_DETAILS.participants as [
   (typeof DEVICE_DETAILS.participants)[number],
   (typeof DEVICE_DETAILS.participants)[number],
@@ -65,83 +68,148 @@ const answer = (side: "A" | "B", question: string, said: "Yes" | "No") =>
 const stillToFill = () => screen.getByRole("row", { name: /^Still to fill/ });
 
 describe("device details on the task page (D-147)", () => {
-  it("fills both speakers' details and saves them together", { timeout: 15000 }, async () => {
-    let task = { ...TASK, status: "IN_PROGRESS", device_details_missing: ["P000001", "P000002"] };
-    const api = open(task, {
-      "GET /api/v1/tasks/t1": () => [200, task],
-      "PUT /api/v1/tasks/t1/device-details": (body) => {
-        task = { ...task, device_details_missing: [] };
-        const sent = (body as { participants: Record<string, unknown>[] }).participants;
-        return [
-          200,
-          {
-            ...DEVICE_DETAILS,
-            complete: true,
-            participants: DEVICE_DETAILS.participants.map((p, i) => ({
-              ...p,
-              details: { ...sent[i], side: undefined },
-              missing: [],
-              filled_by: "Mona Moderator",
-              filled_at: "2026-11-22T10:00:00Z",
-            })),
-          },
-        ];
-      },
-    });
-    const card = await screen.findByRole("region", { name: "Device details" });
-    expect(await within(card).findByText(/Call type: Face-to-face/)).toBeInTheDocument();
-    // Each speaker's column by code and, for people who may see it, name.
-    expect(
-      within(card).getByRole("columnheader", { name: "Participant A P000001 Asha" }),
-    ).toBeInTheDocument();
-    // What is still to fill, under each column.
-    expect(stillToFill()).toHaveTextContent("Still to fill5 details5 details");
-    expect(stillToFill().children[1]).toHaveAttribute(
-      "title",
-      "Device make, Device model, Bluetooth earphones used, Wired earphones used, Loudspeaker on",
-    );
-    const save = within(card).getByRole("button", { name: "Save device details" });
-    expect(save).toBeDisabled(); // nothing changed yet
-    // D-158: the one Save sits on the section's title bar, above the matrix it saves.
-    const matrix = within(card).getByRole("table", { name: "Device details of both speakers" });
-    expect(save.compareDocumentPosition(matrix) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
-    await userEvent.type(box("A", "Device make"), "Samsung");
-    await userEvent.type(box("A", "Device model"), "Galaxy A14");
-    await answer("A", "Bluetooth earphones used", "No");
-    await answer("A", "Wired earphones used", "Yes");
-    await answer("A", "Loudspeaker on", "No");
-    expect(stillToFill()).toHaveTextContent("Still to fillNothing5 details");
-    await userEvent.type(box("B", "Device make"), "Nokia");
-    await userEvent.type(box("B", "Device model"), "105");
-    await answer("B", "Bluetooth earphones used", "No");
-    await answer("B", "Wired earphones used", "No");
-    await answer("B", "Loudspeaker on", "No");
-    await userEvent.click(save);
-
-    expect(await within(card).findByText("Device details saved.")).toBeInTheDocument();
-    const puts = api.calls.filter((c) => c.method === "PUT");
-    expect(puts).toHaveLength(1);
-    expect(puts[0]?.body).toEqual({
-      participants: [
-        { side: "A", ...SAMSUNG },
-        {
-          side: "B",
-          device_make: "Nokia",
-          device_model: "105",
-          bluetooth_earphones: false,
-          wired_earphones: false,
-          loudspeaker_on: false,
+  it(
+    "fills both speakers' details of a phone call and saves them together",
+    { timeout: 15000 },
+    async () => {
+      let task = { ...TASK, status: "IN_PROGRESS", device_details_missing: ["P000001", "P000002"] };
+      const api = open(task, {
+        "GET /api/v1/tasks/t1": () => [200, task],
+        "GET /api/v1/tasks/t1/device-details": () => [200, CALL],
+        "PUT /api/v1/tasks/t1/device-details": (body) => {
+          task = { ...task, device_details_missing: [] };
+          const sent = (body as { participants: Record<string, unknown>[] }).participants;
+          return [
+            200,
+            {
+              ...CALL,
+              complete: true,
+              participants: DEVICE_DETAILS.participants.map((p, i) => ({
+                ...p,
+                details: { ...sent[i], side: undefined },
+                missing: [],
+                filled_by: "Mona Moderator",
+                filled_at: "2026-11-22T10:00:00Z",
+              })),
+            },
+          ];
         },
-      ],
-    });
-    // The task is loaded again, so its Send to QC follows what is still missing.
-    await waitFor(() =>
+      });
+      const card = await screen.findByRole("region", { name: "Device details" });
+      expect(await within(card).findByText(/Call type: Telephonic/)).toBeInTheDocument();
+      // Each speaker's column by code and, for people who may see it, name.
       expect(
-        api.calls.filter((c) => c.method === "GET" && c.path === "/api/v1/tasks/t1"),
-      ).toHaveLength(2),
-    );
-  });
+        within(card).getByRole("columnheader", { name: "Participant A P000001 Asha" }),
+      ).toBeInTheDocument();
+      // What is still to fill, under each column.
+      expect(stillToFill()).toHaveTextContent("Still to fill5 details5 details");
+      expect(stillToFill().children[1]).toHaveAttribute(
+        "title",
+        "Device make, Device model, Bluetooth earphones used, Wired earphones used, Loudspeaker on",
+      );
+      const save = within(card).getByRole("button", { name: "Save device details" });
+      expect(save).toBeDisabled(); // nothing changed yet
+      // D-158: the one Save sits on the section's title bar, above the matrix it saves.
+      const matrix = within(card).getByRole("table", { name: "Device details of both speakers" });
+      expect(save.compareDocumentPosition(matrix) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+      await userEvent.type(box("A", "Device make"), "Samsung");
+      await userEvent.type(box("A", "Device model"), "Galaxy A14");
+      await answer("A", "Bluetooth earphones used", "No");
+      await answer("A", "Wired earphones used", "Yes");
+      await answer("A", "Loudspeaker on", "No");
+      expect(stillToFill()).toHaveTextContent("Still to fillNothing5 details");
+      await userEvent.type(box("B", "Device make"), "Nokia");
+      await userEvent.type(box("B", "Device model"), "105");
+      await answer("B", "Bluetooth earphones used", "No");
+      await answer("B", "Wired earphones used", "No");
+      await answer("B", "Loudspeaker on", "No");
+      await userEvent.click(save);
+
+      expect(await within(card).findByText("Device details saved.")).toBeInTheDocument();
+      const puts = api.calls.filter((c) => c.method === "PUT");
+      expect(puts).toHaveLength(1);
+      expect(puts[0]?.body).toEqual({
+        participants: [
+          { side: "A", ...SAMSUNG },
+          {
+            side: "B",
+            device_make: "Nokia",
+            device_model: "105",
+            bluetooth_earphones: false,
+            wired_earphones: false,
+            loudspeaker_on: false,
+          },
+        ],
+      });
+      // The task is loaded again, so its Send to QC follows what is still missing.
+      await waitFor(() =>
+        expect(
+          api.calls.filter((c) => c.method === "GET" && c.path === "/api/v1/tasks/t1"),
+        ).toHaveLength(2),
+      );
+    },
+  );
+
+  it(
+    "face to face, fills one device for both: B's column shows A's, read only (D-211)",
+    { timeout: 15000 },
+    async () => {
+      // Owner, 2026-12-18: face to face is recorded on one device, so the second speaker's
+      // details are the first's; not for phone calls.
+      const api = open(
+        { ...TASK, status: "IN_PROGRESS", device_details_missing: ["P000001", "P000002"] },
+        {
+          "GET /api/v1/tasks/t1/device-details": () => [
+            200,
+            {
+              ...DEVICE_DETAILS,
+              participants: [
+                PARTY_A,
+                {
+                  ...PARTY_B,
+                  last_time: {
+                    ...SAMSUNG,
+                    task_code: "T000007",
+                    filled_at: "2026-11-20T10:00:00Z",
+                  },
+                },
+              ],
+            },
+          ],
+          "PUT /api/v1/tasks/t1/device-details": () => [200, DEVICE_DETAILS],
+        },
+      );
+      const card = await screen.findByRole("region", { name: "Device details" });
+      expect(
+        await within(card).findByText(/one device records both speakers: fill in Participant A/),
+      ).toBeInTheDocument();
+      // Nothing to type for B, and nothing to bring back from B's last time.
+      expect(screen.queryByLabelText("Device make – Participant B")).toBeNull();
+      expect(screen.queryByRole("radiogroup", { name: /Participant B$/ })).toBeNull();
+      expect(screen.queryByRole("row", { name: /^Same as last time/ })).toBeNull();
+
+      await userEvent.type(box("A", "Device make"), "Samsung");
+      await userEvent.type(box("A", "Device model"), "Galaxy A14");
+      await answer("A", "Bluetooth earphones used", "No");
+      await answer("A", "Wired earphones used", "Yes");
+      await answer("A", "Loudspeaker on", "No");
+      // B's column, as text: what was typed for A.
+      const cellB = (label: string) =>
+        within(card).getByRole("row", { name: new RegExp(`^${label}`) }).children[2];
+      expect(cellB("Device model")).toHaveTextContent(/^Galaxy A14$/);
+      expect(cellB("Wired earphones used")).toHaveTextContent(/^Yes$/);
+      expect(stillToFill()).toHaveTextContent("Still to fillNothingNothing");
+      await userEvent.click(within(card).getByRole("button", { name: "Save device details" }));
+      await waitFor(() => expect(api.calls.filter((c) => c.method === "PUT")).toHaveLength(1));
+      expect(api.calls.find((c) => c.method === "PUT")?.body).toEqual({
+        participants: [
+          { side: "A", ...SAMSUNG },
+          { side: "B", ...SAMSUNG },
+        ],
+      });
+    },
+  );
 
   it(
     "marks every detail required and, after Save, names and outlines what is still empty (D-199)",
@@ -150,12 +218,13 @@ describe("device details on the task page (D-147)", () => {
       open(
         { ...TASK, status: "IN_PROGRESS", device_details_missing: ["P000001", "P000002"] },
         {
+          "GET /api/v1/tasks/t1/device-details": () => [200, CALL],
           "PUT /api/v1/tasks/t1/device-details": (body) => {
             const sent = (body as { participants: Record<string, unknown>[] }).participants;
             return [
               200,
               {
-                ...DEVICE_DETAILS,
+                ...CALL,
                 participants: DEVICE_DETAILS.participants.map((p, i) => ({
                   ...p,
                   details: { ...sent[i], side: undefined },
@@ -218,7 +287,7 @@ describe("device details on the task page (D-147)", () => {
         "GET /api/v1/tasks/t1/device-details": () => [
           200,
           {
-            ...DEVICE_DETAILS,
+            ...CALL,
             participants: [
               PARTY_A,
               {
@@ -228,7 +297,7 @@ describe("device details on the task page (D-147)", () => {
             ],
           },
         ],
-        "PUT /api/v1/tasks/t1/device-details": () => [200, DEVICE_DETAILS],
+        "PUT /api/v1/tasks/t1/device-details": () => [200, CALL],
       },
     );
     await screen.findByLabelText("Device make – Participant B");
@@ -361,13 +430,13 @@ describe("device details on the task page (D-147)", () => {
         "GET /api/v1/tasks/t1/device-details": () => [
           200,
           {
-            ...DEVICE_DETAILS,
+            ...CALL,
             participants: [{ ...PARTY_A, details: SAMSUNG, missing: [] }, PARTY_B],
           },
         ],
         "PUT /api/v1/tasks/t1/device-details": () => {
           task = { ...task, device_details_missing: [] };
-          return [200, { ...DEVICE_DETAILS, complete: true }];
+          return [200, { ...CALL, complete: true }];
         },
         "POST /api/v1/tasks/t1/transition": () => [
           200,

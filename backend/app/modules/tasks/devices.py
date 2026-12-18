@@ -12,6 +12,8 @@ used, loudspeaker on). The call type is the task's recording mode.
   422 DEVICE_DETAILS_MISSING naming who and what.
 - "Same as last time": the newest details saved for the same person on another task of the
   project are offered to whoever fills them; nothing is filled in by itself.
+- Face to face, one device records both speakers (D-211): Participant B's details are saved as
+  Participant A's, whatever was sent for B. A phone call keeps each speaker's own.
 """
 
 from __future__ import annotations
@@ -281,6 +283,9 @@ def save(
             code="INVALID_DEVICE_DETAILS",
             status_code=422,
         )
+    if task.recording_mode == "FACE_TO_FACE":
+        # One device records both speakers (owner, 2026-12-18): B's details are A's (D-211).
+        entries = {"A": entries["A"], "B": entries["A"]}
     people = _people(task)
     rows = _rows(db, task)
     codes = _codes(db, list(people.values()))

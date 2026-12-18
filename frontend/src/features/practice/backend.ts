@@ -461,8 +461,12 @@ export class PracticeBackend {
           "INVALID_DEVICE_DETAILS",
           "Give the device details of both participants (A and B).",
         );
-      for (const g of given)
-        task.devices[g.side] = { ...valuesOf(g), filled_by: this.me(), filled_at: now() };
+      for (const g of given) {
+        // Face to face, one device records both: B's details are A's (D-211).
+        const a = given.find((x) => x.side === "A") ?? g;
+        const from = task.mode === "FACE_TO_FACE" ? a : g;
+        task.devices[g.side] = { ...valuesOf(from), filled_by: this.me(), filled_at: now() };
+      }
       return ok(w.devices(task));
     });
 

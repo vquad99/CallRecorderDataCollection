@@ -232,12 +232,14 @@ export async function fillUpiId(form: Locator, upi: string): Promise<void> {
 }
 
 /** Fills both speakers' device details in the Device details card and saves them, as the
- * moderator does before Send to QC (D-147; a project made through the API asks all five). */
-export async function fillDeviceDetails(page: Page): Promise<void> {
+ * moderator does before Send to QC (D-147; a project made through the API asks all five).
+ * D-211: face to face, one device records both, so only A's column has boxes and B's shows the
+ * same; a phone call has boxes for each. */
+export async function fillDeviceDetails(page: Page, kind: "face to face" | "call"): Promise<void> {
   const card = page.getByRole("region", { name: "Device details" });
   // D-152: one matrix, a row per detail and a column per speaker; each box and Yes / No switch
   // is named "<detail> – Participant <side>".
-  for (const side of ["A", "B"]) {
+  for (const side of kind === "call" ? ["A", "B"] : ["A"]) {
     await card.getByLabel(`Device make – Participant ${side}`, { exact: true }).fill("Samsung");
     await card.getByLabel(`Device model – Participant ${side}`, { exact: true }).fill("Galaxy A14");
     for (const question of ["Bluetooth earphones used", "Wired earphones used", "Loudspeaker on"]) {
@@ -246,6 +248,11 @@ export async function fillDeviceDetails(page: Page): Promise<void> {
         .getByRole("radio", { name: "No" })
         .check();
     }
+  }
+  if (kind === "face to face") {
+    await expect(card.getByLabel("Device make – Participant B", { exact: true })).toHaveCount(0);
+    // A's model is in a box (its value is not text); B's column shows it as text.
+    await expect(card.getByRole("row", { name: /^Device model/ })).toContainText("Galaxy A14");
   }
   await card.getByRole("button", { name: "Save device details" }).click();
   await expect(card.getByText("Device details saved.")).toBeVisible();

@@ -235,33 +235,30 @@ def test_the_moderator_fills_both_people_and_send_to_qc_waits_for_them(
         "Wired earphones used, Loudspeaker on)."
     )
 
-    # A first; spaces tidied; B half done.
-    saved = _put(
-        mod, tid, _body({**PHONE, "device_make": "  Samsung   "}, {"device_make": "Nokia"})
-    )
+    # A half done; spaces tidied. Face to face, one device records both: B's are A's (D-211).
+    saved = _put(mod, tid, _body({"device_make": "  Samsung   "}, PHONE))
     assert saved.status_code == 200, saved.text
     body = saved.json()
-    assert body["participants"][0]["details"] == PHONE
-    assert body["participants"][0]["missing"] == []
+    assert body["participants"][0]["details"]["device_make"] == "Samsung"
     assert body["participants"][0]["filled_by"] == "mod"
-    assert body["participants"][1]["missing"] == ALL[1:]
-    assert mod.get(f"/api/v1/tasks/{tid}").json()["device_details_missing"] == [b]
+    assert [p["missing"] for p in body["participants"]] == [ALL[1:], ALL[1:]]
+    assert mod.get(f"/api/v1/tasks/{tid}").json()["device_details_missing"] == [a, b]
     still = _send(mod, tid)
     assert _error(still) == "DEVICE_DETAILS_MISSING"
-    assert still.json()["error"]["details"] == [{"participants": {b: ALL[1:]}}]
+    assert still.json()["error"]["details"] == [{"participants": {a: ALL[1:], b: ALL[1:]}}]
 
     # The project admin may fill too; an empty text is no answer.
-    done = _put(pa, tid, _body(PHONE, {**PHONE, "device_model": "  "}))
-    assert done.json()["participants"][1]["missing"] == ["device_model"]
-    done = _put(pa, tid, _body(PHONE, {**PHONE, "loudspeaker_on": True}))
+    done = _put(pa, tid, _body({**PHONE, "device_model": "  "}, PHONE))
+    assert [p["missing"] for p in done.json()["participants"]] == [["device_model"]] * 2
+    done = _put(pa, tid, _body({**PHONE, "loudspeaker_on": True}, PHONE))
     assert done.json()["complete"] is True
     assert done.json()["participants"][1]["filled_by"] == "pa"
     changes = _audits(db, "task.device_details_changed")
     assert len(changes) == 3
-    assert '"Galaxy A14"' in (changes[0].after_summary or "")
+    assert '"Samsung"' in (changes[0].after_summary or "")
     assert "loudspeaker_on" in (changes[-1].before_summary or "")
     # Saving the same again changes nothing and is not audited.
-    assert _put(pa, tid, _body(PHONE, {**PHONE, "loudspeaker_on": True})).status_code == 200
+    assert _put(pa, tid, _body({**PHONE, "loudspeaker_on": True}, PHONE)).status_code == 200
     assert len(_audits(db, "task.device_details_changed")) == 3
 
     sent = _send(mod, tid)
@@ -280,9 +277,32 @@ def test_the_moderator_fills_both_people_and_send_to_qc_waits_for_them(
     # The QC Executive given the task reads them.
     qc = world["api"]("qc@example.org")
     seen = _get(qc, tid)
-    assert seen["participants"][0]["details"] == PHONE
+    assert seen["participants"][0]["details"] == {**PHONE, "loudspeaker_on": True}
     assert seen["editable"] is False
     assert _put(qc, tid, _body(PHONE, PHONE)).status_code == 403
+
+
+def test_face_to_face_takes_speaker_as_device_for_both_and_a_call_keeps_each_own(
+    world: dict[str, Any],
+) -> None:
+    # Owner, 2026-12-18: face to face is recorded on one device, so the second speaker's details
+    # are the first's, read only; not for phone calls (D-211).
+    _ask(world, ALL)
+    db, mod, tid = world["db"], world["mod"], world["task"]["id"]
+    set_status(db, tid, "IN_PROGRESS")
+    other = {**PHONE, "device_make": "Nokia", "device_model": "G21", "loudspeaker_on": True}
+    face = _put(mod, tid, _body(PHONE, other))
+    assert face.status_code == 200, face.text
+    assert face.json()["call_type"] == "Face-to-face"
+    assert [p["details"] for p in face.json()["participants"]] == [PHONE, PHONE]
+    assert face.json()["complete"] is True
+    assert '"Nokia"' not in (_audits(db, "task.device_details_changed")[0].after_summary or "")
+
+    db.execute(text("UPDATE tasks SET recording_mode = 'TELEPHONY' WHERE id = :t"), {"t": tid})
+    db.commit()
+    call = _put(mod, tid, _body(PHONE, other))
+    assert call.json()["call_type"] == "Telephonic"
+    assert [p["details"] for p in call.json()["participants"]] == [PHONE, other]
 
 
 def test_only_the_asked_details_are_needed(world: dict[str, Any]) -> None:
@@ -291,14 +311,11 @@ def test_only_the_asked_details_are_needed(world: dict[str, Any]) -> None:
     set_status(world["db"], tid, "RECORDED")
     half = {"device_make": "Apple", "loudspeaker_on": False}
     assert _get(mod, tid)["fields"] == ["device_make", "loudspeaker_on"]
-    assert _put(mod, tid, _body(half, {"device_make": "Apple"})).status_code == 200
+    assert _put(mod, tid, _body({"device_make": "Apple"}, half)).status_code == 200
     blocked = _send(mod, tid)
+    codes = [p["participant_code"] for p in _get(mod, tid)["participants"]]
     assert blocked.json()["error"]["details"] == [
-        {
-            "participants": {
-                _get(mod, tid)["participants"][1]["participant_code"]: ["loudspeaker_on"]
-            }
-        }
+        {"participants": {code: ["loudspeaker_on"] for code in codes}}
     ]
     assert _put(mod, tid, _body(half, half)).json()["complete"] is True
     # Past the device details: the next check is the automatic sound check (no recording here).

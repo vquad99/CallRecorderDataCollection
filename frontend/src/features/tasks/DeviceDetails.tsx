@@ -3,7 +3,9 @@
 // it. Only the details the project asks are shown. "Same as last time" offers a person's details
 // from their last conversation in the project; nothing is filled in by itself. The server judges
 // again: Send to QC is refused while an asked detail is missing. One matrix (D-152): a row per
-// detail, a column per speaker, the boxes and Yes / No switches in the cells.
+// detail, a column per speaker, the boxes and Yes / No switches in the cells. Face to face, one
+// device records both speakers (D-211): Participant B's column shows A's details, read only, and
+// the server saves A's for B; a phone call keeps a column of boxes for each.
 import { useId, useState } from "react";
 
 import * as devices from "../../api/devices";
@@ -113,6 +115,13 @@ const startOf = (details: devices.DeviceDetails) =>
 
 const empty = (v: string | boolean | null) => v === null || v === "";
 
+/** Face to face, one device records both speakers (D-211). */
+const oneDevice = (details: devices.DeviceDetails) => details.call_type === "Face-to-face";
+
+/** The details each speaker's column holds: face to face, B's are A's. */
+const bySide = (details: devices.DeviceDetails, values: Record<Side, Values>) =>
+  oneDevice(details) ? { A: values.A, B: values.A } : values;
+
 /** After a save, what each speaker still needs before Send to QC (D-199), or nothing. */
 function savedWords(saved: devices.DeviceDetails): string {
   const left = saved.participants
@@ -142,6 +151,10 @@ function DeviceForm({
   const set = onChange;
   const asked = DEVICE_FIELDS.filter((f) => details.fields.includes(f.key));
   const people = details.participants;
+  const one = oneDevice(details);
+  const shownValues = bySide(details, values);
+  // Face to face, Participant B's column follows A's: nothing to type there.
+  const fixed = (side: Side) => one && side === "B";
   return (
     <>
       <p className="field__hint devices__hint">
@@ -150,6 +163,9 @@ function DeviceForm({
           *
         </span>{" "}
         is required for both speakers before you send the recording to QC.
+        {one
+          ? " Face to face, one device records both speakers: fill in Participant A's, and Participant B's are the same."
+          : null}
       </p>
       <DataTable className="matrix devices-matrix" label="Device details of both speakers">
         <thead>
@@ -165,12 +181,12 @@ function DeviceForm({
         <tbody>
           {/* D-159: a row of its own, not in the column headings, so both headings keep one
               height and A and B one width, whoever has it; "-" for a person seen first here. */}
-          {people.some((p) => p.last_time) ? (
+          {people.some((p) => p.last_time && !fixed(p.side)) ? (
             <tr>
               <th scope="row">Same as last time</th>
               {people.map((p) => (
                 <td key={p.side}>
-                  {p.last_time ? (
+                  {p.last_time && !fixed(p.side) ? (
                     <Button
                       variant="secondary"
                       icon="history"
@@ -197,9 +213,15 @@ function DeviceForm({
                 </span>
               </th>
               {people.map((p) => {
-                const v = values[p.side][f.key];
+                const v = shownValues[p.side][f.key];
                 const name = `${f.label} – Participant ${p.side}`;
                 const flag = tried && empty(v);
+                if (fixed(p.side))
+                  return (
+                    <td key={p.side} className={empty(v) ? "muted" : undefined}>
+                      {shown(v)}
+                    </td>
+                  );
                 return (
                   <td key={p.side}>
                     {f.yesNo ? (
@@ -231,7 +253,7 @@ function DeviceForm({
           <tr>
             <th scope="row">Still to fill</th>
             {people.map((p) => {
-              const left = asked.filter((f) => empty(values[p.side][f.key]));
+              const left = asked.filter((f) => empty(shownValues[p.side][f.key]));
               return (
                 <td key={p.side} title={left.map((f) => f.label).join(", ") || undefined}>
                   {left.length > 0 ? (
@@ -327,7 +349,10 @@ function DeviceCard({
   const [tried, setTried] = useState(false);
   const start = details ? startOf(details) : null;
   const values = draft && draft.stamp === stamp ? draft.values : start;
-  const changed = JSON.stringify(values) !== JSON.stringify(start);
+  // What Save sends (face to face, A's for B too) against what the server holds: a B saved
+  // differently before D-211 still counts as a change, so Save puts it right.
+  const sent = details && values ? bySide(details, values) : null;
+  const changed = JSON.stringify(sent) !== JSON.stringify(start);
   const set = (side: Side, patch: Partial<Values>) => {
     if (values) setDraft({ stamp, values: { ...values, [side]: { ...values[side], ...patch } } });
   };
@@ -341,8 +366,8 @@ function DeviceCard({
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        if (!details || !values || !editable) return;
-        const entries = details.participants.map((p) => ({ side: p.side, ...values[p.side] }));
+        if (!details || !sent || !editable) return;
+        const entries = details.participants.map((p) => ({ side: p.side, ...sent[p.side] }));
         setTried(true);
         void run(async () => {
           const saved = await devices.saveDeviceDetails(task.id, entries);

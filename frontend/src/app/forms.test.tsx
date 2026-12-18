@@ -578,12 +578,13 @@ const FORMS: Record<string, FormSpec> = {
         { ...TASK, status: "IN_PROGRESS", device_details_missing: ["P000001", "P000002"] },
       ],
     },
-    // D-152: one matrix; each box and switch is named "<detail> – Participant <side>".
+    // D-152: one matrix; each box and switch is named "<detail> – Participant <side>". D-211:
+    // face to face, one device records both, so only A's are filled and B is sent the same.
     fill: [
       type("Device make – Participant A", "Samsung"),
       async () => {
         const wired = screen.getByRole("radiogroup", {
-          name: "Wired earphones used – Participant B",
+          name: "Wired earphones used – Participant A",
         });
         await userEvent.click(within(wired).getByRole("radio", { name: "Yes" }));
       },
@@ -592,10 +593,12 @@ const FORMS: Record<string, FormSpec> = {
     write: "PUT /api/v1/tasks/t1/device-details",
     reply: [200, DEVICE_DETAILS],
     body: {
-      participants: [
-        { ...DEVICE_DETAILS.participants[0]?.details, side: "A", device_make: "Samsung" },
-        { ...DEVICE_DETAILS.participants[1]?.details, side: "B", wired_earphones: true },
-      ],
+      participants: (["A", "B"] as const).map((side) => ({
+        ...DEVICE_DETAILS.participants[0]?.details,
+        side,
+        device_make: "Samsung",
+        wired_earphones: true,
+      })),
     },
     kept: "Device make – Participant A",
   },

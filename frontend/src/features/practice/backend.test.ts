@@ -199,10 +199,13 @@ describe("practising as a moderator", () => {
     const saved = await ask("PUT", `/api/v1/tasks/${id}/device-details`, {
       participants: [
         { side: "A", ...device },
-        { side: "B", ...device },
+        { side: "B", ...device, device_make: "Apple", device_model: "iPhone 13" },
       ],
     });
     expect(saved.body.complete).toBe(true);
+    // Face to face, one device records both: B's details are A's, whatever was sent (D-211).
+    const both = (saved.body.participants as Json[]).map((p) => p.details);
+    expect(both).toEqual([device, device]);
     const sent = await ask("POST", `/api/v1/tasks/${id}/transition`, { to: "AUDIO_QC" });
     expect(sent.body.status).toBe("AUDIO_QC");
   });

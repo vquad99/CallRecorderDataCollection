@@ -114,7 +114,7 @@ test("practice as a moderator: real screens, sample tasks, nothing reaches the s
     await expect(page.getByRole("heading", { name: "Recording saved" })).toBeVisible();
     await expect(page.getByText("Recording, 16000 Hz, mono")).toBeVisible();
     await expect(page.getByRole("button", { name: "Send to QC" })).toBeDisabled();
-    await fillDeviceDetails(page);
+    await fillDeviceDetails(page, "face to face");
     await page.getByRole("button", { name: "Send to QC" }).click();
     await expect(page.locator(".page-header .badge").first()).toHaveText("Audio QC");
   });
@@ -138,7 +138,7 @@ test("practice as a moderator: real screens, sample tasks, nothing reaches the s
     });
     await page.getByRole("button", { name: "Listen" }).first().click();
     await expect(page.getByLabel("Recording", { exact: true })).toBeVisible();
-    await fillDeviceDetails(page);
+    await fillDeviceDetails(page, "call");
     await page.getByRole("button", { name: "Send to QC" }).click();
     await expect(page.locator(".page-header .badge").first()).toHaveText("Audio QC");
   });

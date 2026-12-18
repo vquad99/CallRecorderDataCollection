@@ -227,7 +227,7 @@ test("a moderator calls, confirms both people, closes the call and sends the rec
     await expect(moderator.getByText("Failed", { exact: true })).toHaveCount(0);
     // D-147: Send to QC waits for both speakers' device details; the moderator fills them here.
     await expect(moderator.getByRole("button", { name: "Send to QC" })).toBeDisabled();
-    await fillDeviceDetails(moderator);
+    await fillDeviceDetails(moderator, "call");
     await expect(moderator.getByRole("button", { name: "Send to QC" })).toBeEnabled();
     await moderator.getByRole("button", { name: "Send to QC" }).click();
     await expect(moderator.locator(".page-header .badge").first()).toHaveText("Audio QC");

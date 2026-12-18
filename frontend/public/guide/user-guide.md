@@ -1062,7 +1062,10 @@ approval**).
 10. On the same screen, fill the **Device details** table: a row for each detail, a column for
     **Participant A** and one for **Participant B**. Type **Device make** and **Device model**
     (for example Samsung, Galaxy A14) and click **Yes** or **No** for **Bluetooth earphones
-    used**, **Wired earphones used** and **Loudspeaker on** (only what the project asks). If a
+    used**, **Wired earphones used** and **Loudspeaker on** (only what the project asks). Face to
+    face, one device records both people, so fill in **Participant A**'s column only:
+    **Participant B**'s column shows the same details and cannot be typed in. (A phone call is
+    different: each person has their own phone and their own column; see section 7a.) If a
     person was recorded before in this project, the **Same as last time** row at the top has a
     button with their last task's code (for example **T000012**) in their column: it fills their
     last answers in; check them, then click **Save device details**.
@@ -1176,8 +1179,8 @@ yet? The call card says **Ask your admin to save your phone seat password.**
     phone system, usually within a few minutes. The page updates on its own. You can still cancel
     the call while it is being fetched.
 9. When it arrives, the task moves to **Recorded**. Fill the **Device details** card under the
-    call card for both speakers (their phones: make, model, earphones, loudspeaker; see section 7,
-    step 10) and click **Save device details**. Click **Listen**; if it is good, **Send to QC**
+    call card for both speakers (each their own phone: make, model, earphones, loudspeaker; see
+    section 7, step 10) and click **Save device details**. Click **Listen**; if it is good, **Send to QC**
     (grey until the device details are saved); if not, **Call again**.
 
 If the call did not work (no answer, wrong number, dropped), click **Cancel this call** and choose

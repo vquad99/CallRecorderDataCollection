@@ -457,7 +457,9 @@ export class World {
       const recording = this.finishedRecording(task, minutes * 60);
       task.recordings.push(recording);
       task.results.unshift(this.automatic(task, recording, check, ago(at + 4 * MINUTE)));
-      task.devices = { A: filledDevice(by, ago(at)), B: filledDevice(by, ago(at), true) };
+      // Face to face, one device records both speakers (D-211).
+      const other = task.mode === "TELEPHONY";
+      task.devices = { A: filledDevice(by, ago(at)), B: filledDevice(by, ago(at), other) };
       task.timeline.push(
         entry(
           "status",

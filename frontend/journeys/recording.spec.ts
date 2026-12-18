@@ -232,7 +232,7 @@ test("set up a project, invite a moderator, and record a face-to-face conversati
   await test.step("the moderator fills both speakers' device details beside Send to QC (D-147)", async () => {
     // Send to QC waits for them; the task stays Recorded here (the steps below expect it).
     await expect(moderator.getByRole("button", { name: "Send to QC" })).toBeDisabled();
-    await fillDeviceDetails(moderator);
+    await fillDeviceDetails(moderator, "face to face");
     await expect(moderator.getByRole("button", { name: "Send to QC" })).toBeEnabled();
   });
 
