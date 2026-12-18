@@ -4,6 +4,9 @@
 // is closed or the device sleeps. The project's reminders show before recording; after it, the
 // speakers' device details are filled beside Send to QC (D-147). D-158: two sections with title
 // bars, the reminders and the recorder (its steps with the microphone and the live recording).
+// D-212: the screen is kept on while the microphone is open, the clock counts the sound saved,
+// and a recording stops at once, saying why, when the browser stops the microphone (a phone's
+// screen locks, another app opens, a call comes in) instead of leaving a hole in it (T000045).
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
@@ -35,6 +38,12 @@ const CHUNK_SECONDS = 5;
 const MAX_CHUNK_BYTES = 4_000_000;
 const TEST_SECONDS = 5;
 const NO_AUDIO_SECONDS = 5;
+/** Seconds the saved sound may fall behind the clock before the recording stops (D-212). */
+const MAX_LAG_SECONDS = 3;
+/** Why a recording stopped by itself when the browser stopped the microphone (D-212). */
+export const PAUSED_MESSAGE =
+  "The phone or browser stopped the microphone (the screen locked, another app was opened or a " +
+  "call came in), so the recording stopped.";
 /** The face-to-face delivery rate when a project has no rule of its own (the server's default). */
 const DEFAULT_RATE = 16000;
 const CONSTRAINTS = {
@@ -68,6 +77,17 @@ function firstChannel(samples: Float32Array, channels: number): Float32Array {
   const out = new Float32Array(samples.length / channels);
   for (let i = 0; i < out.length; i++) out[i] = samples[i * channels] ?? 0;
   return out;
+}
+
+/** Keeps the screen on (D-212): a phone whose screen locks stops the microphone. Null where the
+ * browser cannot or will not; the page still says to keep the screen on. */
+async function keepScreenOn(): Promise<WakeLockSentinel | null> {
+  if (!("wakeLock" in navigator)) return null;
+  try {
+    return await navigator.wakeLock.request("screen");
+  } catch {
+    return null;
+  }
 }
 
 function supported(): boolean {
@@ -407,6 +427,12 @@ export function RecorderPage() {
   // Channels the capture really delivers; unknown until the first block of audio arrives, and
   // recording cannot start before then (the server and the stored file both depend on it).
   const channels = useRef<number | null>(null);
+  // D-212: when this recording started (performance.now()) and the frames saved since; the screen
+  // lock while the microphone is open; and what to undo when the microphone is let go.
+  const startedAt = useRef(0);
+  const framesSaved = useRef(0);
+  const screenLock = useRef<WakeLockSentinel | null>(null);
+  const unwatch = useRef<(() => void) | null>(null);
 
   const setPhaseBoth = (p: Phase) => {
     phaseRef.current = p;
@@ -414,7 +440,16 @@ export function RecorderPage() {
   };
 
   const teardown = useCallback(() => {
-    stream.current?.getTracks().forEach((t) => t.stop());
+    unwatch.current?.();
+    unwatch.current = null;
+    void screenLock.current?.release().catch(() => undefined);
+    screenLock.current = null;
+    // Closing the context below is not the browser stopping the microphone (D-212).
+    if (ctx.current) ctx.current.onstatechange = null;
+    stream.current?.getTracks().forEach((t) => {
+      t.onmute = null;
+      t.stop();
+    });
     void ctx.current?.close();
     stream.current = null;
     ctx.current = null;
@@ -430,13 +465,6 @@ export function RecorderPage() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, []);
-
-  useEffect(() => {
-    if (phase !== "recording") return;
-    const started = Date.now();
-    const id = window.setInterval(() => setElapsed((Date.now() - started) / 1000), 250);
-    return () => window.clearInterval(id);
-  }, [phase]);
 
   const rules =
     project.state.status === "loaded"
@@ -537,6 +565,34 @@ export function RecorderPage() {
     }
     const { audio, source } = opened;
     ctx.current = audio;
+    const lockScreen = () =>
+      void keepScreenOn().then((lock) => {
+        if (ctx.current === audio) screenLock.current = lock;
+        else void lock?.release().catch(() => undefined);
+      });
+    lockScreen();
+    /** D-212: the browser stopped the microphone during the recording: stop it now and say why,
+     * so no part of the conversation is missing without anyone knowing. */
+    const paused = () => {
+      if (phaseRef.current !== "recording" || !recordingId.current || ctx.current !== audio)
+        return false;
+      interrupt(PAUSED_MESSAGE, "Microphone paused by the browser");
+      return true;
+    };
+    /** The saved sound fell behind the clock: the microphone gave nothing for a while. */
+    const behind = () =>
+      (performance.now() - startedAt.current) / 1000 - framesSaved.current / audio.sampleRate >
+      MAX_LAG_SECONDS;
+    audio.onstatechange = () => {
+      if (audio.state !== "running") paused();
+    };
+    const onVisible = () => {
+      if (document.visibilityState !== "visible" || ctx.current !== audio) return;
+      if (phaseRef.current === "recording" && behind() && paused()) return;
+      lockScreen(); // the browser lets the lock go while the page is hidden
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    unwatch.current = () => document.removeEventListener("visibilitychange", onVisible);
     try {
       const list = (await navigator.mediaDevices.enumerateDevices()).filter(
         (d) => d.kind === "audioinput",
@@ -575,12 +631,18 @@ export function RecorderPage() {
         const db = 10 * Math.log10(sum / samples.length + 1e-12);
         setLevel(Math.max(0, Math.min(1, (db + 60) / 60)));
         if (peak >= CLIP_LEVEL) setTooLoud(true);
-        if (phaseRef.current === "recording") uploader.current?.push(samples);
+        if (phaseRef.current === "recording") {
+          if (behind() && paused()) return;
+          uploader.current?.push(samples);
+          framesSaved.current += samples.length / event.data.channels;
+          setElapsed(framesSaved.current / audio.sampleRate);
+        }
         if (phaseRef.current === "testing")
           testBuffer.current.push(firstChannel(samples, event.data.channels));
       };
       const track = media.getAudioTracks()[0];
       if (track) {
+        track.onmute = () => void paused(); // a call or another app took the microphone
         track.onended = () => {
           if (phaseRef.current === "recording" && recordingId.current) {
             interrupt("The microphone stopped.", "Microphone stopped");
@@ -672,6 +734,8 @@ export function RecorderPage() {
       setProgress({ sent: 0, waiting: 0 });
       setElapsed(0);
       setTooLoud(false);
+      startedAt.current = performance.now();
+      framesSaved.current = 0;
       setPhaseBoth("recording");
     });
   };
@@ -872,8 +936,9 @@ export function RecorderPage() {
             <meter aria-label="Input level" min={0} max={1} value={level} />
             {tooLoud ? <TooLoud recording /> : null}
             <p>
-              Saved parts: {progress.sent}; waiting to upload: {progress.waiting}. Keep this tab
-              open and the computer awake.
+              Saved parts: {progress.sent}; waiting to upload: {progress.waiting}. Keep this page
+              open and the screen on until you stop: if the screen locks, another app is opened or a
+              call comes in, the recording stops.
             </p>
             {phase === "recording" ? (
               <div className="actions page-actions">

@@ -1056,8 +1056,10 @@ approval**).
    speaker ID 012: "zero one two"), what to talk about and avoid, and the
    tips (for example: place the recording device between the two speakers, no more than 2.5 feet
    from each mouth, and do not move it). The project sets these under its **Rules**.
-8. Click **Start recording**. Talk. Keep the tab open and the computer awake. The audio uploads in
-   small parts while you record.
+8. Click **Start recording**. Talk. Keep this page open and the screen on until you click **Stop
+   and save**: on a phone or tablet, if the screen locks, another app is opened or a call comes
+   in, the browser stops the microphone. The recorder keeps the screen on while it is open. The
+   clock shows the sound saved so far, and the audio uploads in small parts while you record.
 9. Click **Stop and save**. Wait for **Recording saved**.
 10. On the same screen, fill the **Device details** table: a row for each detail, a column for
     **Participant A** and one for **Participant B**. Type **Device make** and **Device model**
@@ -1122,8 +1124,9 @@ online**), and the task can go back to QC once the person has agreed on their pe
 agreed.
 
 If the internet drops, recording carries on and the saved parts are sent when it comes back. If
-the microphone stops or is unplugged during a recording, or saving fails, the recorder says **The
-recording stopped** and how much audio reached the server, and offers **Keep the saved m:ss** or
+the microphone stops or is unplugged during a recording, the browser stops it (the screen locked,
+another app was opened or a call came in), or saving fails, the recorder stops at once, says **The
+recording stopped** and why, and how much audio reached the server, and offers **Keep the saved m:ss** or
 **Discard it**. If the tab closes by mistake, open the recorder again: it says **An earlier
 recording did not finish** and offers the same buttons (**Discard it** asks you to confirm; the
 saved audio is then deleted). **Keep** prepares the saved audio like any recording: **Recording

@@ -1,5 +1,6 @@
 // Requirements: FTF-001, FTF-002, FTF-006, FTF-009, FTF-014
 // The recorder captures at the project's rate (16000 Hz) and never converts (owner 2026-11-17).
+// D-212: it keeps the screen on, and stops, saying why, when the browser stops the microphone.
 import { act, render, screen, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import userEvent from "@testing-library/user-event";
@@ -9,7 +10,7 @@ import type * as work from "../../api/work";
 import { AuthProvider } from "../../auth/AuthContext";
 import { fakeApi, ME, renderAt, signedInAs, type Handler } from "../../test/fakeApi";
 import { qcWait } from "../tasks/DeviceDetails";
-import { AfterRecording } from "./RecorderPage";
+import { AfterRecording, PAUSED_MESSAGE } from "./RecorderPage";
 
 const task = {
   id: "t1",
@@ -301,14 +302,18 @@ describe("RecorderPage", () => {
 function fakeAudio({ refuse = false, keptRate }: { refuse?: boolean; keptRate?: number } = {}) {
   const nodes: { port: { onmessage: ((event: { data: unknown }) => void) | null } }[] = [];
   const asked: (number | undefined)[] = [];
+  const contexts: FakeContext[] = [];
   class FakeContext {
     sampleRate: number;
+    state = "running";
+    onstatechange: (() => void) | null = null;
     destination = {};
     audioWorklet = { addModule: () => Promise.resolve() };
     constructor(options?: { sampleRate?: number }) {
       asked.push(options?.sampleRate);
       if (refuse) throw new DOMException("rate not supported", "NotSupportedError");
       this.sampleRate = keptRate ?? options?.sampleRate ?? 48000;
+      contexts.push(this);
     }
     createMediaStreamSource() {
       return { connect: () => undefined };
@@ -328,6 +333,7 @@ function fakeAudio({ refuse = false, keptRate }: { refuse?: boolean; keptRate?: 
   const track = {
     label: "Desk microphone",
     onended: null as (() => void) | null,
+    onmute: null as (() => void) | null,
     stopped: false,
     stop() {
       this.stopped = true;
@@ -354,7 +360,7 @@ function fakeAudio({ refuse = false, keptRate }: { refuse?: boolean; keptRate?: 
     act(() => nodes[0]?.port.onmessage?.({ data: { samples, channels: 1 } }));
   /** The first block of audio from the microphone: the page then knows its channels. */
   const speak = () => send(new Float32Array(160));
-  return { asked, speak, send, track };
+  return { asked, speak, send, track, contexts };
 }
 
 /** The microphone is allowed, audio arrives, and Start recording is pressed. */
@@ -474,6 +480,133 @@ describe("no dead ends while recording (FEW-01, FEW-08)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Record again" }));
     expect(await screen.findByRole("button", { name: "Allow microphone" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Processing failed" })).not.toBeInTheDocument();
+  });
+});
+
+describe("the browser stops the microphone (D-212, T000045)", () => {
+  // T000045: an iPhone gave no sound three times while its screen was locked; the clock ran on
+  // and 4:33 of 9:09 was saved, without a word. Now the recording stops at once and says why.
+  const open = {
+    id: "r1",
+    task_id: "t1",
+    state: "INTERRUPTED",
+    chunks_received: 1,
+    saved_seconds: 5,
+    interrupted: true,
+    assets: [],
+  };
+  let skipped = 0;
+  beforeEach(() => {
+    skipped = 0;
+    const real = performance.now.bind(performance);
+    vi.spyOn(performance, "now").mockImplementation(() => real() + skipped);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  function recordingApi() {
+    let listed: unknown[] = [];
+    return api([], {
+      "GET /api/v1/tasks/t1/recordings": () => [200, listed],
+      "POST /api/v1/tasks/t1/recordings": () => [201, { id: "r1", state: "RECORDING" }],
+      "PUT /api/v1/recordings/r1/chunks/0": () => [200, { seq: 0, size_bytes: 1, sha256: "" }],
+      "POST /api/v1/recordings/r1/interrupted": () => {
+        listed = [open];
+        return [200, open];
+      },
+    });
+  }
+
+  async function stoppedWithReason(calls: { path: string; body?: unknown }[]) {
+    const card = await screen.findByRole("alert", { name: "The recording stopped" });
+    expect(card).toHaveTextContent(
+      `${PAUSED_MESSAGE} 0:05 of audio reached the server and is kept. Nothing after that was ` +
+        "recorded.",
+    );
+    expect(within(card).getByRole("button", { name: "Keep the saved 0:05" })).toBeInTheDocument();
+    expect(calls.find((c) => c.path === "/api/v1/recordings/r1/interrupted")?.body).toEqual({
+      reason: "Microphone paused by the browser",
+    });
+  }
+
+  it("counts the sound saved on the clock, and stops when the sound falls behind it", async () => {
+    const audio = fakeAudio();
+    const { calls } = recordingApi();
+    await startRecording(audio);
+    await audio.send(new Float32Array(16000 * 5));
+    expect(screen.getByText("Recording 0:05")).toBeInTheDocument();
+    // The screen locked for a minute: the next sound comes a minute late.
+    skipped = 60_000;
+    await audio.send(new Float32Array(4096));
+    await stoppedWithReason(calls);
+    expect(audio.track.stopped).toBe(true); // the microphone is let go
+    // The 5 seconds before the pause were sent as one part; nothing after it.
+    await vi.waitFor(() =>
+      expect(calls.filter((c) => c.path.includes("/chunks/"))).toHaveLength(1),
+    );
+  });
+
+  it("stops when the page comes back after the sound stopped", async () => {
+    const audio = fakeAudio();
+    const { calls } = recordingApi();
+    await startRecording(audio);
+    skipped = 30_000;
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    await stoppedWithReason(calls);
+  });
+
+  it("stops when a call or another app takes the microphone", async () => {
+    const audio = fakeAudio();
+    const { calls } = recordingApi();
+    await startRecording(audio);
+    act(() => audio.track.onmute?.());
+    await stoppedWithReason(calls);
+  });
+
+  it("stops when the browser pauses its audio", async () => {
+    const audio = fakeAudio();
+    const { calls } = recordingApi();
+    await startRecording(audio);
+    const context = audio.contexts.at(-1);
+    act(() => {
+      if (!context) return;
+      context.state = "interrupted"; // Safari, for a call
+      context.onstatechange?.();
+    });
+    await stoppedWithReason(calls);
+  });
+
+  it("keeps recording when the page was only hidden and the sound went on", async () => {
+    const audio = fakeAudio();
+    const { calls } = recordingApi();
+    await startRecording(audio);
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    await audio.send(new Float32Array(1600));
+    expect(screen.getByRole("button", { name: "Stop and save" })).toBeInTheDocument();
+    expect(calls.some((c) => c.path.endsWith("/interrupted"))).toBe(false);
+  });
+
+  it("keeps the screen on while the microphone is open, and lets it go after", async () => {
+    const audio = fakeAudio();
+    const released = vi.fn(() => Promise.resolve());
+    const request = vi.fn(() => Promise.resolve({ release: released }));
+    vi.stubGlobal("navigator", { ...navigator, wakeLock: { request } });
+    recordingApi();
+    await startRecording(audio);
+    expect(request).toHaveBeenCalledWith("screen");
+    act(() => audio.track.onmute?.());
+    await screen.findByRole("alert", { name: "The recording stopped" });
+    expect(released).toHaveBeenCalled();
+  });
+
+  it("tells the moderator, while recording, to keep the page open and the screen on", async () => {
+    const audio = fakeAudio();
+    recordingApi();
+    await startRecording(audio);
+    expect(
+      screen.getByText(
+        /Keep this page open and the screen on until you stop: if the screen locks, another app is opened or a call comes in, the recording stops\./,
+      ),
+    ).toBeInTheDocument();
   });
 });
 
