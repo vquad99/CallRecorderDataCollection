@@ -258,6 +258,15 @@ One seat per person; leave **Seat number** empty for moderators who do not make 
 - To see the saved password, click **Show** next to **Saved password**. Each time is written in
   the audit log. The moderator can also see it on their own **My account** page.
 
+**Tasks and Activity**: lower on a user's page you see their work, the latest first, 25 at a time
+(**Next** for more).
+
+- **Tasks**: every task they created, held as moderator or QC executive (now or before), or moved
+  on (for example an SQC decision). **Their part** says which, for example "Moderator (now) ·
+  Changed the status". Click a task code to open the task.
+- **Activity**: what they did on the platform: sign-ins, tasks, recordings, calls, participants
+  and checks. Click **Task** to open the task an entry is about.
+
 The number of active accounts is limited by **Settings → Staff accounts**.
 
 **View as** (Super Admin only): on **Users**, click **View as** on a person's row to see the

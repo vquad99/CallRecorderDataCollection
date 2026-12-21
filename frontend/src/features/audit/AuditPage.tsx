@@ -54,7 +54,7 @@ const ACTIONS: Record<string, string> = {
 };
 
 /** What an entry is about. */
-const RECORD_TYPES: Record<string, string> = {
+export const RECORD_TYPES: Record<string, string> = {
   user: "User",
   session: "Sign-in session",
   project: "Project",
@@ -118,6 +118,22 @@ export function changeLines(before: unknown, after: unknown): string[] {
     if (old !== next) lines.push(key in was ? `${name}: ${old} → ${next}` : `${name}: ${next}`);
   }
   return lines;
+}
+
+/** An entry's change, folded: one line per field once opened; "-" when nothing is noted. */
+export function AuditChange({ before, after }: { before: unknown; after: unknown }) {
+  const lines = changeLines(before, after);
+  if (lines.length === 0) return <span className="muted">-</span>;
+  return (
+    <details className="audit-change">
+      <summary>{present(before) && present(after) ? "Before and after" : "Details"}</summary>
+      <ul className="audit-change__lines">
+        {lines.map((line, i) => (
+          <li key={i}>{line}</li>
+        ))}
+      </ul>
+    </details>
+  );
 }
 
 export function AuditPage() {
@@ -203,43 +219,27 @@ export function AuditPage() {
               </tr>
             </thead>
             <tbody>
-              {state.data.items.map((e) => {
-                const lines = changeLines(e.before, e.after);
-                return (
-                  <tr key={e.id}>
-                    <td className="nowrap">{when(e.created_at)}</td>
-                    <td className="break">{e.actor_email ?? "Platform"}</td>
-                    <td>
-                      {actionLabel(e.action)}
-                      <div className="muted mono">{e.action}</div>
-                    </td>
-                    <td>
-                      {labelFor(RECORD_TYPES, e.entity_type)}
-                      {e.entity_id ? (
-                        <div className="muted mono" title={e.entity_id}>
-                          {e.entity_id.slice(0, 8)}
-                        </div>
-                      ) : null}
-                    </td>
-                    <td>
-                      {lines.length > 0 ? (
-                        <details className="audit-change">
-                          <summary>
-                            {present(e.before) && present(e.after) ? "Before and after" : "Details"}
-                          </summary>
-                          <ul className="audit-change__lines">
-                            {lines.map((line, i) => (
-                              <li key={i}>{line}</li>
-                            ))}
-                          </ul>
-                        </details>
-                      ) : (
-                        <span className="muted">-</span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
+              {state.data.items.map((e) => (
+                <tr key={e.id}>
+                  <td className="nowrap">{when(e.created_at)}</td>
+                  <td className="break">{e.actor_email ?? "Platform"}</td>
+                  <td>
+                    {actionLabel(e.action)}
+                    <div className="muted mono">{e.action}</div>
+                  </td>
+                  <td>
+                    {labelFor(RECORD_TYPES, e.entity_type)}
+                    {e.entity_id ? (
+                      <div className="muted mono" title={e.entity_id}>
+                        {e.entity_id.slice(0, 8)}
+                      </div>
+                    ) : null}
+                  </td>
+                  <td>
+                    <AuditChange before={e.before} after={e.after} />
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </DataTable>
           <Pagination page={page} pageSize={50} total={state.data.total} onPage={setPage} />

@@ -435,6 +435,15 @@ CASES: list[Case] = [
         Perm.USERS_MANAGE,
         foreign=False,
     ),
+    # A person's tasks, on their page under Users (D-214).
+    case(
+        "GET",
+        "/api/v1/users/{user_id}/tasks",
+        lambda e, s: f"/api/v1/users/{e.spare_user}/tasks",
+        {SA},
+        Perm.USERS_MANAGE,
+        foreign=False,
+    ),
     case(
         "PATCH",
         "/api/v1/users/{user_id}",

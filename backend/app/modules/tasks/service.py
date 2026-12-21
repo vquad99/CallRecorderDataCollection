@@ -14,7 +14,19 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, NamedTuple
 
-from sqlalchemy import Exists, and_, exists, func, or_, select, text
+from sqlalchemy import (
+    Exists,
+    String,
+    and_,
+    distinct,
+    exists,
+    func,
+    literal,
+    or_,
+    select,
+    text,
+    union_all,
+)
 from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm import Session
 
@@ -244,6 +256,79 @@ def participant_codes(db: Session, tasks: list[Task]) -> dict[uuid.UUID, str]:
         select(Participant.id, Participant.participant_code).where(Participant.id.in_(ids))
     )
     return {pid: code for pid, code in rows}
+
+
+# A person's part in a task, on their page under Users (D-214): made it, held it as moderator or QC
+# executive (now or before), or moved its status (an SQC's or an admin's decision).
+CREATED = "CREATED"
+STATUS_CHANGED = "STATUS_CHANGED"
+_PART_ORDER = (CREATED, Role.MODERATOR.value, Role.QC_EXECUTIVE.value, STATUS_CHANGED)
+
+
+@dataclass(frozen=True)
+class WorkedOn:
+    task: Task
+    project: Project
+    parts: list[str]
+    assigned_now: bool  # holds it now, as moderator or QC executive
+    last_at: datetime  # the last time they made, took, left or moved it
+
+
+def worked_on(
+    db: Session, principal: Principal, user_id: uuid.UUID, page: int, page_size: int
+) -> tuple[list[WorkedOn], int]:
+    """Every task a person had a part in, the one they touched last first (D-214). For the people
+    who manage users (Super Admin), who see every task."""
+    if not principal.can(Perm.USERS_MANAGE):
+        raise forbidden()
+    touches = union_all(
+        select(
+            Task.id.label("task_id"),
+            Task.created_at.label("at"),
+            literal(CREATED, String).label("part"),
+            literal(False).label("now"),
+        ).where(Task.created_by == user_id),
+        select(
+            TaskAssignment.task_id,
+            func.coalesce(TaskAssignment.ended_at, TaskAssignment.created_at),
+            TaskAssignment.role_code,
+            TaskAssignment.active,
+        ).where(TaskAssignment.user_id == user_id),
+        select(
+            TaskStatusHistory.task_id,
+            TaskStatusHistory.created_at,
+            literal(STATUS_CHANGED, String),
+            literal(False),
+        ).where(TaskStatusHistory.actor_id == user_id),
+    ).subquery()
+    last_at = func.max(touches.c.at).label("last_at")
+    per_task = select(
+        touches.c.task_id,
+        last_at,
+        func.array_agg(distinct(touches.c.part)).label("parts"),
+        func.bool_or(touches.c.now).label("now"),
+    ).group_by(touches.c.task_id)
+    rows, total = paginate(
+        db, per_task.order_by(last_at.desc(), touches.c.task_id), page, page_size, scalars=False
+    )
+    loaded = {
+        task.id: (task, project)
+        for task, project in db.execute(
+            select(Task, Project)
+            .join(Project, Project.id == Task.project_id)
+            .where(Task.id.in_([row.task_id for row in rows]))
+        )
+    }
+    return [
+        WorkedOn(
+            task=loaded[row.task_id][0],
+            project=loaded[row.task_id][1],
+            parts=[p for p in _PART_ORDER if p in row.parts],
+            assigned_now=bool(row.now),
+            last_at=row.last_at,
+        )
+        for row in rows
+    ], total
 
 
 def ended_from(db: Session, task: Task) -> str | None:

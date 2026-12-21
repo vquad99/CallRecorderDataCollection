@@ -71,6 +71,7 @@ code in each phase; this file lists the planned surface so the traceability tabl
 |---|---|---|
 | GET, POST | /users | `users.manage` |
 | GET, PATCH | /users/{id} | `users.manage` |
+| GET | /users/{id}/tasks | `users.manage`. The tasks this person had a part in, the one they touched last first (D-214): a page of `{task_id, task_code, project_id, project_code, project_name, recording_mode, status, parts, assigned_now, last_at}`. `parts`, in this order: `CREATED` (made it), `MODERATOR`, `QC_EXECUTIVE` (held it, now or before; `assigned_now` when they hold it now), `STATUS_CHANGED` (moved it on). `last_at`: the last time they made, took, left or moved it. 404 for an unknown user |
 | POST | /users/{id}/disable, /users/{id}/enable | `users.manage` |
 | PUT | /users/{id}/roles | `users.manage` |
 | POST | /users/import/preview, /users/import/confirm | `users.manage` |
@@ -319,7 +320,7 @@ to all approved work, including work approved before it was changed.
 
 | Method | Path | Permission |
 |---|---|---|
-| GET | /audit-logs | `audit.view` |
+| GET | /audit-logs | `audit.view`. Filters: `action` (or its area, `task` for `task.*`), `entity_type`, `entity_id`, `project_id`, `actor_id` (who did it: a user's Activity, D-214), `since`, `until`. A Project Admin sees their projects' entries only |
 
 ## Security review changes (D-064)
 

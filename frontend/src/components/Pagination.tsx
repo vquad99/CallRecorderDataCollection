@@ -6,15 +6,18 @@ export function Pagination({
   pageSize,
   total,
   onPage,
+  label = "Pages",
 }: {
   page: number;
   pageSize: number;
   total: number;
   onPage: (page: number) => void;
+  /** Its name for screen readers: each of two lists on one page needs its own (D-214). */
+  label?: string;
 }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
   return (
-    <nav className="pagination" aria-label="Pages">
+    <nav className="pagination" aria-label={label}>
       <Button variant="secondary" disabled={page <= 1} onClick={() => onPage(page - 1)}>
         <Icon name="previous" size={14} />
         Previous

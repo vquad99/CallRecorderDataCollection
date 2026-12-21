@@ -17,6 +17,7 @@ from app.core.permissions import Perm
 from app.db.paging import Page, PageNumber, PageSize
 from app.modules.auth.deps import DbSession, Principal, client_ip, require
 from app.modules.auth.models import RoleRecord, User
+from app.modules.tasks import service as tasks
 from app.modules.users import service
 
 router = APIRouter(tags=["users"])
@@ -189,6 +190,57 @@ def import_confirm(
 @router.get("/users/{user_id}", response_model=UserOut)
 def get_user(user_id: uuid.UUID, _: Admin, db: DbSession) -> UserOut:
     return user_out(service.get_user(db, user_id))
+
+
+class WorkedOnOut(BaseModel):
+    task_id: uuid.UUID
+    task_code: str
+    project_id: uuid.UUID
+    project_code: str
+    project_name: str
+    recording_mode: str
+    status: str
+    # CREATED, MODERATOR, QC_EXECUTIVE, STATUS_CHANGED, in that order.
+    parts: list[str]
+    assigned_now: bool
+    last_at: datetime
+
+
+class WorkedOnPage(Page[WorkedOnOut]):
+    pass
+
+
+@router.get("/users/{user_id}/tasks", response_model=WorkedOnPage)
+def user_tasks(
+    user_id: uuid.UUID,
+    principal: Admin,
+    db: DbSession,
+    page: PageNumber = 1,
+    page_size: PageSize = 25,
+) -> WorkedOnPage:
+    """The tasks this person had a part in, the one they touched last first (D-214)."""
+    service.get_user(db, user_id)  # 404 for nobody
+    rows, total = tasks.worked_on(db, principal, user_id, page, page_size)
+    return WorkedOnPage(
+        items=[
+            WorkedOnOut(
+                task_id=w.task.id,
+                task_code=w.task.task_code,
+                project_id=w.project.id,
+                project_code=w.project.code,
+                project_name=w.project.name,
+                recording_mode=w.task.recording_mode,
+                status=w.task.status,
+                parts=w.parts,
+                assigned_now=w.assigned_now,
+                last_at=w.last_at,
+            )
+            for w in rows
+        ],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
 
 
 class UpdateUserBody(BaseModel):

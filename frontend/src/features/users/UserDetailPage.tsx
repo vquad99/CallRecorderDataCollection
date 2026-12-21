@@ -1,6 +1,6 @@
 // Edit one user: name, email, roles, status, password link, sessions, phone seat
-// (USER-001..003, USER-008). D-158: the account's actions sit beside the name at the top; each
-// section that saves has its Save on its title bar.
+// (USER-001..003, USER-008), and see their tasks and activity (D-214). D-158: the account's
+// actions sit beside the name at the top; each section that saves has its Save on its title bar.
 import { useId, useState } from "react";
 import { useParams } from "react-router";
 
@@ -19,6 +19,7 @@ import { usePageTitle } from "../../hooks/usePageTitle";
 import { useResource } from "../../hooks/useResource";
 import { plural } from "../../lib/format";
 import { RoleCheckboxes } from "./RoleCheckboxes";
+import { UserActivity, UserTasks } from "./UserHistory";
 import "./users.css";
 
 /** The person's name and state, with what can be done to the account beside them. */
@@ -273,6 +274,8 @@ export function UserDetailPage() {
           {state.data.roles.includes("MODERATOR") || state.data.telephony_agent_id ? (
             <PhoneSeat key={`seat-${state.data.id}`} user={state.data} onSaved={replace} />
           ) : null}
+          <UserTasks userId={state.data.id} />
+          <UserActivity userId={state.data.id} />
         </>
       ) : (
         <h1 id="user-title">User</h1>

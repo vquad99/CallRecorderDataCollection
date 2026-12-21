@@ -51,6 +51,8 @@ def list_audit(
     entity_type: Annotated[str | None, Query(max_length=50)] = None,
     entity_id: Annotated[str | None, Query(max_length=100)] = None,
     project_id: uuid.UUID | None = None,
+    # Who did it: a person's Activity on their page under Users (D-214).
+    actor_id: uuid.UUID | None = None,
     since: datetime | None = None,
     until: datetime | None = None,
     page: PageNumber = 1,
@@ -74,6 +76,8 @@ def list_audit(
         query = query.where(AuditLog.entity_id == entity_id)
     if project_id:
         query = query.where(AuditLog.project_id == project_id)
+    if actor_id:
+        query = query.where(AuditLog.actor_id == actor_id)
     if since:
         query = query.where(AuditLog.created_at >= since)
     if until:

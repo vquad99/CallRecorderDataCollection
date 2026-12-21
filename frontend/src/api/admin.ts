@@ -45,6 +45,27 @@ export const ROLE_CODES = Object.keys(ROLE_LABELS);
 export const listUsers = (params: Record<string, string | number | undefined>) =>
   apiRequest<Page<User>>(`/api/v1/users${query(params)}`);
 export const getUser = (id: string) => apiRequest<User>(`/api/v1/users/${seg(id)}`);
+
+/** A task this person had a part in, on their page (D-214). */
+export interface WorkedOn {
+  task_id: string;
+  task_code: string;
+  project_id: string;
+  project_code: string;
+  project_name: string;
+  recording_mode: string;
+  status: string;
+  /** CREATED, MODERATOR, QC_EXECUTIVE, STATUS_CHANGED, in that order. */
+  parts: string[];
+  /** Holds it now, as moderator or QC executive. */
+  assigned_now: boolean;
+  /** The last time they made, took, left or moved it. */
+  last_at: string;
+}
+export const userTasks = (id: string, page: number, pageSize: number) =>
+  apiRequest<Page<WorkedOn>>(
+    `/api/v1/users/${seg(id)}/tasks${query({ page, page_size: pageSize })}`,
+  );
 export const createUser = (body: { email: string; display_name: string; roles: string[] }) =>
   apiRequest<{ user: User; invite_sent: boolean }>("/api/v1/users", { method: "POST", body });
 export const updateUser = (id: string, body: { email?: string; display_name?: string }) =>
