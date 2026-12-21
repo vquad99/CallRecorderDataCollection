@@ -132,6 +132,28 @@ describe("tasks", () => {
     expect(calls.some((c) => c.path.includes("status=ON_HOLD"))).toBe(true);
   });
 
+  it("names each project beside its code, in the filter and on each row (D-217)", async () => {
+    fakeApi(
+      signedInAs(["tasks.view", "tasks.assign"], {
+        "GET /api/v1/projects": () => [
+          200,
+          {
+            items: [{ id: "p1", code: "PRJ0012", name: "Test4" }],
+            total: 1,
+            page: 1,
+            page_size: 100,
+          },
+        ],
+        "GET /api/v1/tasks": () => [200, { items: [task], total: 1, page: 1, page_size: 25 }],
+      }),
+    );
+    renderAt("/tasks");
+    const row = (await screen.findByRole("link", { name: "T000001" })).closest("tr") as HTMLElement;
+    expect(within(row).getByText("PRJ0012")).toHaveClass("mono");
+    expect(within(row).getByText("· Test4")).toHaveClass("muted");
+    expect(screen.getByRole("option", { name: "PRJ0012 · Test4" })).toBeInTheDocument();
+  });
+
   it("deletes a task made by mistake, with a reason, and says so on the list (D-115)", async () => {
     const { calls } = fakeApi(
       signedInAs(["tasks.view", "tasks.assign"], {

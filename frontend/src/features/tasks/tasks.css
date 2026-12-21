@@ -817,6 +817,10 @@ a.fact-code:hover {
 .tasks-table .tasks-table__who {
   white-space: nowrap;
 }
+/* The project's code stays whole; a long name beside it wraps under it (D-217). */
+.tasks-table .tasks-table__project .mono {
+  white-space: nowrap;
+}
 .tasks-table .tasks-table__pair {
   color: var(--text-2);
   font-family: var(--font-mono);

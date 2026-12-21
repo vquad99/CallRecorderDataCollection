@@ -944,7 +944,8 @@ rows to fill in. The button reads **Add tasks** until the rows are checked, then
 
 **The Tasks list.** People who assign tasks see two more columns: **Participants** ("P000196 ·
 P000197") and **Moderator** (the name, or **Not assigned**). A moderator's own list is
-unchanged. On the **Tasks** tab of a project that records one type there is no **Recording
+unchanged. The **Project** filter and column show each project's code with its name
+("PRJ0012 · Test4"). On the **Tasks** tab of a project that records one type there is no **Recording
 type** filter; the column shows only for an older task of the other type.
 
 **Export Excel** / **Export CSV** (people who assign tasks, on the **Tasks** page and a project's

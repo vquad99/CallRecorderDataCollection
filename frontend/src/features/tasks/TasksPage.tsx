@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 
-import { listAllProjects } from "../../api/projects";
+import { listAllProjects, type ProjectSummary } from "../../api/projects";
 import { listTasks, tasksExportPath, transitionTask, type TaskListItem } from "../../api/work";
 import { useAuth } from "../../auth/AuthContext";
 import { DataTable } from "../../components/DataTable";
@@ -37,6 +37,17 @@ const pairOf = (t: TaskListItem) =>
   t.participant_a_code && t.participant_b_code
     ? `${t.participant_a_code} · ${t.participant_b_code}`
     : "-";
+
+/** A row's project: its code in monospace (D-159) with its name beside it (D-217). */
+function ProjectCell({ project }: { project: ProjectSummary | undefined }) {
+  if (!project) return <td className="mono">-</td>;
+  return (
+    <td className="tasks-table__project">
+      <span className="mono">{project.code}</span>
+      {project.name ? <span className="muted"> · {project.name}</span> : null}
+    </td>
+  );
+}
 
 export function TasksPage({
   fixedProjectId,
@@ -91,7 +102,7 @@ export function TasksPage({
     setFilter({ search: "", status: "", mode: "", ...(inProject ? {} : { project: "" }) });
   };
   // Every project the person can see, past the first 100 too (PERF-09): the filter and the
-  // project codes of the rows.
+  // project of each row, each its code with its name beside it (D-217, the client asked).
   const projects = useResource(
     () =>
       inProject
@@ -111,10 +122,9 @@ export function TasksPage({
       }),
     [projectId, status, mode, search, page],
   );
-  const codes =
-    projects.state.status === "loaded"
-      ? Object.fromEntries(projects.state.data.items.map((p) => [p.id, p.code]))
-      : {};
+  const projectOf = new Map(
+    projects.state.status === "loaded" ? projects.state.data.items.map((p) => [p.id, p]) : [],
+  );
   // Many tasks at once (D-093): approve the ones waiting for the SQC check, each through the
   // single-task checks. The recordings' files are per project, on the project's Export tab
   // (D-094); the list itself is a file again (D-216, the owner's request): ExportButtons below.
@@ -235,7 +245,10 @@ export function TasksPage({
             options={[
               { value: "", label: "All projects" },
               ...(projects.state.status === "loaded"
-                ? projects.state.data.items.map((p) => ({ value: p.id, label: p.code }))
+                ? projects.state.data.items.map((p) => ({
+                    value: p.id,
+                    label: `${p.code} · ${p.name}`,
+                  }))
                 : []),
             ]}
           />
@@ -342,8 +355,7 @@ export function TasksPage({
                       {t.task_code}
                     </Link>
                   </td>
-                  {/* D-159: a code in a list is plain monospace, as the task's and the people's. */}
-                  {inProject ? null : <td className="mono">{codes[t.project_id] ?? "-"}</td>}
+                  {inProject ? null : <ProjectCell project={projectOf.get(t.project_id)} />}
                   {showsPeople ? <td className="tasks-table__pair">{pairOf(t)}</td> : null}
                   {showsMode ? (
                     <td>
