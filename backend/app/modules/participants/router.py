@@ -18,10 +18,12 @@ from app.core.background import dispatch
 from app.core.errors import forbidden
 from app.core.permissions import Perm
 from app.db.paging import Page, PageNumber, PageSize
+from app.modules.audit import service as audit
 from app.modules.auth.deps import CurrentPrincipal, DbSession, Principal, client_ip, require
 from app.modules.auth.models import User
 from app.modules.auth.security import FieldCipher
 from app.modules.exports import minutes as minutes_report
+from app.modules.exports import service as exports
 from app.modules.participants import (
     consent,
     consent_view,
@@ -531,6 +533,46 @@ def export_contacts(
         content=service.export_contacts(db, cipher, principal, project_id, client_ip(request)),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="participants.csv"'},
+    )
+
+
+@router.get("/export/details")
+def export_details(
+    project_id: uuid.UUID,
+    request: Request,
+    principal: CurrentPrincipal,
+    db: DbSession,
+    settings: AppSettings,
+    table_format: Annotated[Literal["csv", "xlsx"], Query(alias="format")] = "csv",
+) -> Response:
+    """Every participant of the project with their details (D-216): speaker details, moderator,
+    consent, address proof, tasks and minutes; no phone number, email or bank details. CSV, or
+    Excel with `format=xlsx`. For the people who manage the project's participants. Audited as
+    `participant.details_exported`."""
+    project, rows = exports.participant_details(
+        db, principal, project_id, tz_name=settings.report_timezone
+    )
+    audit.record(
+        db,
+        action="participant.details_exported",
+        entity_type="project",
+        entity_id=project.id,
+        project_id=project.id,
+        actor_id=principal.user_id,
+        ip=client_ip(request),
+        after={"format": table_format, "rows": len(rows)},
+    )
+    db.commit()
+    body, media = exports.table_file(
+        exports.PARTICIPANT_DETAIL_COLUMNS, rows, table_format, sheet="Participants"
+    )
+    name = exports.dated_name(
+        f"participants_{project.code}", table_format, tz_name=settings.report_timezone
+    )
+    return Response(
+        content=body,
+        media_type=media,
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )
 
 

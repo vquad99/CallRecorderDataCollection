@@ -752,6 +752,9 @@ export class PracticeBackend {
       `/api/v1/recordings/${ID}/consent-form`,
       `/api/v1/recordings/${ID}/metadata`,
       "/api/v1/calls/export",
+      // The task list and a project's participants as a file (D-216).
+      "/api/v1/tasks/export",
+      `/api/v1/projects/${ID}/participants/export/details`,
     ])
       this.on("GET", path, () => notInPractice("Downloading"));
   }

@@ -305,6 +305,10 @@ export const listParticipants = (projectId: string, params: Params) =>
   apiRequest<Page<Participant> & { can_add?: boolean; can_create_task?: boolean }>(
     `${pp(projectId)}${query(params)}`,
   );
+/** The project's participants with their details as a file (D-216): no phone number, email or
+ * bank details. For the people who manage participants; audited. */
+export const participantDetailsPath = (projectId: string, format: "xlsx" | "csv") =>
+  `${pp(projectId)}/export/details${query({ format })}`;
 export interface LinkCandidate {
   id: string;
   participant_code: string;
@@ -348,6 +352,10 @@ export const consentHistory = (projectId: string, id: string) =>
 
 export const listTasks = (params: Params) =>
   apiRequest<Page<TaskListItem>>(`/api/v1/tasks${query(params)}`);
+/** The task list under the same filters as a file, every page, with all its details (D-216). For
+ * the people who assign tasks; audited. */
+export const tasksExportPath = (params: Params, format: "xlsx" | "csv") =>
+  `/api/v1/tasks/export${query({ ...params, format })}`;
 export const getTask = (id: string) => apiRequest<TaskDetail>(`/api/v1/tasks/${seg(id)}`);
 export const createTask = (body: {
   project_id: string;
@@ -391,6 +399,9 @@ export const getTimeline = (id: string) =>
 
 export const listAudit = (params: Params) =>
   apiRequest<Page<AuditEntry>>(`/api/v1/audit-logs${query(params)}`);
+/** The entries under the same filters as a file (D-216: a person's Activity); audited. */
+export const auditExportPath = (params: Params, format: "xlsx" | "csv") =>
+  `/api/v1/audit-logs/export${query({ ...params, format })}`;
 
 export const emailPortalLink = (projectId: string, participantId: string) =>
   apiRequest<{ sent: boolean; expires_at: string }>(

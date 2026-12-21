@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import datetime
 from typing import Annotated, Literal
@@ -15,9 +16,12 @@ from app.api.deps import AppSettings, Mailer
 from app.core.background import dispatch
 from app.core.permissions import Perm
 from app.db.paging import Page, PageNumber, PageSize
+from app.modules.audit import service as audit
 from app.modules.auth.deps import DbSession, Principal, client_ip, require
 from app.modules.auth.models import RoleRecord, User
+from app.modules.exports import service as exports
 from app.modules.tasks import service as tasks
+from app.modules.tasks.models import Task
 from app.modules.users import service
 
 router = APIRouter(tags=["users"])
@@ -240,6 +244,49 @@ def user_tasks(
         total=total,
         page=page,
         page_size=page_size,
+    )
+
+
+def _file_part(text: str) -> str:
+    """A name as part of a file name, safe in the download header: letters, digits, - and _."""
+    return re.sub(r"[^A-Za-z0-9_-]+", "_", text).strip("_")[:40] or "user"
+
+
+@router.get("/users/{user_id}/tasks/export")
+def export_user_tasks(
+    user_id: uuid.UUID,
+    request: Request,
+    principal: Admin,
+    db: DbSession,
+    settings: AppSettings,
+    table_format: Annotated[Literal["csv", "xlsx"], Query(alias="format")] = "csv",
+) -> Response:
+    """Every task this person had a part in, with all its details and their part (D-216): CSV,
+    or Excel with `format=xlsx`. Audited as `user.tasks_exported`."""
+    user = service.get_user(db, user_id)  # 404 for nobody
+    parts = tasks.parts_of(db, principal, user.id)
+    ids = select(Task.id).where(Task.id.in_(list(parts)))
+    columns, rows = exports.task_export(
+        db, ids, tz_name=settings.report_timezone, extra=("their_part", parts)
+    )
+    audit.record(
+        db,
+        action="user.tasks_exported",
+        entity_type="user",
+        entity_id=user.id,
+        actor_id=principal.user_id,
+        ip=client_ip(request),
+        after={"format": table_format, "rows": len(rows)},
+    )
+    db.commit()
+    body, media = exports.table_file(columns, rows, table_format, sheet="Tasks")
+    name = exports.dated_name(
+        f"tasks_{_file_part(user.display_name)}", table_format, tz_name=settings.report_timezone
+    )
+    return Response(
+        content=body,
+        media_type=media,
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )
 
 

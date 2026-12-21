@@ -1,14 +1,17 @@
 // A person's work on their page under Users (D-214): the tasks they had a part in and their entries
-// in the audit log, the newest first, a page at a time.
+// in the audit log, the newest first, a page at a time; each as a file too (D-216).
 import { useId, useState } from "react";
 import { Link } from "react-router";
 
 import * as admin from "../../api/admin";
-import { listAudit } from "../../api/work";
+import { auditExportPath, listAudit } from "../../api/work";
 import { DataTable } from "../../components/DataTable";
+import { ExportButtons } from "../../components/ExportButtons";
+import { ErrorNotice } from "../../components/Notice";
 import { Pagination } from "../../components/Pagination";
 import { ErrorState, LoadingState } from "../../components/StateViews";
 import { StatusBadge } from "../../components/StatusBadge";
+import { useAction } from "../../hooks/useAction";
 import { useResource } from "../../hooks/useResource";
 import { when } from "../../lib/format";
 import { labelFor, MODE_LABELS, TASK_STATUS_LABELS } from "../../lib/labels";
@@ -35,12 +38,26 @@ export function UserTasks({ userId }: { userId: string }) {
     () => admin.userTasks(userId, page, PAGE_SIZE),
     [userId, page],
   );
+  const exporting = useAction();
+  const any = state.status === "loaded" && state.data.total > 0;
   return (
     <section className="card user-card" aria-labelledby={titleId}>
       <div className="card__head">
         <h2 id={titleId}>Tasks</h2>
+        {/* Every task of theirs, with all its details and their part (D-216). */}
+        {any ? (
+          <div className="actions">
+            <ExportButtons
+              path={(format) => admin.userTasksExportPath(userId, format)}
+              busy={exporting.busy}
+              run={exporting.run}
+              what="their tasks"
+            />
+          </div>
+        ) : null}
       </div>
       <p className="muted">Every task they created, held or moved on, the latest first.</p>
+      <ErrorNotice error={exporting.error} />
       {state.status === "loading" ? <LoadingState label="Loading tasks" /> : null}
       {state.status === "failed" ? <ErrorState error={state.error} onRetry={reload} /> : null}
       {state.status === "loaded" && state.data.items.length === 0 ? (
@@ -100,15 +117,29 @@ export function UserActivity({ userId }: { userId: string }) {
     () => listAudit({ actor_id: userId, page, page_size: PAGE_SIZE }),
     [userId, page],
   );
+  const exporting = useAction();
+  const any = state.status === "loaded" && state.data.total > 0;
   return (
     <section className="card user-card" aria-labelledby={titleId}>
       <div className="card__head">
         <h2 id={titleId}>Activity</h2>
+        {/* All their entries, the latest first (D-216). */}
+        {any ? (
+          <div className="actions">
+            <ExportButtons
+              path={(format) => auditExportPath({ actor_id: userId }, format)}
+              busy={exporting.busy}
+              run={exporting.run}
+              what="their activity"
+            />
+          </div>
+        ) : null}
       </div>
       <p className="muted">
         What they did on the platform, the latest first: sign-ins, tasks, recordings, calls,
         participants and checks.
       </p>
+      <ErrorNotice error={exporting.error} />
       {state.status === "loading" ? <LoadingState label="Loading activity" /> : null}
       {state.status === "failed" ? <ErrorState error={state.error} onRetry={reload} /> : null}
       {state.status === "loaded" && state.data.items.length === 0 ? (

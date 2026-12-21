@@ -66,6 +66,9 @@ export const userTasks = (id: string, page: number, pageSize: number) =>
   apiRequest<Page<WorkedOn>>(
     `/api/v1/users/${seg(id)}/tasks${query({ page, page_size: pageSize })}`,
   );
+/** Every task of theirs as a file, with all its details and their part (D-216); audited. */
+export const userTasksExportPath = (id: string, format: "xlsx" | "csv") =>
+  `/api/v1/users/${seg(id)}/tasks/export${query({ format })}`;
 export const createUser = (body: { email: string; display_name: string; roles: string[] }) =>
   apiRequest<{ user: User; invite_sent: boolean }>("/api/v1/users", { method: "POST", body });
 export const updateUser = (id: string, body: { email?: string; display_name?: string }) =>

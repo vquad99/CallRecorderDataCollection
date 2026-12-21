@@ -12,6 +12,7 @@ import * as work from "../../api/work";
 import { useAuth } from "../../auth/AuthContext";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { DataTable } from "../../components/DataTable";
+import { ExportButtons } from "../../components/ExportButtons";
 import { Button, IconButton } from "../../components/form/Button";
 import { Select } from "../../components/form/Select";
 import { TextField } from "../../components/form/TextField";
@@ -202,6 +203,7 @@ export function ParticipantsPage() {
     [projectId, query, page, waitingOnly],
   );
   const { busy, error, message, run, setMessage } = useAction(list.reload);
+  const exporting = useAction();
   const confirm = useConfirm(setMessage);
   const rows = list.state.status === "loaded" && list.state.data ? list.state.data.items : [];
   // D-183: a moderator adds people only where an admin of the project allowed it.
@@ -294,6 +296,15 @@ export function ParticipantsPage() {
         }
         actions={
           <>
+            {/* The chosen project's people with their details as a file (D-216). */}
+            {manager ? (
+              <ExportButtons
+                path={(format) => work.participantDetailsPath(projectId, format)}
+                busy={exporting.busy}
+                run={exporting.run}
+                disabled={!projectId}
+              />
+            ) : null}
             {manager ? (
               <Button
                 variant="secondary"
@@ -376,7 +387,7 @@ export function ParticipantsPage() {
         />
       ) : null}
       {bulkAdd && projectId ? <BulkAdd projectId={projectId} onDone={list.reload} /> : null}
-      <ErrorNotice error={error} />
+      <ErrorNotice error={error ?? exporting.error} />
       <SuccessNotice message={message} />
       {outcome && outcome.failed > 0 ? (
         <ul className="notice notice--error list" aria-label="Not done">

@@ -266,6 +266,9 @@ One seat per person; leave **Seat number** empty for moderators who do not make 
   Changed the status". Click a task code to open the task.
 - **Activity**: what they did on the platform: sign-ins, tasks, recordings, calls, participants
   and checks. Click **Task** to open the task an entry is about.
+- **Export Excel** / **Export CSV** on each card's title bar save all of it as a file, not only
+  the page shown: their tasks with all their details and their part, or every entry of their
+  activity.
 
 The number of active accounts is limited by **Settings → Staff accounts**.
 
@@ -731,6 +734,12 @@ many are ticked); how many people are on offer shows beside the search box.
 **Native district**: the district the participant was born in (it was called **District**
 before). The dashboard can be filtered by it.
 
+**Export Excel** / **Export CSV** (project admins, after choosing the project) save the project's
+participants with their details: code, name, language, dialect, age, gender, where they live,
+were born and record, native language, education, moderator, when they were added and approved,
+consent, address proof, tasks, conversations recorded and minutes. Phone numbers, emails and bank
+details are never in this file.
+
 **Add many**: paste or choose a file whose first line is
 
 ```
@@ -937,6 +946,14 @@ rows to fill in. The button reads **Add tasks** until the rows are checked, then
 P000197") and **Moderator** (the name, or **Not assigned**). A moderator's own list is
 unchanged. On the **Tasks** tab of a project that records one type there is no **Recording
 type** filter; the column shows only for an older task of the other type.
+
+**Export Excel** / **Export CSV** (people who assign tasks, on the **Tasks** page and a project's
+**Tasks** tab) save the list as a file: every task the filters show, all pages, with all its
+details: project, task code, status, recording type, priority, due date, both participant codes
+and languages, moderator, QC executive, recordings and minutes, the automatic check, the QC
+decision, approval time, phone calls, the reason of a hold or cancel, who created it and when its
+status last changed. Choose the filters first (for example **Status** Approved) to export only
+those. No names or phone numbers of participants are in the file.
 
 The task page is laid out so the status, both people and your next step show without
 scrolling. Under the title, a small row of steps shows where the task is (Draft, Assigned, In

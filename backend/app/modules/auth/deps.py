@@ -83,6 +83,14 @@ def in_projects(principal: Principal, column: Any) -> ColumnElement[bool]:
     return true() if principal.is_super_admin else column.in_(sorted(principal.project_ids))
 
 
+def seen_project(principal: Principal, project_id: uuid.UUID | None) -> uuid.UUID | None:
+    """`project_id` if this person may see that project, else None: a filter on a project not
+    theirs finds nothing, and its audit entry must not land in that project's log either."""
+    if project_id is None:
+        return None
+    return project_id if principal.is_super_admin or project_id in principal.project_ids else None
+
+
 def client_ip(request: Request) -> str | None:
     return request.client.host if request.client else None
 

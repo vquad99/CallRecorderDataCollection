@@ -8,9 +8,10 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 
 import { listAllProjects } from "../../api/projects";
-import { listTasks, transitionTask, type TaskListItem } from "../../api/work";
+import { listTasks, tasksExportPath, transitionTask, type TaskListItem } from "../../api/work";
 import { useAuth } from "../../auth/AuthContext";
 import { DataTable } from "../../components/DataTable";
+import { ExportButtons } from "../../components/ExportButtons";
 import { Button } from "../../components/form/Button";
 import { Select } from "../../components/form/Select";
 import { TextField } from "../../components/form/TextField";
@@ -115,7 +116,8 @@ export function TasksPage({
       ? Object.fromEntries(projects.state.data.items.map((p) => [p.id, p.code]))
       : {};
   // Many tasks at once (D-093): approve the ones waiting for the SQC check, each through the
-  // single-task checks. Exports are per project, on the project's Export tab (D-094).
+  // single-task checks. The recordings' files are per project, on the project's Export tab
+  // (D-094); the list itself is a file again (D-216, the owner's request): ExportButtons below.
   // The SQC approves several checked recordings at once (D-178; the admins did before).
   const canSelect = can("sqc.review");
   // The selection belongs to the list it was made in: another filter or page starts empty.
@@ -157,6 +159,21 @@ export function TasksPage({
       );
     }, "approve");
 
+  // The list under its filters as a file, every page and all its details (D-216): for the
+  // people who assign tasks. A download of its own, so the list does not load again.
+  const exporting = useAction();
+  const exportButtons = can("tasks.assign") ? (
+    <ExportButtons
+      path={(format) =>
+        tasksExportPath(
+          { project_id: projectId, status, mode, search: search || undefined },
+          format,
+        )
+      }
+      busy={exporting.busy}
+      run={exporting.run}
+    />
+  ) : null;
   // A moderator makes tasks from the people they added, for themself (D-174).
   const newTask =
     can("tasks.assign") || can("tasks.create_own") ? (
@@ -167,6 +184,14 @@ export function TasksPage({
         <Icon name="plus" size={16} weight="bold" />
         New task
       </Link>
+    ) : null;
+  // The main button last (D-159).
+  const actions =
+    exportButtons || newTask ? (
+      <>
+        {exportButtons}
+        {newTask}
+      </>
     ) : null;
 
   return (
@@ -182,7 +207,7 @@ export function TasksPage({
                 : `${tasks.state.data.total} tasks in this project`}
             </PageLead>
           ) : null}
-          {newTask ? <PageActions>{newTask}</PageActions> : null}
+          {actions ? <PageActions>{actions}</PageActions> : null}
         </>
       ) : (
         // D-159: New task in the title row's actions, so on a phone it fills its row as every
@@ -191,7 +216,7 @@ export function TasksPage({
           id="tasks-title"
           title="Tasks"
           lead="Recording tasks and the step each one is at."
-          actions={newTask}
+          actions={actions}
         />
       )}
       {/* D-158: the page's filters, a framed bar of their own, as on every other page. */}
@@ -263,7 +288,7 @@ export function TasksPage({
         </div>
       ) : null}
       <SuccessNotice message={message} />
-      <ErrorNotice error={error} />
+      <ErrorNotice error={error ?? exporting.error} />
       {tasks.state.status === "loading" ? <LoadingState label="Loading tasks" /> : null}
       {tasks.state.status === "failed" ? (
         <ErrorState error={tasks.state.error} onRetry={tasks.reload} />

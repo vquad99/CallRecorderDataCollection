@@ -6,16 +6,26 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from app.api.deps import AppSettings
 from app.core.errors import forbidden
 from app.core.permissions import Perm, Role
 from app.db.paging import Page, PageNumber, PageSize
 from app.modules.audio_qc import service as audio_qc
-from app.modules.auth.deps import CurrentPrincipal, DbSession, Principal, client_ip, require
+from app.modules.audit import service as audit
+from app.modules.auth.deps import (
+    CurrentPrincipal,
+    DbSession,
+    Principal,
+    client_ip,
+    require,
+    seen_project,
+)
 from app.modules.auth.models import User
+from app.modules.exports import service as exports
 from app.modules.participants import consent as consents
 from app.modules.participants import documents
 from app.modules.participants import service as participants
@@ -382,6 +392,55 @@ def import_tasks(
         rows=[ImportTaskRow.model_validate(r, from_attributes=True) for r in rows],
         ready=sum(1 for r in rows if r.ok),
         created=sum(1 for r in rows if r.task_code),
+    )
+
+
+ExportFormat = Literal["csv", "xlsx"]
+
+
+@router.get("/export", dependencies=[Depends(require(Perm.TASKS_ASSIGN))])
+def export_tasks(
+    request: Request,
+    principal: CurrentPrincipal,
+    db: DbSession,
+    settings: AppSettings,
+    project_id: uuid.UUID | None = None,
+    status: Status | None = None,
+    mode: Mode | None = None,
+    search: Annotated[str | None, Query(max_length=40)] = None,
+    table_format: Annotated[ExportFormat, Query(alias="format")] = "csv",
+) -> Response:
+    """Every task of the task list, under its filters, with all its details (D-216): CSV, or
+    Excel with `format=xlsx`. For the people who assign tasks, over the tasks they see. Audited
+    as `tasks.exported`."""
+    f = service.TaskFilter(project_id=project_id, status=status, mode=mode, search=search)
+    ids = service.visible_tasks(principal, f).with_only_columns(Task.id)
+    columns, rows = exports.task_export(db, ids, tz_name=settings.report_timezone)
+    # Noted under the project only where the caller may see it (D-216).
+    seen = seen_project(principal, project_id)
+    audit.record(
+        db,
+        action="tasks.exported",
+        entity_type="project" if seen else "tasks",
+        entity_id=seen,
+        project_id=seen,
+        actor_id=principal.user_id,
+        ip=client_ip(request),
+        after={
+            "format": table_format,
+            "rows": len(rows),
+            "status": status,
+            "mode": mode,
+            "search": search,
+        },
+    )
+    db.commit()
+    body, media = exports.table_file(columns, rows, table_format, sheet="Tasks")
+    name = exports.dated_name("tasks", table_format, tz_name=settings.report_timezone)
+    return Response(
+        content=body,
+        media_type=media,
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )
 
 

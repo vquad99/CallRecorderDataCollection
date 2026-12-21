@@ -16,6 +16,7 @@ from typing import Any, NamedTuple
 
 from sqlalchemy import (
     Exists,
+    Select,
     String,
     and_,
     distinct,
@@ -188,6 +189,14 @@ class TaskFilter:
 def list_tasks(
     db: Session, principal: Principal, f: TaskFilter, page: int, page_size: int
 ) -> tuple[list[Task], int]:
+    return paginate(
+        db, visible_tasks(principal, f).order_by(Task.created_at.desc()), page, page_size
+    )
+
+
+def visible_tasks(principal: Principal, f: TaskFilter) -> Select[Task]:
+    """The tasks this person sees, narrowed by the list's filters: the task list and its export
+    (D-216) ask the same question."""
     if not principal.can(Perm.TASKS_VIEW):
         raise forbidden()
     query = select(Task)
@@ -228,7 +237,7 @@ def list_tasks(
                 Task.participant_b_id.in_(people),
             )
         )
-    return paginate(db, query.order_by(Task.created_at.desc()), page, page_size)
+    return query
 
 
 def moderator_names(db: Session, task_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
@@ -274,13 +283,8 @@ class WorkedOn:
     last_at: datetime  # the last time they made, took, left or moved it
 
 
-def worked_on(
-    db: Session, principal: Principal, user_id: uuid.UUID, page: int, page_size: int
-) -> tuple[list[WorkedOn], int]:
-    """Every task a person had a part in, the one they touched last first (D-214). For the people
-    who manage users (Super Admin), who see every task."""
-    if not principal.can(Perm.USERS_MANAGE):
-        raise forbidden()
+def _per_task(user_id: uuid.UUID) -> Select[Any]:
+    """(task_id, last_at, parts, now) of every task this person had a part in."""
     touches = union_all(
         select(
             Task.id.label("task_id"),
@@ -301,15 +305,28 @@ def worked_on(
             literal(False),
         ).where(TaskStatusHistory.actor_id == user_id),
     ).subquery()
-    last_at = func.max(touches.c.at).label("last_at")
-    per_task = select(
+    return select(
         touches.c.task_id,
-        last_at,
+        func.max(touches.c.at).label("last_at"),
         func.array_agg(distinct(touches.c.part)).label("parts"),
         func.bool_or(touches.c.now).label("now"),
     ).group_by(touches.c.task_id)
+
+
+def worked_on(
+    db: Session, principal: Principal, user_id: uuid.UUID, page: int, page_size: int
+) -> tuple[list[WorkedOn], int]:
+    """Every task a person had a part in, the one they touched last first (D-214). For the people
+    who manage users (Super Admin), who see every task."""
+    if not principal.can(Perm.USERS_MANAGE):
+        raise forbidden()
+    per_task = _per_task(user_id).subquery()
     rows, total = paginate(
-        db, per_task.order_by(last_at.desc(), touches.c.task_id), page, page_size, scalars=False
+        db,
+        select(per_task).order_by(per_task.c.last_at.desc(), per_task.c.task_id),
+        page,
+        page_size,
+        scalars=False,
     )
     loaded = {
         task.id: (task, project)
@@ -329,6 +346,22 @@ def worked_on(
         )
         for row in rows
     ], total
+
+
+def parts_of(db: Session, principal: Principal, user_id: uuid.UUID) -> dict[uuid.UUID, str]:
+    """{task id: their part} of every task a person had a part in, for the export of their tasks
+    (D-216): "CREATED; MODERATOR (now); STATUS_CHANGED". For the people who manage users."""
+    if not principal.can(Perm.USERS_MANAGE):
+        raise forbidden()
+    held = {Role.MODERATOR.value, Role.QC_EXECUTIVE.value}
+    return {
+        row.task_id: "; ".join(
+            f"{p} ({'now' if row.now else 'before'})" if p in held else p
+            for p in _PART_ORDER
+            if p in row.parts
+        )
+        for row in db.execute(_per_task(user_id))
+    }
 
 
 def ended_from(db: Session, task: Task) -> str | None:

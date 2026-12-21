@@ -445,6 +445,14 @@ CASES: list[Case] = [
         foreign=False,
     ),
     case(
+        "GET",
+        "/api/v1/users/{user_id}/tasks/export",
+        lambda e, s: f"/api/v1/users/{e.spare_user}/tasks/export",
+        {SA},
+        Perm.USERS_MANAGE,
+        foreign=False,
+    ),
+    case(
         "PATCH",
         "/api/v1/users/{user_id}",
         lambda e, s: f"/api/v1/users/{e.spare_user}",
@@ -803,6 +811,14 @@ CASES: list[Case] = [
         {SA},
         Perm.PARTICIPANTS_VIEW,
     ),
+    # The details of every participant, without phone, email or bank details (D-216).
+    case(
+        "GET",
+        P + "/participants/export/details",
+        lambda e, s: f"/api/v1/projects/{s.project}/participants/export/details",
+        {SA, PA},
+        Perm.PARTICIPANTS_MANAGE,
+    ),
     case(
         "GET",
         PP,
@@ -912,6 +928,15 @@ CASES: list[Case] = [
         lambda e, s: "/api/v1/tasks",
         {SA, PA, MO, MO2, QC},
         Perm.TASKS_VIEW,
+        foreign=False,
+    ),
+    # The task list as a file, under its filters (D-216): over the tasks the caller sees.
+    case(
+        "GET",
+        "/api/v1/tasks/export",
+        lambda e, s: f"/api/v1/tasks/export?project_id={s.project}",
+        {SA, PA},
+        Perm.TASKS_ASSIGN,
         foreign=False,
     ),
     case(
@@ -1082,6 +1107,14 @@ CASES: list[Case] = [
         "GET",
         "/api/v1/audit-logs",
         lambda e, s: "/api/v1/audit-logs",
+        {SA, PA},
+        Perm.AUDIT_VIEW,
+        foreign=False,
+    ),
+    case(
+        "GET",
+        "/api/v1/audit-logs/export",
+        lambda e, s: "/api/v1/audit-logs/export",
         {SA, PA},
         Perm.AUDIT_VIEW,
         foreign=False,
