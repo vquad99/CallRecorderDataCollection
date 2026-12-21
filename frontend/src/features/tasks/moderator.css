@@ -39,9 +39,11 @@
   background: var(--tint-violet);
   color: var(--text);
 }
-/* Both speakers' names start on the same line, also when only one has a name shown. */
+/* Both speakers' names start on the same line, also when only one has a name shown. D-215: in the
+   QC checklist every heading ("Question", "Yes / No") sits on that top line too. */
 .table-wrap .table.matrix thead th:is(.mx-a, .mx-b),
-.card .table-wrap .table.matrix thead th:is(.mx-a, .mx-b) {
+.card .table-wrap .table.matrix thead th:is(.mx-a, .mx-b),
+.table-wrap .table.qc-table thead th {
   vertical-align: top;
 }
 .table:is(.qc-table, .qc-checks, .devices-matrix, .people-matrix, .call-events) tbody th {

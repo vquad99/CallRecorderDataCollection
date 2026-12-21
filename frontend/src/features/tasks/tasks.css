@@ -693,6 +693,15 @@ a.fact-code:hover {
   .qc-matrix .qc-matrix__grid > :is(.qc-block, .table-wrap) + :is(.qc-block, .table-wrap) {
     border-left: 1px solid var(--border);
   }
+  /* D-215: side by side, both tables' heading rows are as tall as a speaker's heading
+     ("Participant A", the code and, where shown, the name), so their grey bands and their first
+     questions line up across the section. A height on a heading cell is its least height. */
+  .qc-matrix .qc-matrix__grid .table.qc-table > thead > tr > th {
+    height: calc(2lh + 16px);
+  }
+  .qc-matrix .qc-matrix__grid:has(.mx-who__name) .table.qc-table > thead > tr > th {
+    height: calc(3lh + 18px);
+  }
 }
 .stack--tight > p {
   margin: 0;

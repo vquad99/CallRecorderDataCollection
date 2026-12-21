@@ -3,6 +3,8 @@
 // Reject with a reason, or Send back for consent where the project takes signed forms. The card
 // says what a pass does: approve, or go to the SQC check for the project's share (D-178).
 // Requirements: AQC-002, AQC-003, AQC-004, AQC-008, TASK-004, PART-006
+import { readFileSync } from "node:fs";
+
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
@@ -662,5 +664,36 @@ describe("after Send to QC (FEW-06)", () => {
       "Waiting for QC: Quinn QC checks the recording.",
     );
     expect(calls.filter((c) => c.path === "/api/v1/tasks/t1/audio-qc")).toHaveLength(2);
+  });
+});
+
+describe("the checklist's two tables side by side (D-215)", () => {
+  // Read from the disk: the test runner hands every stylesheet import over empty and lays nothing
+  // out, so the rules themselves are checked. The real heights were measured in a browser.
+  const css = (file: string) =>
+    readFileSync(`src/features/tasks/${file}`, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const wide = () => {
+    const tasks = css("tasks.css");
+    const start = tasks.indexOf("@container (min-width: 1000px)");
+    expect(start).toBeGreaterThan(-1);
+    return tasks.slice(start);
+  };
+
+  it("gives both heading rows one height, three lines where a name is shown", () => {
+    const block = wide();
+    expect(block).toMatch(
+      /\.qc-matrix \.qc-matrix__grid \.table\.qc-table > thead > tr > th \{\s*height: calc\(2lh \+ \d+px\);/,
+    );
+    expect(block).toMatch(
+      /\.qc-matrix \.qc-matrix__grid:has\(\.mx-who__name\) \.table\.qc-table > thead > tr > th \{\s*height: calc\(3lh \+ \d+px\);/,
+    );
+  });
+
+  it("puts every heading on the top line, with the speakers' names", () => {
+    const rule = /([^{}]+)\{\s*vertical-align: top;\s*\}/g;
+    const tops = [...css("moderator.css").matchAll(rule)].flatMap((m) =>
+      (m[1] ?? "").split(",").map((s) => s.trim()),
+    );
+    expect(tops).toContain(".table-wrap .table.qc-table thead th");
   });
 });
