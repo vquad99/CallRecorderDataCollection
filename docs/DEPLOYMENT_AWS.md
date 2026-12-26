@@ -470,10 +470,18 @@ As `ccp` (`sudo -iu ccp`, then `cd /opt/ccp`) unless it says `sudo`.
 
 ### 10.1 Deploys
 
+The repository is private (D-218), so the server needs two things from GitHub, both read-only:
+
+- a deploy key (`~ccp/.ssh`, "Allow write access" off) to fetch the code;
+- a token to read CI's result: GitHub > Settings > Developer settings > Fine-grained tokens, for
+  this repository only, **Actions: Read-only** and nothing else. It goes in
+  `deploy/aws/.state/github-token` (user `ccp`, mode 600). When it expires, deploys stop (the site
+  keeps running) and the log says `check deploy/aws/.state/github-token`.
+
 Every push to `main` goes live by itself once CI has passed on it (D-188): `ccp-deploy.timer`
 asks GitHub every minute (read-only deploy key) whether `main` moved; a new commit waits until
-every CI run of it has passed (`deploy/aws/ci_result.py` reads GitHub's public API, at most every
-3 minutes, so about 25 to 30 minutes after the push). Until then, or when CI failed, the running
+every CI run of it has passed (`deploy/aws/ci_result.py` asks GitHub at most every
+3 minutes, with the token below, so about 25 to 30 minutes after the push). Until then, or when CI failed, the running
 version stays and `deploy: <commit> not deployed: CI ...` is logged once; a failed run that is
 re-run and passes is deployed. Then `deploy/aws/deploy.sh` moves to exactly that commit, builds new images
 while the old containers keep serving (5 to 10 minutes), checks that Caddy can load its file and
@@ -538,11 +546,11 @@ Terraform, so none of the AWS alarms above exist. Two things take their place:
   `ALERT_EMAIL` through the app (`python -m app.cli alert-send`). Subject: "The server reported
   a problem". A send that fails is tried again 5 minutes later (`journalctl -u ccp-alerts`). Its
   first run starts at the end of the log.
-- `.github/workflows/uptime.yml`: GitHub asks `https://dubdesk.live/health/live` 4 times an hour
+- `.github/workflows/uptime.yml`: GitHub asks `https://dubdesk.live/health/live` once an hour
   (three tries a minute apart). A run without a 200 fails, and GitHub emails the failed run to
   whoever last changed its schedule line. It catches what the server cannot report itself (the
   server, Docker or the network down). Check the email arrives: Actions > Uptime > Run workflow
-  with "drill". GitHub stops schedules in a public repository after 60 days without a commit.
+  with "drill".
 
 ### 10.5 Backups and restore
 

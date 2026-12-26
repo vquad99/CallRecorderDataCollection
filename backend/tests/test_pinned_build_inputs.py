@@ -83,13 +83,13 @@ def test_the_weekly_scans_never_run_on_a_push() -> None:
 
 
 def test_the_uptime_check_asks_only_for_health_and_never_runs_on_a_push() -> None:
-    """D-204: GitHub asks dubdesk.live's /health/live every 15 minutes and emails the owner when a
+    """D-204: GitHub asks dubdesk.live's /health/live once an hour and emails the owner when a
     run fails. Not on a push (never one of the runs a deploy waits for, D-188), no token, and that
     one request is all it sends (CLAUDE.md rule 10: no scans of the live site)."""
     uptime = yaml.safe_load((ROOT / ".github" / "workflows" / "uptime.yml").read_text())
     assert set(uptime[True]) == {"schedule", "workflow_dispatch"}  # YAML reads `on` as True
     [cron] = [entry["cron"] for entry in uptime[True]["schedule"]]
-    assert len(cron.split()[0].split(",")) == 4  # four times an hour, no more
+    assert re.fullmatch(r"\d{1,2} \* \* \* \*", cron)  # once an hour, no more (D-218)
     assert uptime["permissions"] == {}
     [job] = uptime["jobs"].values()
     assert all("uses" not in step for step in job["steps"])

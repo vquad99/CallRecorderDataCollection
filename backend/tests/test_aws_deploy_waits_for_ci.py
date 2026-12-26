@@ -97,6 +97,7 @@ class FakeGitHub:
         self.answers: dict[str, tuple[int, object]] = {}
         self.asked: list[tuple[str, dict[str, list[str]], str]] = []
         self.before_answer: Callable[[str], None] | None = None
+        self.authorization: list[str | None] = []
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -104,6 +105,7 @@ class FakeGitHub:
                 parts = urlsplit(self.path)
                 query = parse_qs(parts.query)
                 sha = query.get("head_sha", [""])[0]
+                fake.authorization.append(self.headers.get("Authorization"))
                 fake.asked.append((parts.path, query, self.headers.get("User-Agent", "")))
                 if fake.before_answer is not None:
                     fake.before_answer(sha)
@@ -161,6 +163,29 @@ def test_the_script_asks_github_for_the_push_and_says_why_when_it_cannot_tell(
         assert ci_result.main(["ci_result.py", *args]) == 2
         assert capsys.readouterr().out.startswith("unknown (usage")
     assert len(github.asked) == 3
+
+
+def test_a_private_repository_is_read_with_the_servers_token_which_is_never_printed(
+    github: FakeGitHub,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """D-218: the token comes from a file on the server; a refusal says which file to check."""
+    file = tmp_path / "github-token"
+    monkeypatch.setenv("GITHUB_TOKEN_FILE", str(file))
+    github.answers[SHA] = (404, {"message": "Not Found"})
+    ci_result.main(["ci_result.py", "owner/repo", SHA])
+    said = capsys.readouterr().out
+    assert said == ("unknown (GitHub answered HTTP 404; check deploy/aws/.state/github-token)\n")
+    secret = os.urandom(12).hex()
+    file.write_text(secret + "\n", encoding="ascii")
+    ci_result.main(["ci_result.py", "owner/repo", SHA])
+    assert secret not in capsys.readouterr().out
+    github.runs(SHA, _run())
+    ci_result.main(["ci_result.py", "owner/repo", SHA])
+    assert capsys.readouterr().out == "passed\n"
+    assert github.authorization == [None, f"Bearer {secret}", f"Bearer {secret}"]
 
 
 # --- The timer, in bash ---------------------------------------------------------------------

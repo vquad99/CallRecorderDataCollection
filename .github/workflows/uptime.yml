@@ -1,14 +1,14 @@
-# Is dubdesk.live answering? (D-204) Every 15 minutes GitHub asks /health/live, up to three times
-# a minute apart. A run without a 200 fails, and GitHub emails a failed scheduled run to whoever
+# Is dubdesk.live answering? (D-204) Once an hour GitHub asks /health/live, up to three times a
+# minute apart (hourly since D-218: a private repository's minutes are limited). A run without a 200 fails, and GitHub emails a failed scheduled run to whoever
 # last changed the schedule line (the owner). It catches what the server cannot report itself:
 # the server, Docker or the network down. Never on a push, so it is never one of the runs a deploy
 # waits for (D-188). This one request is the only automated traffic to the live site (CLAUDE.md,
-# rule 10). GitHub stops the schedules of a public repository after 60 days without a commit.
+# rule 10).
 name: Uptime
 
 on:
   schedule:
-    - cron: "7,22,37,52 * * * *"
+    - cron: "22 * * * *"
   workflow_dispatch:
     inputs:
       drill:

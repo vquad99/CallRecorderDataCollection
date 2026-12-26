@@ -8,9 +8,11 @@ run of every workflow the push of this commit started has completed as success, 
 skipped, and at least one succeeded (the conclusions Render's "After CI checks pass" accepts).
 A failed run is looked at again on the next try, so a re-run that passes is deployed.
 
-Reads GitHub's public API without a token (the repository is public; GitHub allows 60 requests an
-hour from one address, and the timer asks at most every CI_POLL_SECONDS). GITHUB_API changes the
-address (tests). Standard library only: the server's own python3 runs it.
+The repository is private (D-218), so GitHub wants a token: a fine-grained one for this repository
+only, with Actions: read, in deploy/aws/.state/github-token (mode 600, on the server only;
+GITHUB_TOKEN_FILE names another file). It is never printed. Without the file it asks without a
+token, which works for a public repository only. GITHUB_API changes the address (tests).
+Standard library only: the server's own python3 runs it.
 """
 
 from __future__ import annotations
@@ -21,11 +23,19 @@ import re
 import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
 from typing import Any
 
 PASSING = {"success", "neutral", "skipped"}
 _REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 _SHA = re.compile(r"[0-9a-f]{40}")
+TOKEN_FILE = Path(__file__).resolve().parent / ".state" / "github-token"
+
+
+def token() -> str:
+    """The server's GitHub token, or "" when it has none."""
+    path = Path(os.environ.get("GITHUB_TOKEN_FILE") or TOKEN_FILE)
+    return path.read_text(encoding="ascii").strip() if path.exists() else ""
 
 
 def verdict(answer: dict[str, Any], sha: str) -> str:
@@ -65,6 +75,9 @@ def fetch(repo: str, sha: str) -> dict[str, Any]:
             "User-Agent": "ccp-deploy",
         },
     )
+    if secret := token():
+        # Unredirected: a redirect to another address never carries it.
+        request.add_unredirected_header("Authorization", f"Bearer {secret}")
     with urllib.request.urlopen(request, timeout=20) as response:  # noqa: S310 (https or tests)
         answer = json.load(response)
     if not isinstance(answer, dict):
@@ -80,7 +93,9 @@ def main(argv: list[str]) -> int:
     try:
         answer = fetch(repo, sha)
     except urllib.error.HTTPError as error:
-        print(f"unknown (GitHub answered HTTP {error.code})")
+        # 401: a wrong or expired token. 404: a private repository and no token that may read it.
+        hint = "; check deploy/aws/.state/github-token" if error.code in (401, 404) else ""
+        print(f"unknown (GitHub answered HTTP {error.code}{hint})")
         return 0
     except (OSError, ValueError) as error:  # not reached, timed out, or not JSON
         print(f"unknown (GitHub not read: {type(error).__name__})")

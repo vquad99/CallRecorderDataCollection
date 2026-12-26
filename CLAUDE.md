@@ -44,7 +44,7 @@ is not applied there. Start with `docs/ARCHITECTURE.md`, `docs/SECURITY.md` and
    checked by SHA-256 (`backend/tests/test_pinned_build_inputs.py` enforces this). Containers run
    without root where they can and with `cap_drop: [ALL]`.
 10. **Production.** Never scan, load-test or attack dubdesk.live: test locally or in CI. The only
-    automated request to it is the uptime check (`uptime.yml`: one GET of /health/live, 4 an hour). A
+    automated request to it is the uptime check (`uptime.yml`: one GET of /health/live, 1 an hour). A
     database migration ships only after a verified backup on the server. Never change or delete
     live data without the owner's explicit OK.
 
